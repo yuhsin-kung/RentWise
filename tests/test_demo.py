@@ -23,6 +23,7 @@ def demo(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "MODEL_FILE", DEMO_MODEL)
     monkeypatch.setattr(paths, "FAVORITES_DB", tmp_path / "favorites.db")
     monkeypatch.setattr(risk_ai, "CACHE_DB", tmp_path / "ai.db")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     bundle = predict.load_model(DEMO_MODEL)
     monkeypatch.setattr(predict, "load_model", lambda: bundle)
     return tmp_path
@@ -104,11 +105,52 @@ def test_advice_ranks_without_ai(demo):
     assert "未開放 AI 推薦理由" in everything(at) and not at.text_input and not [b for b in at.button if b.label == "查看 AI 推薦理由"]
 
 
-def test_ai_key_is_ignored(demo, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "x")
-    assert risk_ai.api_key() is None
-    with pytest.raises(risk_ai.AiUnavailable):
-        risk_ai.remembered("d", risk_ai.AiResult, "p", None, lambda *a: pytest.fail("不該呼叫 AI"))
+def test_ai_appears_only_with_a_key_on_the_host(demo, monkeypatch):
+    monkeypatch.setattr(risk_ai, "dotenv_values", lambda *a: {"GEMINI_API_KEY": "本機的"})
+    assert risk_ai.api_key() is None                 # 示範版不讀本機的 .env
+    monkeypatch.setenv("GEMINI_API_KEY", "主機的")
+    assert risk_ai.api_key() == "主機的"
+    at = open_app(mine=[], id="9000001")
+    assert [b for b in at.button if "重新分析" in b.label] and "未開放 AI" not in everything(at)
+
+
+ANSWER = risk_ai.AiResult(summary="好", positives=[], findings=[], tips=[])
+
+
+def ask(n, called):
+    return risk_ai.remembered(f"d{n}", risk_ai.AiResult, "p", "k", lambda *a: (called.append(n), (ANSWER, "m"))[1])
+
+
+def test_ai_turns_are_limited(demo, monkeypatch):
+    called, clock = [], [1_000_000.0]
+    monkeypatch.setattr(risk_ai.time, "time", lambda: clock[0])
+    monkeypatch.setattr(risk_ai, "DEMO_DAY", 7)
+    for n in range(5):
+        ask(n, called)
+    with pytest.raises(risk_ai.AiUnavailable, match="一分鐘後"):
+        ask(5, called)
+    ask(0, called)                                   # 問過的讀存檔，不受限制
+    clock[0] += 61
+    ask(5, called), ask(6, called)
+    with pytest.raises(risk_ai.AiUnavailable, match="明天"):
+        ask(7, called)
+    clock[0] += 86_400
+    ask(7, called)
+    assert called == [0, 1, 2, 3, 4, 5, 6, 7]
+
+
+def test_browsing_uses_no_ai_turns(demo, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setattr(risk_ai, "_take_turn", lambda db: pytest.fail("只是瀏覽，不該算次數"))
+    open_app(mine=[], id="9000001")
+
+
+def test_real_version_has_no_turn_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(risk_ai, "CACHE_DB", tmp_path / "ai.db")
+    called = []
+    for n in range(risk_ai.DEMO_MINUTE + 3):
+        ask(n, called)
+    assert len(called) == risk_ai.DEMO_MINUTE + 3
 
 
 def test_real_version_is_unchanged():

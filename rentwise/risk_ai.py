@@ -28,6 +28,7 @@ TIMEOUT = 20      # 每個模型最多等幾秒，不重試，免得使用者一
 PAUSE = 2         # 忙線通常幾秒就過，等一下再試一輪
 PROMPT_VERSION = "3"
 MAX_CHARS = 4000
+DEMO_DAY, DEMO_MINUTE = 60, 5      # 示範版全部訪客合計：24 小時內、1 分鐘內最多問幾次
 
 PRIVACY_NOTE = "點選「重新分析房源描述」後，房源描述會傳送至 Google Gemini。免費版可能將內容用於改善產品，也可能由人工審閱，請勿貼上姓名、電話等個人資料。"
 
@@ -76,9 +77,9 @@ class AiUnavailable(Exception):
 
 
 def api_key():
-    """專案的 .env 優先，免得用到電腦裡其他程式留下的舊金鑰。示範版誰都能開，一律不用 AI。"""
+    """專案的 .env 優先，免得用到電腦裡其他程式留下的舊金鑰。示範版只看主機的 Secrets。"""
     if paths.DEMO:
-        return None
+        return os.environ.get("GEMINI_API_KEY")
     return dotenv_values(ROOT / ".env").get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
 
@@ -188,6 +189,21 @@ def _cache():
     return db
 
 
+def _take_turn(db):
+    """示範版誰都能按，所以限制總次數，免得額度被用完。問過的內容讀存檔，不算次數。"""
+    with db:
+        db.execute("CREATE TABLE IF NOT EXISTS turns (at REAL)")
+        db.execute("BEGIN IMMEDIATE")
+        now = time.time()
+        db.execute("DELETE FROM turns WHERE at < ?", (now - 86_400,))
+        day, minute = db.execute("SELECT COUNT(*), COALESCE(SUM(at > ?), 0) FROM turns", (now - 60,)).fetchone()
+        if day >= DEMO_DAY:
+            raise AiUnavailable("示範版今天的 AI 使用次數已達上限，請明天再試。")
+        if minute >= DEMO_MINUTE:
+            raise AiUnavailable("目前使用 AI 的人較多，請一分鐘後再試。")
+        db.execute("INSERT INTO turns VALUES (?)", (now,))
+
+
 def remembered(digest, schema, prompt, key, call):
     """同樣的內容只問一次，答案存在這台電腦。回傳 (答案, 模型)；沒有金鑰或連不上時丟 AiUnavailable。"""
     db = _cache()
@@ -198,6 +214,8 @@ def remembered(digest, schema, prompt, key, call):
         key = key or api_key()
         if not key:
             raise AiUnavailable("尚未設定 Gemini 金鑰。")
+        if paths.DEMO and key != "cached":      # cached 是只讀存檔，不會真的去問
+            _take_turn(db)
         ai, model = call(prompt, key)
         with db:
             db.execute("INSERT OR REPLACE INTO answers (key, model, answer) VALUES (?,?,?)", (digest, model, ai.model_dump_json()))

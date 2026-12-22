@@ -321,7 +321,7 @@ def advice_section(homes, settings):
             if not any(custom.values()):
                 st.caption("各項比重皆為 0，目前採用預設比重。")
         c, d = st.columns([2, 1], gap="medium", vertical_alignment="bottom")
-        need = "" if paths.DEMO else c.text_input("還有哪些租屋需求？（選填）", key="need", max_chars=100, placeholder="例如：想養貓、不想和太多人共用衛浴")
+        need = "" if ai_closed() else c.text_input("還有哪些租屋需求？（選填）", key="need", max_chars=100, placeholder="例如：想養貓、不想和太多人共用衛浴")
         ask, hint = d.container(key="ask_box"), st.container()
     weights = advise.weights_for(mode, custom)
     ranked = advise.rank(homes, weights, budget, aid, settings)
@@ -338,7 +338,7 @@ def advice_section(homes, settings):
         st.caption(message)
     st.html(ui.advice(ranked, said, params(), [(advise.plain_reason(x), advise.plain_watch(x)) for x in ranked],
                       advise.switches(homes, weights, budget, aid, settings)))
-    if paths.DEMO:
+    if ai_closed():
         hint.caption("示範版未開放 AI 推薦理由，以下由系統依評分整理。")
     elif said:
         hint.caption("下方是 AI 整理的推薦理由。調整條件或補充需求後，可重新產生說明。")
@@ -388,6 +388,11 @@ def saved_page(df, bundle, updated):
     st.html(ui.footer(updated))
 
 
+def ai_closed():
+    """示範版的主機沒有放金鑰時，不顯示 AI 的按鈕。"""
+    return paths.DEMO and not risk_ai.api_key()
+
+
 def cached_only(prompt, key):
     raise risk_ai.AiUnavailable("")
 
@@ -418,7 +423,7 @@ def risk_section(f, rating):
         if not has_ai:
             st.warning(message)
     st.html(f'<p class="lead">{ui.e(report.summary)}</p>' + ui.findings(report))
-    if paths.DEMO:
+    if ai_closed():
         st.caption("示範版未開放 AI 分析，以上依系統規則整理。")
     elif not has_ai:
         st.button("重新分析房源描述", key=f"ask_{f['id']}", on_click=lambda: st.session_state.update({asked: True}))

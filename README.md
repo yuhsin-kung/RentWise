@@ -104,11 +104,11 @@ uv run python demo/build.py                                   # 重新產生示�
 
 - **資料**：`demo/build.py` 隨機組合約 900 間房源，存成 `demo/demo.db`，沒有用到任何 591 房源的內容。租金是模型預估再加上隨機誤差。租金指數是臺北市政府的公開資料，是真的。
 - **收藏**：存在訪客自己的瀏覽器（localStorage），主機上不留資料，彼此看不到。
-- **AI**：不開放，免得免費額度被用完；避雷分析和排序照樣由規則計算。
+- **AI**：在主機的 Secrets 放 `GEMINI_API_KEY` 才會出現。全部訪客合計每 24 小時 60 次、每分鐘 5 次（`rentwise/risk_ai.py` 的 `DEMO_DAY`、`DEMO_MINUTE`），問過的內容讀存檔不算。沒有金鑰時，避雷分析和排序照樣由規則計算。
 - **照片**：來自 Unsplash，攝影師名單在 `demo/photos.txt`。
 - 開關是 `rentwise/paths.py` 的 `DEMO`，由 `demo/app.py` 打開；執行根目錄的 `app.py` 不受影響。
 
-部署到 Streamlit Community Cloud：主程式填 `demo/app.py`，Python 選 3.13，不用填 Secrets。套件看 `demo/requirements.txt`，設定看 `demo/.streamlit/config.toml`。升級 `xgboost` 後要重跑 `demo/build.py`，並把 `demo/requirements.txt` 改成同一版。
+部署到 Streamlit Community Cloud：主程式填 `demo/app.py`，Python 選 3.12 或 3.13。要開 AI 就在 Secrets 填 `GEMINI_API_KEY = "你的金鑰"`，不要寫進專案檔案。套件看 `demo/requirements.txt`，設定看 `demo/.streamlit/config.toml`。升級 `xgboost` 後要重跑 `demo/build.py`，並把 `demo/requirements.txt` 改成同一版。
 
 ## 背景自動更新
 
