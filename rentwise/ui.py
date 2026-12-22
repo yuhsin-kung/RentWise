@@ -6,7 +6,7 @@ from base64 import b64encode
 from html import escape
 from urllib.parse import urlencode
 
-from rentwise import costs, explain, predict, risk, roommates, store, subsidy
+from rentwise import costs, explain, paths, predict, risk, roommates, store, subsidy
 from rentwise.paths import ROOT
 from rentwise.social_housing import CONFIRMED, POSSIBLE
 from rentwise.walk import SPEED
@@ -19,8 +19,18 @@ SPAN = .45          # 行情尺左右兩端各代表離預估多遠
 SYMBOLS = re.compile("[\u2190-\u21ff\u2300-\u23ff\u2460-\u27bf\u2900-\u297f\u2b00-\u2bff\ufe0e\ufe0f\u200d\U0001f000-\U0001faff]+")
 
 
+SITE = [(" 591 刊登", "刊登"), ("591 刊登", "刊登"), ("591 欄位", "刊登欄位"), ("591 標示", "刊登標示"), (" 591 ", "刊登資訊")]
+
+
+def words(text):
+    """示範版的房源不是來自 591，畫面上不提。"""
+    for old, new in SITE if paths.DEMO else ():
+        text = text.replace(old, new)
+    return text
+
+
 def e(value):
-    return escape(str(value), quote=True)
+    return escape(words(str(value)), quote=True)
 
 
 def number(value):
@@ -534,7 +544,14 @@ def social(info):
             f'<p class="meta">{e(info["note"])}　<a href="{e(info["source"])}">資料來源</a></p></div>')
 
 
+def demo_note():
+    return ('<p class="demo"><b>示範資料</b>這裡的房源、地址和租金都是虛構的，照片為示意圖，無法實際承租。</p>')
+
+
 def footer(updated):
+    if paths.DEMO:
+        return ('<div class="footer"><p>示範版的房源皆為虛構，預估行情與注意事項僅供參考。你的收藏只會存在這個瀏覽器裡。'
+                '照片來自 <a href="https://unsplash.com">Unsplash</a>，<a href="https://github.com/yuhsin-kung/RentWise/blob/main/demo/photos.txt">查看程式碼與攝影師名單</a>。</p></div>')
     return (f'<div class="footer"><p>房源來自 591 租屋網，更新於 {e(updated)}。系統提供的預估行情與注意事項僅供參考，建議看房時逐項確認。</p></div>')
 
 

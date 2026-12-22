@@ -1,0 +1,13 @@
+# 只給 Streamlit Community Cloud 上的示範版用；本機請用 uv sync
+streamlit==1.69.0
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+xgboost-cpu==3.4.1
+joblib==1.6.0
+plotly==7.2.0
+python-dotenv==1.2.4
+pydantic==2.14.4
+requests==2.34.2
+beautifulsoup4==4.15.0

@@ -1,0 +1,66 @@
+# 示範版的示意照片，來自 Unsplash（免費授權：https://unsplash.com/license ）。每行：照片編號 攝影師帳號 照片頁
+# 照片頁網址是 https://unsplash.com/photos/<照片頁>，攝影師是 https://unsplash.com/@<帳號>
+room
+photo-1723640582986-1c969ef540b3 alextyson195 a-room-with-a-bed-desk-and-chair-in-it-6cMRL_hVMHU
+photo-1721738857280-f4e7c1c43f2f alextyson195 a-small-bedroom-with-a-bed-and-a-stool-531S9J6W510
+photo-1628746234641-28eb583a51b4 zacgudakov white-bed-pillow-on-bed-qnYbBALP4dA
+photo-1463620910506-d0458143143e gbeaudry white-wooden-desk-near-bed-inside-the-room-WuQME0I_oZA
+photo-1564273795917-fe399b763988 jonathanborba well-lit-room-wD3dur3v9aE
+photo-1616486232086-81d47190669a spacejoy white-bed-with-orange-blanket-9xoQJ-3-HGs
+photo-1632119289059-793dd347950f spacejoy a-bedroom-with-a-bed-and-a-desk-808a4AWu8jE
+photo-1531835551805-16d864c8d311 sonniehiles black-platform-bed-with-white-mattress-inside-bedroom-DhFHtkECn7Q
+photo-1782814246975-97b553e56e2a potokvarte modern-bedroom-featuring-a-bed-desk-laptop-and-window-TcoIkb2vS-8
+photo-1722942116153-ee3aa0fc2153 lisaanna195 a-room-with-a-loft-bed-and-a-desk-DR2ZXxZpU1o
+photo-1620332372374-f108c53d2e03 andreaedavis white-bed-linen-on-bed-NngNVT74o6s
+photo-1765547090903-348b711f0eee martzzl modern-bedroom-with-wooden-accents-and-natural-light-CMHgRFDANH8
+photo-1568495248636-6432b97bd949 olexandrignatov gray-bedsprea-w72a24brINI
+photo-1634207521799-5616b235ac74 mitchel3uo a-bedroom-with-a-white-bed-and-a-painting-on-the-wall--bujWNpNegs
+studio
+photo-1722942719131-2a208e55d72e alextyson195 a-bed-sitting-in-a-bedroom-next-to-a-window-on0Y7I1gITs
+photo-1702014862053-946a122b920d aquilionproperty a-kitchen-with-a-table-and-chairs-in-it-NoPzk4m4jHc
+photo-1702014859878-5d4743176d28 aquilionproperty a-hotel-room-with-a-bed-desk-chairs-and-a-television-1EJXSLUfqU0
+photo-1585128792103-0b591f96512e beazy white-bed-near-white-window-ABohRftG_Os
+photo-1522708323590-d24dbb6b0267 deborah_cortelazzi tidy-room-filled-with-furnitures-gREquCUXQLI
+photo-1702014859908-d48b9b844240 aquilionproperty a-room-with-a-table-chairs-and-a-television-hrY-pZqFGyI
+photo-1781249144056-ec397e444dfa iistyle cozy-modern-bedroom-with-single-bed-window-and-blue-decor--bKPWxIX3nI
+photo-1633505765486-e404bbbec654 spacejoy a-bedroom-with-a-large-bed-in-a-room-IARlbQa6Kc8
+photo-1585821569331-f071db2abd8d flaken gray-bed-linen-on-bed-4WEKYSM9MTE
+living
+photo-1583847268964-b28dc8f51f92 minhphamdesign a-living-room-filled-with-furniture-and-a-large-window-OtXADkUh3-I
+photo-1759691555285-74005fcf3ddf akasm modern-living-room-with-minimalist-decor-and-large-window-harmkQ-37kk
+photo-1600493505873-cddd69453072 collovhome brown-wooden-round-table-near-white-sofa-SrioT6tdWII
+photo-1630699294897-723e02620662 3dottawa white-and-gray-sofa-chair-near-white-wall--raUwtFMIpo
+photo-1612419299101-6c294dc2901d huynguyen_pch white-and-brown-living-room-set-QGxBeUDkeWk
+photo-1663756915301-2ba688e078cf bozica24 a-living-room-with-a-white-window-7MGj75YLNTw
+photo-1613575831056-0acd5da8f085 medbadrc home-office-living-room-workspace-xtDpXi_a-YQ
+photo-1629042306547-c1d7c6c85ffa zacgudakov black-and-gray-sectional-couch-Xl4irfaAg5M
+photo-1665249934445-1de680641f50 danrop a-living-room-with-a-large-window-AgK_XAqSbfk
+photo-1780427670049-43aa7921e3f0 claybanks spacious-living-room-and-kitchen-with-wooden-built-in-shelves-p_9w69xML7o
+empty
+photo-1630699144867-37acec97df5a 3dottawa white-wooden-framed-glass-window-Cu2xZLKgn10
+photo-1630699144919-681cf308ae82 3dottawa white-wooden-framed-glass-door-nQlVMCHPysY
+photo-1630699375895-fe5996d163ee 3dottawa white-wooden-door-on-white-painted-wall-6GruB-1L9kE
+kitchen
+photo-1585128833500-ec98262cb4f5 beazy brown-wooden-desk-with-chair-K-ndOjMfxKs
+photo-1642497590397-7f4384a19966 dulkimso a-kitchen-with-a-silver-refrigerator-freezer-next-to-a-stove-top-oven-beUkiHC-sF8
+photo-1721522000055-795cf74e9856 alextyson195 a-kitchen-with-a-wooden-counter-top-and-white-cabinets-1iTJJr5-Nek
+photo-1597418048367-7dd01e4404ee evy_prentice white-front-load-washing-machine-rJe9rkOvBWY
+photo-1723810389040-44aee5338fb9 alextyson195 a-kitchen-with-white-cabinets-and-a-stove-top-oven-I2v0DV-jqi8
+photo-1722942115826-13208bc3f8c5 lisaanna195 a-kitchen-with-a-stove-top-oven-next-to-a-window-SJKW56vPqhU
+photo-1721201337481-424a0300d0ba alextyson195 a-kitchen-with-white-cabinets-and-a-bar-stool-pU69J8G0kAo
+photo-1702014861373-527115231f8c aquilionproperty a-kitchen-with-a-sink-stove-microwave-and-toaster-oven-KUG5LLnuTbo
+bath
+photo-1587527901949-ab0341697c1e 99films bathroom-with-white-toilet-and-shower-48mTwDzizqE
+photo-1586798271654-0471bb1b0517 chastityco white-ceramic-bathtub-near-white-bathtub-FJLoqqIsSHc
+photo-1639751898256-e80ef909ea8d lotusdnp a-bathroom-with-a-toilet-sink-shower-and-mirror-8WG4EXvdM4M
+photo-1668910234725-67cf73dc3add 3dottawa a-bathroom-with-a-shower-unit-and-toilet-rodWEAfiJaY
+photo-1668911094844-527491335108 3dottawa a-bathroom-with-a-glass-shower-3fuI32P1GWc
+photo-1667072862627-545443730c97 piotrams a-bathroom-with-a-shower-unit-and-toilet-AuSLePZT92U
+photo-1631048498758-d955df14d9c1 3dottawa white-ceramic-toilet-bowl-near-white-ceramic-toilet-bowl-ZIu4he3R2yQ
+photo-1587527893189-8ed2d3edd54b 99films white-ceramic-toilet-bowl-near-white-ceramic-toilet-bowl-9K-rMgWLCYM
+desk
+photo-1786886393825-a2aff98f5f0a alexphotogram laptop-on-desk-in-modern-bedroom-GzR2KS4ABYA
+photo-1486304873000-235643847519 levajsics silver-imac-turned-off-on-white-wooden-desk-oTJ92KUXHls
+photo-1784886330082-a628b99fae8a rfcking bright-room-with-a-desk-pink-chair-and-window-blinds-KGo29e3zjI0
+photo-1749785436843-674d66c405ca graceannefully a-laptop-sits-on-a-minimalist-desk-cSX3ZoEKSxQ
+photo-1776348065025-acc32a51f53c mawiswiss modern-bedroom-with-a-desk-and-city-view-t8kYx7Xvy0U

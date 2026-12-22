@@ -1,0 +1,4 @@
+# 只給示範版用，會蓋過根目錄的設定；示範版要讓外面連得到
+[server]
+address = "0.0.0.0"
+fileWatcherType = "none"

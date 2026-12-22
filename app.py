@@ -5,7 +5,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from rentwise import advise, checklist, compare, costs, explain, favorites, market, predict, rent_map, risk, risk_ai, roommates, similar, social_housing, store, subsidy, ui
+from rentwise import advise, checklist, compare, costs, explain, favorites, market, paths, predict, rent_map, risk, risk_ai, roommates, similar, social_housing, store, subsidy, ui
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
@@ -39,12 +39,16 @@ def listener(changed):
 def card_actions(df):
     """讓卡片上的愛心和比較鈕有作用。"""
     def done():
-        message = favorites.act(st.session_state["actions"].get("act"), df)
+        sent = st.session_state["actions"]
+        if sent.get("load") is not None and not favorites.ready():       # 示範版：瀏覽器交來這位訪客的收藏
+            favorites.restore(sent["load"])
+        message = favorites.act(sent.get("act"), df)
         if message:
             st.toast(message)
 
     with st.container(key="actions_box"):
-        listener((ROOT / "assets" / "actions" / "actions.js").stat().st_mtime)(key="actions", on_act_change=done)
+        listener((ROOT / "assets" / "actions" / "actions.js").stat().st_mtime)(
+            key="actions", data={"demo": paths.DEMO, "saved": favorites.for_browser()}, on_act_change=done, on_load_change=done)
 
 
 def params():
@@ -279,7 +283,7 @@ def market_page(df, bundle, updated):
             st.html(ui.lead(f"從 {market.season_name(first['season'])}到 {market.season_name(last['season'])}，租金指數上升 {(last['rent_index'] / first['rent_index'] - 1) * 100:.0f}%。"))
             chart(market.index_chart(index), "index_chart")
             st.caption("這是臺北市的資料，不含新北。資料來源：臺北市政府地政局，臺北市資料大平臺。")
-    st.caption("行情依 591 刊登開價計算，未納入社會住宅及已扣除補助的房源。實際成交價可能有所不同。")
+    st.caption("除了租金指數，本頁數字都依虛構的示範房源計算，不代表實際行情。" if paths.DEMO else "行情依 591 刊登開價計算，未納入社會住宅及已扣除補助的房源。實際成交價可能有所不同。")
     st.html(ui.footer(updated))
 
 
@@ -317,7 +321,7 @@ def advice_section(homes, settings):
             if not any(custom.values()):
                 st.caption("各項比重皆為 0，目前採用預設比重。")
         c, d = st.columns([2, 1], gap="medium", vertical_alignment="bottom")
-        need = c.text_input("還有哪些租屋需求？（選填）", key="need", max_chars=100, placeholder="例如：想養貓、不想和太多人共用衛浴")
+        need = "" if paths.DEMO else c.text_input("還有哪些租屋需求？（選填）", key="need", max_chars=100, placeholder="例如：想養貓、不想和太多人共用衛浴")
         ask, hint = d.container(key="ask_box"), st.container()
     weights = advise.weights_for(mode, custom)
     ranked = advise.rank(homes, weights, budget, aid, settings)
@@ -334,7 +338,9 @@ def advice_section(homes, settings):
         st.caption(message)
     st.html(ui.advice(ranked, said, params(), [(advise.plain_reason(x), advise.plain_watch(x)) for x in ranked],
                       advise.switches(homes, weights, budget, aid, settings)))
-    if said:
+    if paths.DEMO:
+        hint.caption("示範版未開放 AI 推薦理由，以下由系統依評分整理。")
+    elif said:
         hint.caption("下方是 AI 整理的推薦理由。調整條件或補充需求後，可重新產生說明。")
     else:
         ask.button("查看 AI 推薦理由", key="ask", type="primary", on_click=lambda: st.session_state.update(ask_advice=True))
@@ -348,6 +354,8 @@ def advice_section(homes, settings):
 
 
 def saved_page(df, bundle, updated):
+    if not favorites.ready():
+        return st.html('<p class="quiet">正在讀取你的收藏</p>')
     kept, here = favorites.saved(), params()
     lines = {x["id"]: store.record(x) for _, x in df[df["id"].isin(kept)].iterrows()}
     homes = [lines[n] for n in kept if n in lines]
@@ -410,7 +418,9 @@ def risk_section(f, rating):
         if not has_ai:
             st.warning(message)
     st.html(f'<p class="lead">{ui.e(report.summary)}</p>' + ui.findings(report))
-    if not has_ai:
+    if paths.DEMO:
+        st.caption("示範版未開放 AI 分析，以上依系統規則整理。")
+    elif not has_ai:
         st.button("重新分析房源描述", key=f"ask_{f['id']}", on_click=lambda: st.session_state.update({asked: True}))
         st.caption(risk_ai.PRIVACY_NOTE)
     st.html(ui.side_lists(report))
@@ -458,7 +468,8 @@ def detail_page(df, bundle, number, updated):
         st.html(ui.price_card(f, rating, aid))
         kept = f["id"] in favorites.saved()
         st.button("已收藏，點選即可取消" if kept else "收藏房源", key="keep", width="stretch", on_click=favorites.toggle, args=(f["id"], int(f["rent"]), f["title"]))
-        st.link_button("前往 591 查看原始刊登", f["url"], key="source", type="primary", width="stretch")
+        if not paths.DEMO:
+            st.link_button("前往 591 查看原始刊登", f["url"], key="source", type="primary", width="stretch")
     with left:
         notice = social_housing.notice(f["social_housing"], f["city"])
         if notice:
@@ -477,9 +488,9 @@ def detail_page(df, bundle, number, updated):
         if shared:
             with section("mates", "室友與合住資訊", "以下資訊整理自刊登時的房源描述，入住情況可能已有變動。"):
                 st.html(ui.mates_box(mates))
-        with section("risk", "看房前有哪些事要留意？", "系統會比對房源描述與 591 刊登欄位，並附上各項提醒的原文依據。"):
+        with section("risk", "看房前有哪些事要留意？", ui.words("系統會比對房源描述與 591 刊登欄位，並附上各項提醒的原文依據。")):
             report = risk_section(f, rating)
-        with section("facts", "費用和條件", "以下為 591 的刊登資訊，空白欄位會顯示「未提供」。"):
+        with section("facts", "費用和條件", "空白欄位會顯示「未提供」。" if paths.DEMO else "以下為 591 的刊登資訊，空白欄位會顯示「未提供」。"):
             st.html(ui.facts(f))
         with section("walk", "看房清單", "這份清單已依房源條件調整，看房時可以逐項核對。"):
             checklist_section(f, report)
@@ -497,6 +508,8 @@ def main():
     st.set_page_config("RentWise 租得懂", page_icon=str(ui.ICON_FILE), layout="wide", initial_sidebar_state="collapsed")
     st.html(f"<style>{ui.CSS_FILE.read_text(encoding='utf-8')}</style>")
     st.html(ui.brand())
+    if paths.DEMO:
+        st.html(ui.demo_note())
     if not APP_DB.exists() or not MODEL_FILE.exists():
         st.error("目前尚無房源資料。請先執行 `uv run python -m rentwise.update`，再重新整理頁面。")
         return

@@ -16,6 +16,7 @@ AI 智慧租屋分析與避雷系統（期末專案）。租房之前，先租�
 - [x] 費用試算
 - [x] AI 幫你選（個人化評分 + Gemini 說明）
 - [x] 市場行情頁
+- [x] 公開示範版（虛構房源）
 - [ ] Windows 執行檔
 
 ## 使用方式
@@ -55,7 +56,7 @@ uv run streamlit run app.py
 - **租補**：每張卡片右上寫可不可以申請租補，沒提到的寫「未提及租補」，搜尋可以只看「可申請租補」。詳細頁列出學生每月最多能領多少和申請條件。依據是 591 標示和房東寫的內容，頂樓加蓋另外標明（115 年起新申請不受理）。金額是 115 年度的，116 年公告後要更新 `rentwise/subsidy.py`。
 - **室友**：搜尋列的「室友」可以選皆為女性、皆為男性、男女合住。詳細頁列出房東怎麼介紹室友、水電怎麼分。只算現在住的人，「徵女室友」「限女性」這類徵人條件不算。多數房東沒寫，會顯示「未提供」。程式：`rentwise/roommates.py`。
 - **收藏與比較**：按照片右上角的愛心收藏，右上角「收藏」可以看全部，並把 2 到 4 間並排比租金、行情、租補、室友、捷運等。每一項最好的會標出來，房東沒寫的不比。收藏後改過價會提醒，下架的另外列出。
-  - 收藏存在這台電腦的 `data/favorites.db`，更新房源不會動到。這是單人使用的設計，如果改成多人共用的網站，要先加上帳號。
+  - 收藏存在這台電腦的 `data/favorites.db`，更新房源不會動到。這是單人使用的設計。公開示範版改存在每位訪客自己的瀏覽器。
   - 程式：`rentwise/favorites.py`、`rentwise/compare.py`、`assets/actions/`。
 - **費用試算**：房源頁算出每月實際約多少、夏天多少、一年多少，以及搬進去第一個月要準備的錢（第一個月租金、押金、服務費）。用電量、交通費、整層幾個人分都可以改，換一間看會沿用。
   - 每一筆分成「寫明」和「估」。管理費或服務費沒寫時不當成 0 元，會列出來提醒，比較時也不標最便宜。
@@ -91,6 +92,23 @@ uv run streamlit run app.py
   - 區界在 `assets/map/districts.json`，取自 OpenStreetMap（ODbL），由 `uv run python -m rentwise.districts` 產生，約 4 分鐘，平常不用重跑。
 - 打開房源不會把內容傳出去，按下「用 AI 再讀一次描述」才會呼叫 Gemini。
 - 首頁圖片、字體和房源照片都從網路載入，離線時不會顯示。首頁圖片是 3D 示意圖：Collov Home Design，Unsplash。
+
+## 公開示範版
+
+`demo/app.py` 是給任何人開的版本，畫面和正式版相同，但房源、地址、租金全部是虛構的，頁首會標明「示範資料」。
+
+```powershell
+uv run streamlit run demo/app.py --server.address localhost   # 在自己的電腦試開
+uv run python demo/build.py                                   # 重新產生示範資料（需要本機的模型和步行路網）
+```
+
+- **資料**：`demo/build.py` 隨機組合約 900 間房源，存成 `demo/demo.db`，沒有用到任何 591 房源的內容。租金是模型預估再加上隨機誤差。租金指數是臺北市政府的公開資料，是真的。
+- **收藏**：存在訪客自己的瀏覽器（localStorage），主機上不留資料，彼此看不到。
+- **AI**：不開放，免得免費額度被用完；避雷分析和排序照樣由規則計算。
+- **照片**：來自 Unsplash，攝影師名單在 `demo/photos.txt`。
+- 開關是 `rentwise/paths.py` 的 `DEMO`，由 `demo/app.py` 打開；執行根目錄的 `app.py` 不受影響。
+
+部署到 Streamlit Community Cloud：主程式填 `demo/app.py`，Python 選 3.13，不用填 Secrets。套件看 `demo/requirements.txt`，設定看 `demo/.streamlit/config.toml`。升級 `xgboost` 後要重跑 `demo/build.py`，並把 `demo/requirements.txt` 改成同一版。
 
 ## 背景自動更新
 

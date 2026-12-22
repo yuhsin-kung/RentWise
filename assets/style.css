@@ -324,6 +324,8 @@
 .stApp .nothing h2 { font-size: 20px; line-height: 1.5; }
 .nothing a { color: var(--main); }
 .quiet a, .footer a, .social a { color: var(--main); }
+.demo { margin: 0 0 14px !important; padding: 8px 14px !important; border-radius: 10px; background: var(--pale); font-size: 14px; color: var(--ink); }
+.demo b { margin-right: 10px; color: var(--main); }
 .footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
 
 @media (max-width: 1000px) {

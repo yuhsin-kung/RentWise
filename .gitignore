@@ -17,3 +17,7 @@ crawler.lock
 *.npz
 *.pbf
 *.log
+
+# 公開示範版的虛構資料和模型
+!demo/demo.db
+!demo/rent_model.joblib

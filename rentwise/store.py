@@ -107,5 +107,8 @@ def record(row):
 
 
 def photos(listing, size="1000x"):
-    """591 的照片網址要帶尺寸才能開；用它頁面上帶浮水印的版本。"""
-    return [f"{u}!{size}.water2.jpg" for u in json.loads(listing.get("images") or "[]") if u.startswith("https://img")]
+    """591 的照片網址要帶尺寸才能開；用它頁面上帶浮水印的版本。示範版的示意照片來自 Unsplash。"""
+    urls = json.loads(listing.get("images") or "[]")
+    width = size.split("x")[0]
+    return [f"{u}?w={width}&h={int(width) * 3 // 4}&fit=crop&auto=format&q=70" if u.startswith("https://images.unsplash.com/") else f"{u}!{size}.water2.jpg"
+            for u in urls if u.startswith(("https://img", "https://images.unsplash.com/"))]

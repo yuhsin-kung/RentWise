@@ -18,7 +18,7 @@ from typing import Literal
 from dotenv import dotenv_values
 from pydantic import BaseModel, Field
 
-from rentwise import risk
+from rentwise import paths, risk
 from rentwise.paths import ROOT
 
 CACHE_DB = ROOT / "data" / "ai_cache.db"
@@ -76,7 +76,9 @@ class AiUnavailable(Exception):
 
 
 def api_key():
-    """專案的 .env 優先，免得用到電腦裡其他程式留下的舊金鑰。"""
+    """專案的 .env 優先，免得用到電腦裡其他程式留下的舊金鑰。示範版誰都能開，一律不用 AI。"""
+    if paths.DEMO:
+        return None
     return dotenv_values(ROOT / ".env").get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
 
