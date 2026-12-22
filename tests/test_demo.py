@@ -208,3 +208,26 @@ def test_entry_file_starts_the_demo():
             "assert any('虛構' in x.proto.body for x in at.get('html'))\nat.run()\nassert not at.exception, at.exception")
     done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=paths.ROOT, capture_output=True, text=True, encoding="utf-8", timeout=150)
     assert done.returncode == 0, done.stderr[-1500:]
+
+
+# ---------- 更新 ----------
+
+def test_public_site_survives_an_update_without_restart():
+    """主機只換檔案、不重開：舊模組少了新名稱，網站仍要能開。"""
+    code = """
+import os
+os.environ["RENTWISE_DEMO"] = "1"
+from rentwise import live, store
+os.environ.pop(live.KEY, None)
+del store.TOTAL_MIN
+from streamlit.testing.v1 import AppTest
+at = AppTest.from_file("demo/app.py", default_timeout=60).run()
+assert not at.exception, at.exception
+import sys
+kept = sys.modules["rentwise.store"]
+assert kept is not store and kept.TOTAL_MIN
+at.run()
+assert not at.exception and sys.modules["rentwise.store"] is kept
+"""
+    done = subprocess.run([sys.executable, "-c", code], cwd=paths.ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert done.returncode == 0, done.stderr[-2000:]
