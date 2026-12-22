@@ -21,6 +21,14 @@
 .hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; padding: 6px 0 14px; }
 .stApp .hero h1 { font-size: 28px; line-height: 1.4; }
 .hero p { font-size: 15px; color: var(--soft); }
+/* 四個功能入口：一排細線分開的文字，不搶房源的位置 */
+.features { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 14px; border-block: 1px solid var(--line); }
+.features a { min-width: 0; padding: 9px 18px; line-height: 1.5; color: var(--ink) !important; text-decoration: none !important; }
+.features a:first-child { padding-left: 0; }
+.features a + a { border-left: 1px solid var(--line); }
+.features b { margin-right: 10px; font-weight: 700; color: var(--main); }
+.features span { font-size: 14px; color: var(--soft); }
+.features a:hover b { text-decoration: underline; text-underline-offset: 4px; }
 .stApp label p { font-size: 14px; color: var(--soft); }
 .st-key-search { padding: 6px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: 0 2px 14px rgb(31 42 54 / .07); }
 .st-key-search .stHorizontalBlock { gap: 6px; }
@@ -33,7 +41,9 @@
 .st-key-search .stPopover button p::before { display: block; font-size: 14px; font-weight: 400; line-height: 1.4; color: var(--soft); }
 .st-key-place_box button p::before { content: "地點"; }
 .st-key-kind_box button p::before { content: "房型"; }
-.st-key-rent_box button p::before { content: "每月租金"; }
+.st-key-rent_box button p::before { content: "租金與總支出"; }
+.st-key-budget_box button p::before { content: "每月預算"; }
+.st-key-target_box button p::before { content: "學校或目的地"; }
 [data-testid="stPopoverBody"] { min-width: min(380px, 92vw); }
 [data-testid="stPopoverBody"]:has(.st-key-district), [data-testid="stPopoverBody"]:has(.st-key-more_done) { width: min(600px, 92vw); max-width: 92vw; }
 .bars { display: flex; align-items: flex-end; gap: 1px; height: 84px; }
@@ -92,6 +102,10 @@
 .verdict.low { color: var(--main); }
 .verdict.over, .stApp .row .warn { color: var(--alert); }
 .verdict.none, .row .verdict.ok { font-weight: 400; color: var(--soft); }
+.monthly b { font-weight: 700; }
+.monthly { color: var(--ink); }
+.monthly small { margin-left: 6px !important; }
+.commute { color: var(--main); }
 .row .facts-line { margin-top: 6px; color: var(--ink); }
 .stApp .row h3 { font-size: 14px; font-weight: 400; line-height: 1.7; color: var(--soft); }
 .row:hover .rent, .near:hover .rent { color: var(--main); }
@@ -198,6 +212,17 @@
 .advice h3 a { color: var(--ink) !important; text-decoration: none !important; }
 .advice h3 a:hover { color: var(--main) !important; }
 .advice li p { max-width: 46em; }
+/* 超出預算：先講清楚，再給下一步 */
+.level { font-size: 15px; font-weight: 500; color: var(--alert); }
+.tight { margin: 18px 0 4px; padding: 18px 22px; border-radius: var(--round); background: #fbf1eb; }
+.stApp .tight h3 { font-size: 18px; line-height: 1.5; }
+.tight .go { display: inline-block; margin-top: 12px; padding: 8px 20px; border-radius: 99px; background: var(--main); color: #fff !important; font-weight: 500; text-decoration: none !important; }
+.tight .go:hover { background: #1f4875; }
+.go:focus-visible, .features a:focus-visible, .nav a:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+.st-key-check_box textarea, .st-key-check_box input, .st-key-check_box [data-baseweb="select"] > div { background: #fff; }
+.st-key-check_box { margin: 14px 0 6px; padding: 18px 20px 6px; border-radius: var(--round); background: var(--pale); }
+.stElementContainer:has(> .stHtml .page + .note) { margin-bottom: 14px; }
+.st-key-part_match, .st-key-part_lost, .st-key-part_found, .st-key-part_spend { border-bottom: 0; padding: 20px 0 12px; }
 .advice .watch { margin-top: 4px !important; font-size: 15px; color: var(--soft); }
 .advice .watch b { margin-right: 10px; font-weight: 500; color: var(--alert); }
 .advice .score { white-space: nowrap; color: var(--soft); }
@@ -352,9 +377,11 @@
   .stApp .brand img { height: 34px; }
   .hero { padding: 4px 0 10px; }
   .stApp .hero h1 { font-size: 22px; }
-  .hero p { display: none; }
+  .hero p { font-size: 14px; line-height: 1.6; }
+  .features { display: none; }          /* 手機上方的選單已經有同樣的入口 */
+  .stElementContainer:has(.nav) { position: static; width: 100%; }
   .st-key-search { padding: 4px; border-radius: 16px; }
-  .st-key-search .stHorizontalBlock { flex-wrap: nowrap; gap: 2px; }
+  .st-key-search .stHorizontalBlock { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .st-key-search .stColumn { width: auto; min-width: 0; flex: 1 1 0; }
   .st-key-search .stColumn:last-child { flex-grow: 1.4; }
   .st-key-search .stPopover button { min-height: 54px; padding: 4px 8px 4px 10px; }
@@ -369,7 +396,7 @@
   .st-key-bar > .st-key-sort { flex: 0 1 118px !important; }
   .st-key-bar > .st-key-view { margin-left: auto; }
   .st-key-bar .st-key-view button { padding: 4px 10px; }
-  .stElementContainer:has(.nav) .nav { margin-top: 8px; }
+  .stElementContainer:has(.nav) .nav { display: flex; justify-content: space-between; margin: 0 0 4px; font-size: 15px; }
   .part-of { display: inline-block; }
   .rows { gap: 28px 14px; }
   .advice li { grid-template-columns: 24px 1fr auto; gap: 8px 12px; }
@@ -378,7 +405,7 @@
   .advice li > div { grid-column: 1 / -1; }
   .advice .photo { height: 132px; }
   .top .big { font-size: 32px; }
-  .nav a + a { margin-left: 16px; }
+  .nav a + a { margin-left: 0; }
   .spend li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
   .spend li div:not(.share) { grid-column: 1 / -1; grid-row: 2; }
   .said { padding: 16px; }
@@ -394,6 +421,7 @@
   .stApp .page { font-size: 26px; }
   .row { font-size: 14px; }
   .row > p { white-space: normal; }
+  .row .monthly span, .row .monthly small { display: none; }
   .stApp .row h3 { font-size: 14px; }
   .row .rent { font-size: 18px; flex-wrap: wrap; }
   .subsidy { font-size: 13px; }

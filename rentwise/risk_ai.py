@@ -152,6 +152,11 @@ def quoted_in(quote, text):
     return len(q) >= 2 and q in _plain(text)
 
 
+def has_words(text):
+    """拿掉網址後還有沒有內容。"""
+    return len(_plain(re.sub(r"https?://\S+", "", text or ""))) >= 10
+
+
 def merge(report, ai, text, model):
     """把通過原文驗證的 AI 結果併入規則報告。回傳被剔除的數量。"""
     dropped = 0

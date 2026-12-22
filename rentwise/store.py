@@ -6,13 +6,14 @@ import sqlite3
 import numpy as np
 import pandas as pd
 
-from rentwise import risk, roommates, subsidy
+from rentwise import costs, risk, roommates, subsidy
 from rentwise.social_housing import CONFIRMED
 from rentwise.walk import SPEED
 
 KINDS = ["整層住家", "獨立套房", "分租套房", "雅房"]
 CITIES = ["台北市", "新北市"]
 RENT_STEP, RENT_MAX = 1000, 80_000          # 拉到最右邊代表不設上限
+TOTAL_MIN, TOTAL_STEP = 3000, 500           # 每月總支出上限；最右邊和租金一樣是 RENT_MAX，代表不限
 RENT_BIN = 2000                             # 租金分布圖一格多寬
 
 # 顯示名稱 → 欄位。未知（NaN）不算符合，因為無法保證
@@ -23,9 +24,9 @@ NEAR_MINUTES = 10
 AVOIDS = {"高於行情": lambda d: d["above_market"], "頂樓加蓋": lambda d: d["is_rooftop_addition"] == 1, "限女性": lambda d: d["female_only"] == 1,
           "社會住宅": lambda d: d["social_housing"] == CONFIRMED}
 
-NEWEST, BELOW = "最新刊登", "低於行情幅度最大"
-SORTS = {NEWEST: ("posted_at", False), "租金由低到高": ("rent", True), "坪數由大到小": ("ping", False), "每坪租金由低到高": ("price_per_ping", True),
-         "捷運站由近到遠": ("walk_m", True), BELOW: ("deviation", True)}
+NEWEST, BELOW, CHEAPEST, CLOSEST = "最新刊登", "低於行情幅度最大", "每月總支出由低到高", "通勤時間由短到長"
+SORTS = {NEWEST: ("posted_at", False), CHEAPEST: ("monthly", True), "租金由低到高": ("rent", True), "坪數由大到小": ("ping", False), "每坪租金由低到高": ("price_per_ping", True),
+         "捷運站由近到遠": ("walk_m", True), BELOW: ("deviation", True), CLOSEST: ("commute", True)}       # 通勤要先選目的地
 
 
 def load(path):
@@ -51,11 +52,28 @@ def load(path):
     df["below_market"] = (df["rent"] < df["rent_low"].astype(float)) & ~social
     df["above_market"] = (df["rent"] > df["rent_high"].astype(float)) & ~social
     df["near_metro"] = df["walk_m"] <= NEAR_MINUTES * SPEED
+    add_monthly(df)
     return df
 
 
-def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=()):
-    """每一間符不符合條件。"""
+def add_monthly(df):
+    """每一間的每月總支出，用一人的預設用電量估算，和詳細頁一開始顯示的數字相同。
+
+    monthly 是全年平均；monthly_grant 是符合資格時每月最多再少付多少；monthly_silent 是房東沒寫、還沒算進去的費用。
+    開價已扣掉補助的，實際會更高，當成未知。
+    """
+    used = ["city", "district", "kind", "title", "description", "tags", "rent", "rent_includes", "management_monthly", "electric_fee", "electric_per_kwh", "water_fee", "has_internet",
+            "has_gas", "subsidy", "social_housing", "is_rooftop_addition", "after_subsidy"]
+    here = df.reindex(columns=used).astype(object)
+    months = [costs.monthly(x) for x in here.where(here.notna(), None).to_dict("records")]
+    known = ~df["after_subsidy"].astype(bool)
+    df["monthly"] = pd.Series([round(m["average"], -1) for m in months], index=df.index, dtype=float).where(known)
+    df["monthly_grant"] = pd.Series([m["grant"] for m in months], index=df.index, dtype=float)
+    df["monthly_silent"] = ["、".join(m["silent"]) for m in months]
+
+
+def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=(), total=None, aid=False, within=None):
+    """每一間符不符合條件。total：每月總支出上限，aid 代表先扣掉租補再比。within：通勤最多幾分鐘。"""
     keep = pd.Series(True, index=df.index)
     if city:
         keep &= df["city"] == city
@@ -65,6 +83,10 @@ def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=()
     keep &= df["rent"] >= rent[0]
     if rent[1] < RENT_MAX:
         keep &= df["rent"] <= rent[1]
+    if total:
+        keep &= df["monthly"] - (df["monthly_grant"] if aid else 0) <= total
+    if within and "commute" in df:
+        keep &= df["commute"] <= within
     if walk_minutes:
         keep &= df["walk_m"] <= walk_minutes * SPEED
     if min_ping:
@@ -94,7 +116,7 @@ def rent_bars(df, chosen):
 
 
 def search(df, sort=NEWEST, **chosen):
-    column, ascending = SORTS[sort]
+    column, ascending = SORTS[sort if SORTS[sort][0] in df else NEWEST]
     # 條件相同時，有照片的排前面
     found = df[match(df, **chosen)]
     found = found.assign(no_photo=~found["images"].fillna("").str.contains("http"))

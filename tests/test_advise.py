@@ -58,7 +58,7 @@ def ranked():
 
 
 def answer(**changes):
-    base = dict(opening="A 走到捷運最快。", homes=[dict(code="A", fit="適合趕時間的人。"), dict(code="B", fit="適合想省錢的人。")], need_fields=[], need_unknown=False)
+    base = dict(opening="A 走到捷運最快，但支出超出預算。", homes=[dict(code="A", fit="適合趕時間的人。"), dict(code="B", fit="適合想省錢的人。")], need_fields=[], need_unknown=False)
     return advise.AiAdvice.model_validate({**base, **changes})
 
 
@@ -135,3 +135,110 @@ def test_switch_advice_is_computed():
     assert advise.switches([home(1)], advise.WEIGHTS) == []
     html = ui.advice(ranked(), None, {}, [("", "")] * 2, [("省錢優先", 2), ("空間優先", 2)])
     assert "若你最重視省錢或空間，也可以考慮第 2 名" in html
+
+
+# ---------- 預算 ----------
+
+@pytest.mark.parametrize("cost,level", [(15000, advise.WITHIN), (15010, advise.NEAR), (16500, advise.NEAR), (16510, advise.OVER), (19500, advise.OVER), (19510, advise.FAR)])
+def test_budget_levels(cost, level):
+    assert advise.budget_level(cost, 15000) == level
+
+
+def test_far_over_budget_never_comes_first():
+    """條件再好，超出三成以上也排在後面；彼此之間便宜的在前。"""
+    poor = home(1, rent=9000, walk_m=1900.0, ping=3.0, has_ac=0, has_fridge=0, has_washer=0, has_elevator=0)
+    great, better = home(2, rent=38000, ping=36.0, walk_m=80.0), home(3, rent=22000, ping=20.0, walk_m=80.0)
+    for mode in advise.MODES:
+        assert [x["home"]["id"] for x in advise.rank([great, better, poor], advise.weights_for(mode), 15000)] == [1, 3, 2]
+        assert advise.switches([great, better, poor], advise.weights_for(mode), 15000) == []
+
+
+def test_all_over_names_the_cheapest_and_the_gap():
+    r = advise.rank([home(1, rent=38000), home(2, rent=22000)], advise.WEIGHTS, 15000)
+    place, gap = advise.all_over(r)
+    assert place == 1 and gap == r[0]["cost"] - 15000 > 7000
+    html = ui.over_budget(place, gap, "?total=15000")
+    assert "皆超出你的每月預算" in html and "尋找預算內房源" in html and f"{gap:,.0f} 元" in html
+    assert advise.all_over(advise.rank([home(1, rent=9000), home(2, rent=22000)], advise.WEIGHTS, 15000)) is None and advise.all_over([]) is None
+
+
+def test_over_budget_is_labelled_and_said_first():
+    r = advise.rank([home(1, rent=38000), home(2, rent=16000)], advise.WEIGHTS, 15000)
+    html = ui.advice(r, None, {}, [(advise.plain_reason(x), advise.plain_watch(x)) for x in r])
+    assert html.count("不列為優先推薦") == 1 and "超出預算 1" in html
+    assert all(advise.plain_watch(x).startswith("每月約") for x in r)
+
+
+# ---------- AI 的句子 ----------
+
+EVENLY = advise.weights_for(advise.EVEN)
+
+
+def evenly(opening, need="", homes=None, fit="適合重視空間的租客。"):
+    risk_ai.CACHE_DB.unlink(missing_ok=True)          # 同一個問題只問一次，這裡每次都要重問
+    r = advise.rank(homes or [home(1, rent=9000)], EVENLY)
+    ai = answer(opening=opening, homes=[dict(code="A", fit=fit)])
+    said, _ = advise.explain(r, EVENLY, 15000, need, key="k", call=lambda p, k: (ai, "m"))
+    return said, ui.advice(r, said, {}, [("", "")] * len(r))
+
+
+def test_place_is_written_once():
+    for text in ("第一名的 A 空間充足。", "第 1 名 A 空間充足。", "第一名是 A 空間充足。"):
+        _, html = evenly(text)
+        assert "<p>第 1 名空間充足。</p>" in html
+    assert "第 1 名的房源空間充足" in evenly("A 房源空間充足。")[1]
+    assert evenly("這間是第一名。")[0]["opening"] == ""
+
+
+def test_glued_sentence_is_repaired():
+    said, _ = evenly("A 空間充足，也沒有電梯要爬樓梯。", homes=[home(1, rent=9000, has_elevator=0)])
+    assert said["opening"] == "A 空間充足，沒有電梯，出入需走樓梯。"
+
+
+def test_total_is_not_called_rent_and_guesses_are_cut():
+    assert advise.repair("不過月租金比預算多 8,000 元，建議先評估。") == "不過每月支出比預算多 8,000 元，建議先評估。"
+    assert advise.repair("A 步行至頂溪站約 3 分鐘，生活機能相當便利。房屋沒有電梯。") == "A 步行至頂溪站約 3 分鐘。房屋沒有電梯。"
+    assert advise.repair("租金已含水費，空間充足。") == "租金已含水費，空間充足。"
+
+
+@pytest.mark.parametrize("text", ["A 符合你想找的捷運宅。", "A 很適合，因為你需要大空間。"])
+def test_needs_are_not_invented(text):
+    assert evenly(text)[0]["opening"] == ""
+    assert evenly(text, need="想住近一點")[0]["opening"]                 # 真的說過就可以提
+
+
+def test_prompt_says_nothing_was_specified():
+    r = advise.rank([home(1)], EVENLY)
+    assert '"使用者最在意": "沒有指定"' in advise.build_input(r, EVENLY, 15000)
+    assert '"使用者最在意": "近捷運"' in advise.build_input(r, advise.weights_for("近捷運"), 15000)
+
+
+@pytest.mark.parametrize("fit", ["適合能接受養寵物和開伙的人。", "適合能接受可養貓的人。", "要接受有電梯。"])
+def test_benefits_are_not_something_to_endure(fit):
+    f = home(1, rent=9000, can_pet=1, can_cook=1)
+    assert evenly("A 空間充足。", homes=[f], fit=fit)[0]["homes"]["A"] == ""
+
+
+@pytest.mark.parametrize("fit", ["適合有飼養寵物或自行下廚需求的租客。", "適合能接受不可開伙的租客。", "適合能接受共用洗衣機的租客。"])
+def test_real_limits_can_be_accepted(fit):
+    f = home(1, rent=9000, can_pet=1, can_cook=0 if "不可開伙" in fit else 1)
+    assert evenly("A 空間充足。", homes=[f], fit=fit)[0]["homes"]["A"] == fit
+
+
+def test_conditions_are_sorted_for_the_ai():
+    x = advise.rank([home(1, can_pet=1, can_cook=0, has_elevator=None)], EVENLY)[0]
+    kinds = advise.sorted_facts(x)
+    assert kinds["可以選擇"] == ["可養寵物"] and "不可開伙" in kinds["居住限制"] and "有沒有電梯" in kinds["尚未確認"]
+
+
+def test_opening_must_mention_the_budget_when_over():
+    dear = [home(1, rent=22000)]
+    assert evenly("A 空間充足，適合你。", homes=dear)[0]["opening"] == ""
+    assert evenly("A 空間充足，不過支出已超出預算，建議先評估。", homes=dear)[0]["opening"]
+
+
+def test_commute_replaces_the_metro_score():
+    far, near = home(1, commute=55.0, commute_how="捷運", commute_to="台大"), home(2, commute=12.0, commute_how="步行", commute_to="台大", walk_m=1900.0)
+    r = advise.rank([far, near], advise.weights_for("近捷運"))
+    assert r[0]["home"]["id"] == 2 and r[0]["facts"]["近捷運"] == "到台大約 12 分鐘（步行）" and advise.named("近捷運", r) == "通勤"
+    assert '"通勤": "到台大約 12 分鐘' in advise.build_input(r, EVENLY, 15000)

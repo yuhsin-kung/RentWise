@@ -62,6 +62,21 @@ def fixed(value):
     return (float(m[1]), "人" in s) if m and 50 <= float(m[1]) <= 3000 else None
 
 
+def pasted(text, rent, kind=None):
+    """把貼上的描述整理成試算用的欄位，只讀明確寫出金額的水費和管理費。"""
+    text = risk.normalize(text)
+    f = {"rent": rent, "kind": kind, "title": "", "description": text}
+    if m := re.search(r"水費\s*[:]?\s*(?:每?人?每?月|一個月|固定)?\s*(\d{2,4})\s*(?:元|塊)?(?!\d|\s*度)(?:\s*/\s*(人))?", text):
+        f["water_fee"] = f"{m[1]}元/{m[2] or '月'}"
+    if re.search(r"(?:免|無|含|包)(?:收)?管理費|管理費\s*[:]?\s*(?:已含|內含|包含|免|無|0元)", text):
+        f["management_monthly"] = 0.0
+    elif m := re.search(r"管理費\s*[:]?\s*(?:每?月|一個月)?\s*(\d{1,2},\d{3}|\d{3,5})(?!\d|\s*/\s*坪|元?\s*/\s*坪)", text):
+        f["management_monthly"] = float(m[1].replace(",", ""))
+    if re.search(r"[含附有](?:第四台|水)?[、/和及]?(?:網路|wifi)|免費(?:網路|wifi)", text, re.I):
+        f["has_internet"] = 1
+    return f
+
+
 def electricity(f, text, normal, summer, people):
     """回傳 (平常, 夏天, 依據, 種類)。"""
     field = f.get("electric_fee")
@@ -117,7 +132,7 @@ def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
     if "網路" in has:
         add("網路", 0, "租金已含", SURE)
     elif f.get("has_internet") == 1:
-        add("網路", 0, "591 刊登資訊顯示附網路", SURE)
+        add("網路", 0, "刊登資訊顯示附網路", SURE)
     else:
         size = HOUSEHOLD if f.get("kind") in roommates.SHARED else people
         add("網路", INTERNET / size, f"未提供金額，暫以每戶 {INTERNET} 元估算" + (f"，由 {size} 人分攤" if size > 1 else ""), GUESS)

@@ -1,0 +1,57 @@
+"""通勤估算：不連網，只看數字合不合理。"""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from rentwise import transit, ui
+
+NTU = "台大（國立臺灣大學）"
+
+
+def homes(*rows):
+    return pd.DataFrame(rows, columns=["lat", "lng", "walk_m", "walk_station"])
+
+
+def test_every_line_is_connected():
+    names, _, ride = transit.network()
+    assert len(set(names)) > 130 and np.isfinite(ride).all()
+
+
+@pytest.mark.parametrize("a,b,low,high", [("淡水", "台北車", 34, 46), ("頂埔", "南港展覽館", 44, 57), ("新店", "松山", 32, 44), ("動物園", "南港展覽館", 40, 54), ("台北車", "市政府", 10, 18)])
+def test_ride_times_are_plausible(a, b, low, high):
+    names, _, ride = transit.network()
+    assert low <= ride[np.ix_(names == a, names == b)].min() <= high
+
+
+def test_near_homes_walk_and_far_homes_ride():
+    out = transit.commute(homes((25.0155, 121.5345, 60.0, "公館"), (25.1677, 121.4455, 100.0, "淡水"), (None, None, None, None)), NTU)
+    assert out["commute_how"].tolist()[:2] == ["步行", "捷運"] and out["commute"][0] < 15 and 45 < out["commute"][1] < 90
+    assert np.isnan(out["commute"][2])
+
+
+def test_station_can_be_a_destination():
+    out = transit.commute(homes((25.0143, 121.5343, 60.0, "公館")), "捷運公館站")
+    assert out["commute"][0] <= 5
+
+
+def test_a_farther_station_is_never_treated_as_nearer():
+    """最近的站要走 1,100 公尺時，其他站不能算得比它近。"""
+    slow = transit.commute(homes((25.0143, 121.5343, 1100.0, "公館")), "捷運台北車站")["commute"][0]
+    fast = transit.commute(homes((25.0143, 121.5343, 60.0, "公館")), "捷運台北車站")["commute"][0]
+    assert slow >= fast + 10
+
+
+def test_all_places_are_in_the_area():
+    for name, (lat, lng) in transit.places().items():
+        assert 24.8 < lat < 25.35 and 121.2 < lng < 121.8, name
+    assert transit.short(NTU) == "台大" and transit.short("捷運公館站") == "捷運公館站"
+
+
+def test_missing_coordinates_do_not_crash():
+    assert transit.commute(homes((None, None, None, None)), NTU)["commute"].isna().all()
+
+
+def test_very_long_trips_are_not_given_false_precision():
+    f = {"commute": 235.0, "commute_how": "公車或 YouBike", "commute_to": "台大"}
+    assert ui.commute_text(f) == "到台大超過 2 小時" and ui.commute_text({}) == ""

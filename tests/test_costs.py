@@ -84,10 +84,11 @@ def test_comparison_never_calls_an_incomplete_total_cheapest():
     assert "未含管理費" in cells[0]["text"] and [c["best"] for c in cells] == ["", "最低", ""]
 
 
-def test_nav_keeps_cost_settings_only():
+def test_nav_marks_the_current_page_and_counts_favourites():
     from rentwise import ui
-    html = ui.nav(2, False, {"kwh": ["150"], "id": ["1"], "district": ["大安區"]})
-    assert "kwh=150" in html and "page=saved" in html and "id=" not in html and "district" not in html
+    html = ui.nav(2, "saved", {k: f"?page={k}" for k, _ in ui.PAGES})
+    assert html.count("aria-current") == 1 and 'href="?page=saved" aria-current="page">收藏<b>2</b>' in html
+    assert "aria-current" not in ui.nav(0, None, {k: "?" for k, _ in ui.PAGES})
 
 
 def test_shared_flat_says_the_grant_is_separate():
@@ -98,3 +99,10 @@ def test_shared_flat_says_the_grant_is_separate():
     groups, _ = compare.table([flat, home()], [None] * 2, [[]] * 2, {"people": 3})
     assert dict(groups[0][1])["扣除全額租補後"][0]["text"] == "需另計"
     assert dict(groups[0][1])["每月預估約"][0]["text"].startswith("每人 ")
+
+
+@pytest.mark.parametrize("text,water,fee", [("水費 200 元，管理費 1,200 元/月", 200, 1200), ("水費每人每月100元、免管理費", 100, 0), ("水費一度 15 元", costs.WATER, None), ("管理費 80元/坪", costs.WATER, None), ("含管理費", costs.WATER, 0)])
+def test_pasted_text_fees_are_read(text, water, fee):
+    month = costs.monthly(costs.pasted(text, 9000))
+    lines = {x["name"]: x["normal"] for x in month["lines"]}
+    assert lines["水費"] == water and lines.get("管理費") == fee and ("管理費" in month["silent"]) == (fee is None)

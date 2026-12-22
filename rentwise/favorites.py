@@ -94,6 +94,12 @@ def toggle(number, rent=None, title=None):
         return True
 
 
+def remove(numbers):
+    """一次拿掉好幾筆，用來清除已經看不到的收藏。"""
+    with _open() as db:
+        db.executemany("DELETE FROM favorites WHERE id = ?", [(int(n),) for n in numbers])
+
+
 def toggle_compare(number):
     """放進或移出比較。已經放滿時回傳提醒文字。"""
     with _open() as db:
