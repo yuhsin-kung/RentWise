@@ -40,7 +40,7 @@ def db(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "APP_DB", path)
     monkeypatch.setattr(paths, "MODEL_FILE", model)
     monkeypatch.setattr(paths, "FAVORITES_DB", tmp_path / "favorites.db")
-    monkeypatch.setattr(predict, "load_model", lambda: {"bands": BANDS, "districts": []})
+    monkeypatch.setattr(predict, "load_model", lambda *a: {"bands": BANDS, "districts": []})
     monkeypatch.setattr(risk_ai, "CACHE_DB", tmp_path / "ai.db")
     monkeypatch.setattr(risk_ai, "api_key", lambda: None)       # 測試不連外
     return path

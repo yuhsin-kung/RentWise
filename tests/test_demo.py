@@ -19,13 +19,14 @@ DEMO_DB, DEMO_MODEL = paths.ROOT / "demo" / "demo.db", paths.ROOT / "demo" / "re
 @pytest.fixture
 def demo(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "DEMO", True)
+    monkeypatch.setattr(paths, "FAKE", True)
     monkeypatch.setattr(paths, "APP_DB", DEMO_DB)
     monkeypatch.setattr(paths, "MODEL_FILE", DEMO_MODEL)
     monkeypatch.setattr(paths, "FAVORITES_DB", tmp_path / "favorites.db")
     monkeypatch.setattr(risk_ai, "CACHE_DB", tmp_path / "ai.db")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     bundle = predict.load_model(DEMO_MODEL)
-    monkeypatch.setattr(predict, "load_model", lambda: bundle)
+    monkeypatch.setattr(predict, "load_model", lambda *a: bundle)
     return tmp_path
 
 

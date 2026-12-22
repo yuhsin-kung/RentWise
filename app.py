@@ -1,7 +1,7 @@
 """RentWise 租得懂。執行：uv run streamlit run app.py"""
 
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
@@ -9,6 +9,7 @@ from rentwise import advise, checklist, compare, costs, explain, favorites, mark
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
+TAIPEI = timezone(timedelta(hours=8))      # 公開網站的主機在國外，時間要固定用台灣的
 ANY = "不限"
 BACK = {"saved": "回到收藏", "market": "回到行情"}
 WALKS = {ANY: None, "5 分鐘內": 5, "10 分鐘內": 10, "15 分鐘內": 15, "20 分鐘內": 20}
@@ -23,7 +24,7 @@ def listings(changed):
 
 @st.cache_resource(max_entries=1, show_spinner=False)
 def model(changed):
-    return predict.load_model()
+    return predict.load_model(MODEL_FILE)
 
 
 def rating_of(f, bundle):
@@ -283,7 +284,7 @@ def market_page(df, bundle, updated):
             st.html(ui.lead(f"從 {market.season_name(first['season'])}到 {market.season_name(last['season'])}，租金指數上升 {(last['rent_index'] / first['rent_index'] - 1) * 100:.0f}%。"))
             chart(market.index_chart(index), "index_chart")
             st.caption("這是臺北市的資料，不含新北。資料來源：臺北市政府地政局，臺北市資料大平臺。")
-    st.caption("除了租金指數，本頁數字都依虛構的示範房源計算，不代表實際行情。" if paths.DEMO else "行情依 591 刊登開價計算，未納入社會住宅及已扣除補助的房源。實際成交價可能有所不同。")
+    st.caption("除了租金指數，本頁數字都依虛構的示範房源計算，不代表實際行情。" if paths.FAKE else "行情依 591 刊登開價計算，未納入社會住宅及已扣除補助的房源。實際成交價可能有所不同。")
     st.html(ui.footer(updated))
 
 
@@ -473,7 +474,7 @@ def detail_page(df, bundle, number, updated):
         st.html(ui.price_card(f, rating, aid))
         kept = f["id"] in favorites.saved()
         st.button("已收藏，點選即可取消" if kept else "收藏房源", key="keep", width="stretch", on_click=favorites.toggle, args=(f["id"], int(f["rent"]), f["title"]))
-        if not paths.DEMO:
+        if not paths.FAKE:
             st.link_button("前往 591 查看原始刊登", f["url"], key="source", type="primary", width="stretch")
     with left:
         notice = social_housing.notice(f["social_housing"], f["city"])
@@ -495,7 +496,7 @@ def detail_page(df, bundle, number, updated):
                 st.html(ui.mates_box(mates))
         with section("risk", "看房前有哪些事要留意？", ui.words("系統會比對房源描述與 591 刊登欄位，並附上各項提醒的原文依據。")):
             report = risk_section(f, rating)
-        with section("facts", "費用和條件", "空白欄位會顯示「未提供」。" if paths.DEMO else "以下為 591 的刊登資訊，空白欄位會顯示「未提供」。"):
+        with section("facts", "費用和條件", "空白欄位會顯示「未提供」。" if paths.FAKE else "以下為 591 的刊登資訊，空白欄位會顯示「未提供」。"):
             st.html(ui.facts(f))
         with section("walk", "看房清單", "這份清單已依房源條件調整，看房時可以逐項核對。"):
             checklist_section(f, report)
@@ -513,14 +514,14 @@ def main():
     st.set_page_config("RentWise 租得懂", page_icon=str(ui.ICON_FILE), layout="wide", initial_sidebar_state="collapsed")
     st.html(f"<style>{ui.CSS_FILE.read_text(encoding='utf-8')}</style>")
     st.html(ui.brand())
-    if paths.DEMO:
+    if paths.FAKE:
         st.html(ui.demo_note())
     if not APP_DB.exists() or not MODEL_FILE.exists():
         st.error("目前尚無房源資料。請先執行 `uv run python -m rentwise.update`，再重新整理頁面。")
         return
     changed = APP_DB.stat().st_mtime
     df, bundle = listings(changed), model(MODEL_FILE.stat().st_mtime)
-    updated = datetime.fromtimestamp(changed).strftime("%Y/%m/%d %H:%M")
+    updated = datetime.fromtimestamp(changed, TAIPEI).strftime("%Y/%m/%d %H:%M")
     card_actions(df)
     on_saved = st.query_params.get("page") == "saved"
     here = "" if "id" in st.query_params else st.query_params.get("page", "")

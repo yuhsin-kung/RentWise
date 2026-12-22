@@ -93,22 +93,25 @@ uv run streamlit run app.py
 - 打開房源不會把內容傳出去，按下「用 AI 再讀一次描述」才會呼叫 Gemini。
 - 首頁圖片、字體和房源照片都從網路載入，離線時不會顯示。首頁圖片是 3D 示意圖：Collov Home Design，Unsplash。
 
-## 公開示範版
+## 公開版
 
-`demo/app.py` 是給任何人開的版本，畫面和正式版相同，但房源、地址、租金全部是虛構的，頁首會標明「示範資料」。
+網站：https://rentwise-tw.streamlit.app
+
+`demo/app.py` 是給任何人開的版本。主機有解密金鑰時顯示真實房源；沒有金鑰或下載失敗時顯示虛構房源，頁首會標明「示範資料」。
 
 ```powershell
 uv run streamlit run demo/app.py --server.address localhost   # 在自己的電腦試開
 uv run python demo/build.py                                   # 重新產生示範資料（需要本機的模型和步行路網）
 ```
 
-- **資料**：`demo/build.py` 隨機組合約 900 間房源，存成 `demo/demo.db`，沒有用到任何 591 房源的內容。租金是模型預估再加上隨機誤差。租金指數是臺北市政府的公開資料，是真的。
+- **真實房源**：`uv run python -m rentwise.live` 從 `data/app.db` 挑出可顯示的房源，清掉電話、LINE、網址、姓氏和門牌號，連同模型加密後放到 GitHub Release（`live-data`）。網站每 30 分鐘看一次有沒有新檔。加 `--check` 只檢查不上傳。加密金鑰是 `.env` 的 `RENTWISE_DATA_KEY`。
+- **虛構房源**：`demo/build.py` 隨機組合約 900 間房源，存成 `demo/demo.db`，沒有用到任何 591 房源的內容。租金是模型預估再加上隨機誤差。租金指數是臺北市政府的公開資料，是真的。
 - **收藏**：存在訪客自己的瀏覽器（localStorage），主機上不留資料，彼此看不到。
 - **AI**：在主機的 Secrets 放 `GEMINI_API_KEY` 才會出現。全部訪客合計每 24 小時 60 次、每分鐘 5 次（`rentwise/risk_ai.py` 的 `DEMO_DAY`、`DEMO_MINUTE`），問過的內容讀存檔不算。沒有金鑰時，避雷分析和排序照樣由規則計算。
 - **照片**：來自 Unsplash，攝影師名單在 `demo/photos.txt`。
-- 開關是 `rentwise/paths.py` 的 `DEMO`，由 `demo/app.py` 打開；執行根目錄的 `app.py` 不受影響。
+- 開關在 `rentwise/paths.py`：`DEMO` 是公開版，由 `demo/app.py` 打開；`FAKE` 是正在顯示虛構房源。執行根目錄的 `app.py` 不受影響。
 
-部署到 Streamlit Community Cloud：主程式填 `demo/app.py`，Python 選 3.12 或 3.13。要開 AI 就在 Secrets 填 `GEMINI_API_KEY = "你的金鑰"`，不要寫進專案檔案。套件看 `demo/requirements.txt`，設定看 `demo/.streamlit/config.toml`。升級 `xgboost` 後要重跑 `demo/build.py`，並把 `demo/requirements.txt` 改成同一版。
+部署到 Streamlit Community Cloud：主程式填 `demo/app.py`，Python 選 3.12 或 3.13。在 Secrets 填 `RENTWISE_DATA_KEY = "…"`（真實房源）和 `GEMINI_API_KEY = "…"`（AI），不要寫進專案檔案。套件看 `demo/requirements.txt`，設定看 `demo/.streamlit/config.toml`。升級 `xgboost` 後要重跑 `demo/build.py`，並把 `demo/requirements.txt` 改成同一版。
 
 ## 背景自動更新
 

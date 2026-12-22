@@ -24,7 +24,7 @@ SITE = [(" 591 刊登", "刊登"), ("591 刊登", "刊登"), ("591 欄位", "刊
 
 def words(text):
     """示範版的房源不是來自 591，畫面上不提。"""
-    for old, new in SITE if paths.DEMO else ():
+    for old, new in SITE if paths.FAKE else ():
         text = text.replace(old, new)
     return text
 
@@ -549,7 +549,10 @@ def demo_note():
 
 
 def footer(updated):
-    if paths.DEMO:
+    if paths.DEMO and not paths.FAKE:
+        return (f'<div class="footer"><p>這是學生期末專案，不是 591 官方網站。房源來自 591 租屋網，經授權使用，更新於 {e(updated)}，最新狀況以 591 頁面為準。'
+                '預估行情與注意事項僅供參考，建議看房時逐項確認。你的收藏只會存在這個瀏覽器裡。</p></div>')
+    if paths.FAKE:
         return ('<div class="footer"><p>示範版的房源皆為虛構，預估行情與注意事項僅供參考。你的收藏只會存在這個瀏覽器裡。'
                 '照片來自 <a href="https://unsplash.com">Unsplash</a>，<a href="https://github.com/yuhsin-kung/RentWise/blob/main/demo/photos.txt">查看程式碼與攝影師名單</a>。</p></div>')
     return (f'<div class="footer"><p>房源來自 591 租屋網，更新於 {e(updated)}。系統提供的預估行情與注意事項僅供參考，建議看房時逐項確認。</p></div>')

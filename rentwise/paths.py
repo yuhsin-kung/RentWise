@@ -14,7 +14,8 @@ WALK_FILE = ROOT / "data" / "walk_network.npz"
 DISTRICTS_FILE = ROOT / "assets" / "map" / "districts.json"
 OPENDATA_DIR = ROOT / "data" / "opendata"          # 臺北市資料大平臺下載的原始檔
 
-# 公開示範版（demo/app.py）：改用虛構房源，收藏存在訪客自己的瀏覽器，AI 有次數限制
+# 公開版（demo/app.py）：收藏存在訪客自己的瀏覽器，AI 有次數限制
 DEMO = os.environ.get("RENTWISE_DEMO") == "1"
+FAKE = DEMO             # 目前顯示的是虛構房源；rentwise/live.py 拿到真實房源後會改成 False
 if DEMO:
     APP_DB, MODEL_FILE = ROOT / "demo" / "demo.db", ROOT / "demo" / "rent_model.joblib"
