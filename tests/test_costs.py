@@ -1,0 +1,100 @@
+import pytest
+
+from rentwise import costs
+
+
+def home(**changes):
+    base = dict(kind="獨立套房", city="台北市", district="大安區", rent=15000, title="套房", description="", rent_includes=None, management_monthly=0.0, electric_fee="臺電繳費",
+                electric_per_kwh=None, water_fee="臺水繳費", has_internet=0, has_gas=0, subsidy="租補沒寫", deposit="二個月租金", deposit_amount=30000.0,
+                service_fee="不收服務費", service_fee_amount=0.0)
+    return {**base, **changes}
+
+
+def line(month, name):
+    return next(x for x in month["lines"] if x["name"] == name)
+
+
+def test_progressive_bill():
+    assert costs.bill(0, True) == 0 and costs.bill(120, False) == pytest.approx(213.6)
+    assert costs.bill(300, False) == pytest.approx(620.4) and costs.bill(300, True) == pytest.approx(672.6)
+    assert costs.bill(330, True) == pytest.approx(749.1)
+    assert costs.bill(1100, True) == pytest.approx(213.6 + 535.5 + 646 + 1028 + 1932 + 886)
+
+
+def test_total_is_the_sum_and_year_mixes_seasons():
+    m = costs.monthly(home(), normal=100, summer=250)
+    assert m["normal"] == pytest.approx(15000 + 178 + costs.WATER + costs.INTERNET) and m["summer"] > m["normal"]
+    assert m["year"] == pytest.approx(m["normal"] * 8 + m["summer"] * 4) == pytest.approx(m["average"] * 12)
+
+
+@pytest.mark.parametrize("changes,normal,summer", [
+    ({"electric_fee": "每度6元"}, 600, 1500), ({"electric_fee": None, "description": "電費一度5.5元"}, 550, 1375), ({"electric_fee": "500元/月"}, 500, 500),
+    ({"rent_includes": "電費、水費"}, 0, 0), ({"electric_fee": None, "description": "租金含水電"}, 0, 0)])
+def test_electricity_when_written(changes, normal, summer):
+    x = line(costs.monthly(home(**changes), 100, 250), "電費")
+    assert (x["normal"], x["summer"], x["kind"]) == (pytest.approx(normal), pytest.approx(summer), costs.SURE)
+
+
+def test_only_air_conditioning_is_extra():
+    x = line(costs.monthly(home(electric_fee=None, description="租金含水電\n夏季使用冷氣另外計算電費"), 100, 250), "電費")
+    assert x["normal"] == 0 and x["summer"] > 0 and x["kind"] == costs.GUESS
+
+
+@pytest.mark.parametrize("text", ["不包含電費", "獨立電表一度5.5元(含公共電費)", "租金含水費 電費以台電每度計算", "收垃圾包裹、台水電", "含水電視"])
+def test_not_included(text):
+    assert costs.included(text) == ""
+
+
+@pytest.mark.parametrize("value,expected", [("100元/月", (100, False)), ("每人200元/月", (200, True)), ("100/人/月", (100, True)), ("1,500元/月", (1500, False)),
+                                            ("臺水繳費", None), ("100元/2個月", None), ("1度20元", None), ("0", None), (None, None)])
+def test_fixed_amounts(value, expected):
+    assert costs.fixed(value) == expected
+
+
+def test_unwritten_management_fee_is_listed_not_zero():
+    m = costs.monthly(home(management_monthly=None))
+    assert m["silent"] == ["管理費"] and all(x["name"] != "管理費" for x in m["lines"])
+
+
+def test_whole_flat_can_be_split_but_rooms_cannot():
+    m = costs.monthly(home(kind="整層住家", rent=30000, management_monthly=1500.0), people=3)
+    assert line(m, "租金")["normal"] == 10000 and line(m, "管理費")["normal"] == 500 and line(m, "網路")["normal"] == costs.INTERNET / 3
+    assert line(costs.monthly(home(), people=3), "租金")["normal"] == 15000
+    assert costs.move_in(home(kind="整層住家", rent=30000, deposit_amount=60000.0), 3)["total"] == 30000
+
+
+def test_grant_only_when_it_can_be_claimed():
+    assert costs.monthly(home(subsidy="可租補", description="可租補"))["grant"] == 3600
+    assert costs.monthly(home())["grant"] == 0
+    assert costs.monthly(home(subsidy="可租補", description="可租補", after_subsidy=True))["grant"] == 0
+
+
+def test_move_in_money():
+    assert costs.move_in(home())["total"] == 45000
+    guess = costs.move_in(home(deposit="面議", deposit_amount=None, service_fee="收取服務費", service_fee_amount=None))
+    assert guess["total"] == 15000 + 30000 + 7500 and [x[3] for x in guess["lines"]] == [costs.SURE, costs.GUESS, costs.GUESS]
+    assert costs.move_in(home(service_fee=None, service_fee_amount=None))["silent"] == ["仲介服務費"]
+
+
+def test_comparison_never_calls_an_incomplete_total_cheapest():
+    from rentwise import compare
+    homes = [home(rent=9000, management_monthly=None), home(rent=12000), home(rent=15000)]
+    groups, _ = compare.table(homes, [None] * 3, [[]] * 3)
+    cells = dict(groups[0][1])["每月實際約"]
+    assert "未含管理費" in cells[0]["text"] and [c["best"] for c in cells] == ["", "最便宜", ""]
+
+
+def test_nav_keeps_cost_settings_only():
+    from rentwise import ui
+    html = ui.nav(2, False, {"kwh": ["150"], "id": ["1"], "district": ["大安區"]})
+    assert "kwh=150" in html and "page=saved" in html and "id=" not in html and "district" not in html
+
+
+def test_shared_flat_says_the_grant_is_separate():
+    from rentwise import compare, ui
+    flat = home(kind="整層住家", rent=30000, subsidy="可租補", description="可租補")
+    month = costs.monthly(flat, people=3)
+    assert month["grant"] == 0 and "合租時每個人能領多少要另外算" in ui.cost_box(flat, month, costs.move_in(flat, 3))
+    groups, _ = compare.table([flat, home()], [None] * 2, [[]] * 2, {"people": 3})
+    assert dict(groups[0][1])["領滿租補後"][0]["text"] == "要另外算"
+    assert dict(groups[0][1])["每月實際約"][0]["text"].startswith("每人 ")

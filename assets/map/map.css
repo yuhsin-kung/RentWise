@@ -1,0 +1,27 @@
+.map { height: 580px; border-radius: 16px; background: #f1f5f9; font-family: inherit; z-index: 0; isolation: isolate; }
+.map .leaflet-control-attribution { font-size: 12px; background: rgb(255 255 255 / .85); }
+.map .leaflet-control-zoom { border: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgb(31 42 54 / .16); }
+.map .leaflet-control-zoom a { width: 40px; height: 40px; line-height: 40px; color: #1f2a36; }
+/* 租金底色：同一個藍色由淺到深 */
+.map .step { fill: #ffffff; }
+.map .step0 { fill: #dbe7f3; }
+.map .step1 { fill: #b4cde5; }
+.map .step2 { fill: #86abd1; }
+.map .step3 { fill: #5383b7; }
+.map .step4 { fill: #2a5b93; }
+.map .area, .map .price, .map .group { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; text-align: center; cursor: pointer; color: #1f2a36; background: #fff; box-shadow: 0 1px 5px rgb(31 42 54 / .26); }
+.map .area { min-width: 62px; padding: 3px 8px 4px; border-radius: 9px; line-height: 1.25; }
+.map .area b { display: block; font-size: 14px; }
+.map .area span { font-size: 12px; color: #566473; }
+.map .price { padding: 4px 10px; border-radius: 99px; font-size: 14px; line-height: 1.4; }
+.map .price.low { background: #2a5b93; color: #fff; }
+.map .price.over { background: #b0480f; color: #fff; }
+.map .group { min-width: 44px; padding: 11px 6px; border-radius: 99px; font-size: 13px; line-height: 22px; border: 2px solid #8a97a5; }
+.map .group.mid { min-width: 54px; padding: 16px 6px; }
+.map .group.big { min-width: 66px; padding: 22px 6px; font-size: 14px; }
+.map .on { outline: 3px solid #1f2a36; outline-offset: 2px; }
+.map .leaflet-marker-icon:hover { z-index: 9999 !important; }
+.map .leaflet-marker-icon:hover > div { box-shadow: 0 3px 12px rgb(31 42 54 / .4); }
+.map .leaflet-marker-icon:focus-visible { outline: 0; }
+.map .leaflet-marker-icon:focus-visible > div { outline: 3px solid #1f2a36; outline-offset: 2px; }
+@media (max-width: 640px) { .map { height: 440px; } }

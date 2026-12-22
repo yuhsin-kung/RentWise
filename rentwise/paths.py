@@ -1,0 +1,14 @@
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CRAWL_DB = ROOT / "rentwise" / "rentwise.db"      # 爬蟲寫入的原始資料，其他程式只讀
+MOI_DIR = ROOT / "租屋資料" / "內政部實價登錄" / "原始檔"
+APP_DB = ROOT / "data" / "app.db"                 # 清洗後、給 App 用的資料
+FAVORITES_DB = ROOT / "data" / "favorites.db"      # 使用者的收藏，不會被更新覆蓋
+MODEL_DIR = ROOT / "models"
+MODEL_FILE = MODEL_DIR / "rent_model.joblib"
+REPORT_FILE = MODEL_DIR / "report.json"
+OSM_FILE = ROOT / "data" / "osm" / "taiwan-latest.osm.pbf"   # 只有重建步行路網時需要
+WALK_FILE = ROOT / "data" / "walk_network.npz"
+DISTRICTS_FILE = ROOT / "assets" / "map" / "districts.json"
+OPENDATA_DIR = ROOT / "data" / "opendata"          # 臺北市資料大平臺下載的原始檔

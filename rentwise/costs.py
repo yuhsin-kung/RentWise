@@ -1,0 +1,158 @@
+"""費用試算：每個月實際要付多少、搬進去第一個月要準備多少。
+
+每一筆都分成三種，畫面上也照這樣標：
+    寫明：房東或 591 欄位寫的
+    估算：沒寫金額，用下面的假設算
+    沒寫：連有沒有都不知道，不算進總額，另外列出來提醒
+"""
+
+import re
+import unicodedata
+
+from rentwise import risk, roommates, subsidy
+from rentwise.clean import parse_electric
+
+SURE, GUESS, UNKNOWN = "寫明", "估算", "沒寫"
+
+# 台電住宅累進電價（每月度數上限, 平常每度, 夏月每度），114 年 10 月 1 日起適用。
+# 官方電價表的網頁讀不到，數字取自兩個引用該表的網站並互相核對；調整後要更新。
+TIERS = [(120, 1.78, 1.78), (330, 2.26, 2.55), (500, 3.13, 3.80), (700, 4.24, 5.14), (1000, 5.27, 6.44), (float("inf"), 7.03, 8.86)]
+HOT_MONTHS = 4                    # 夏月是 6 到 9 月
+SOURCE = "https://powermeow.com.tw/rate/how-much-per-kwh/"
+
+# 以下是試算用的假設，不是統計值；用電量可以在畫面上改
+NORMAL, SUMMER = 100, 250         # 每人每月用電度數
+HOUSEHOLD = 4                     # 雅房、分租套房一戶當作住幾個人，決定累進電價算到哪一級
+WATER = 100                       # 每人每月。約 6 度（每天 200 公升）× 12.14 元，再加基本費和污水費
+INTERNET = 600                    # 一戶每月
+GAS = 150                         # 每人每月
+DEPOSIT_LIMIT = 2                 # 押金法定上限是 2 個月
+
+INCLUDES = re.compile(r"(?:含|包(?!裹))(?:括|含)?[^\n,。;公冷]{0,3}(?:水、?電|電費)(?!視|器|梯)")
+NOT_REALLY = re.compile(r"[不未]\s*(?:包|含)|公共|公用|公電|公設|另計|另付|以台電|依台電|帳單|自繳|度")
+COOLING = re.compile(r"冷氣[^\n。]{0,12}(?:另|度|計|自付)|(?:只需|僅)[^\n。]{0,6}冷氣")
+
+
+def bill(kwh, hot):
+    """一戶一個月用這麼多度的電費。"""
+    total, start = 0, 0
+    for limit, normal, summer in TIERS:
+        if kwh <= start:
+            break
+        total += (min(kwh, limit) - start) * (summer if hot else normal)
+        start = limit
+    return total
+
+
+def included(text):
+    """描述寫租金已含水電時，回傳原文。"""
+    for m in INCLUDES.finditer(text):
+        quote = risk.clause_at(text, m.start(), m.end()) or m[0]
+        if not NOT_REALLY.search(quote):
+            return quote
+    return ""
+
+
+def fixed(value):
+    """「100元/月」「每人200元/月」→ (金額, 是不是每人)。看不出固定金額回傳 None。"""
+    s = unicodedata.normalize("NFKC", str(value or "")).replace(",", "").strip()
+    if re.search(r"度|期|2個月|兩個月|能源|水電|電費", s):
+        return None
+    m = re.fullmatch(r"\D{0,8}?(\d{2,4})\s*元?\s*(?:/\s*(?:月|人)){0,2}(?:每人每月|/月/人)?", s)
+    return (float(m[1]), "人" in s) if m and 50 <= float(m[1]) <= 3000 else None
+
+
+def electricity(f, text, normal, summer, people):
+    """回傳 (平常, 夏天, 依據, 種類)。"""
+    field = f.get("electric_fee")
+    price = parse_electric(field) or f.get("electric_per_kwh")
+    if not price or price < 2:                  # 一度 1 元多半是亂填
+        price, _ = risk.electric_price(text)
+    if price:
+        return normal * price, summer * price, f"每度 {price:g} 元", SURE
+    if amount := fixed(field):
+        each = amount[0] if amount[1] else amount[0] / people
+        return each, each, f"固定 {amount[0]:,.0f} 元", SURE
+    shared = f.get("kind") in roommates.SHARED
+    size = HOUSEHOLD if shared else people
+    costs = [bill(k * size, hot) / size for k, hot in ((normal, False), (summer, True))]
+    quote = "" if field else included(text)
+    if "電費" in (f.get("rent_includes") or "") or quote:
+        if COOLING.search(text):
+            return 0, max(0, costs[1] - costs[0]), "租金已含，冷氣另外算", GUESS
+        return 0, 0, "租金已含", SURE
+    return *costs, "照台電帳單" if field else "沒寫，先照台電電價算", GUESS
+
+
+def water(f, text, people):
+    if "水費" in (f.get("rent_includes") or "") or re.search(r"包含|包括|^含", f.get("water_fee") or "") or (not f.get("water_fee") and included(text)):
+        return 0, "已含在租金或其他費用裡", SURE
+    if amount := fixed(f.get("water_fee")):
+        return amount[0] if amount[1] else amount[0] / people, f"{f['water_fee']}", SURE
+    return WATER, "照一個人的用水量", GUESS
+
+
+def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
+    """每個人每月的支出。people：整層住家幾個人一起分，其他房型固定是 1。"""
+    people = max(1, people) if f.get("kind") == "整層住家" else 1
+    text = risk.normalize(f"{f.get('title') or ''}\n{f.get('description') or ''}")
+    has = f.get("rent_includes") or ""
+    lines, silent = [], []
+
+    def add(name, amount, basis, kind, hot=None):
+        lines.append({"name": name, "normal": amount, "summer": amount if hot is None else hot, "basis": basis, "kind": kind})
+
+    split = f"{f['rent']:,.0f} 元，{people} 個人分" if people > 1 else ""
+    add("租金", f["rent"] / people, split, SURE)
+    fee = f.get("management_monthly")
+    if "管理費" in has or fee == 0:
+        add("管理費", 0, "租金已含" if "管理費" in has else "不用付", SURE)
+    elif fee:
+        add("管理費", fee / people, f"{fee:,.0f} 元，{people} 個人分" if people > 1 else "", SURE)
+    else:
+        silent.append("管理費")
+    normal_cost, hot_cost, basis, kind = electricity(f, text, normal, summer, people)
+    add("電費", normal_cost, basis, kind, hot_cost)
+    add("水費", *water(f, text, people))
+    if "網路" in has:
+        add("網路", 0, "租金已含", SURE)
+    elif f.get("has_internet") == 1:
+        add("網路", 0, "591 寫有附網路", SURE)
+    else:
+        size = HOUSEHOLD if f.get("kind") in roommates.SHARED else people
+        add("網路", INTERNET / size, f"沒寫，一戶抓 {INTERNET} 元" + (f"，{size} 個人分" if size > 1 else ""), GUESS)
+    if "瓦斯" in has:
+        add("瓦斯", 0, "租金已含", SURE)
+    elif f.get("has_gas") == 1:
+        add("瓦斯", GAS, "照一個人洗澡和簡單開伙", GUESS)
+    if extra:
+        add("交通和其他", extra, "你自己填的", SURE)
+    low, high = (sum(x[k] for x in lines) for k in ("normal", "summer"))
+    average = (low * (12 - HOT_MONTHS) + high * HOT_MONTHS) / 12
+    return {"lines": lines, "silent": silent, "normal": low, "summer": high, "average": average, "year": average * 12, "people": people, "grant": grant(f, people)}
+
+
+def grant(f, people=1):
+    """領得到租補的話，每月最多再少多少。幾個人合租時怎麼領要另外算，不列。"""
+    if people > 1 or f.get("subsidy") != subsidy.YES or f.get("city") not in subsidy.INCOME:
+        return 0
+    return subsidy.student_amount(f["city"], f["district"]) if subsidy.notice(f)["after"] else 0
+
+
+def move_in(f, people=1):
+    """簽約到搬進去要準備的錢：第一個月租金、押金、服務費。押金退租時會還。"""
+    people = max(1, people) if f.get("kind") == "整層住家" else 1
+    rent, share = f["rent"], lambda x: x / people
+    lines, silent = [("首月租金", share(rent), "", SURE)], []
+    if f.get("deposit_amount"):
+        lines.append(("押金", share(f["deposit_amount"]), f"{f['deposit']}，退租時還你", SURE))
+    else:
+        lines.append(("押金", share(rent * DEPOSIT_LIMIT), f"沒寫金額，先抓上限 {DEPOSIT_LIMIT} 個月，退租時還你", GUESS))
+    fee, said = f.get("service_fee_amount"), f.get("service_fee") or ""
+    if fee is not None:
+        lines.append(("仲介服務費", share(fee), "不收" if fee == 0 else f.get("service_fee") if "個月" in said else "", SURE))
+    elif said:
+        lines.append(("仲介服務費", share(rent / 2), "要收但沒寫多少，先抓半個月", GUESS))
+    else:
+        silent.append("仲介服務費")
+    return {"lines": lines, "silent": silent, "total": sum(x[1] for x in lines)}

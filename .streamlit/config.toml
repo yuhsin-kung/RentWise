@@ -1,0 +1,20 @@
+[theme]
+base = "light"
+primaryColor = "#2a5b93"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f5f9"
+textColor = "#1f2a36"
+borderColor = "#d9e1e9"
+font = "'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
+baseRadius = "10px"
+buttonRadius = "full"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+address = "localhost"       # 只給這台電腦用，不開放同一個網路的其他人
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false

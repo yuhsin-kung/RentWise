@@ -1,0 +1,88 @@
+"""給 App 用的房源讀取、篩選與排序。只讀 app.db，不寫入。"""
+
+import json
+import sqlite3
+
+import numpy as np
+import pandas as pd
+
+from rentwise import risk, roommates, subsidy
+from rentwise.social_housing import CONFIRMED
+from rentwise.walk import SPEED
+
+KINDS = ["整層住家", "獨立套房", "分租套房", "雅房"]
+CITIES = ["台北市", "新北市"]
+RENT_STEP, RENT_MAX = 1000, 80_000          # 拉到最右邊代表不設上限
+
+# 顯示名稱 → 欄位。未知（NaN）不算符合，因為無法保證
+WANTS = {"可租補": "can_subsidy", "低於行情": "below_market", "近捷運": "near_metro", "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
+         "有陽台": "has_balcony", "有洗衣機": "has_washer", "有對外窗": "has_window"}
+NEAR_MINUTES = 10
+# 這裡未知的會留下來，只排除確定的
+AVOIDS = {"高於行情": lambda d: d["above_market"], "頂樓加蓋": lambda d: d["is_rooftop_addition"] == 1, "限女性": lambda d: d["female_only"] == 1,
+          "社會住宅": lambda d: d["social_housing"] == CONFIRMED}
+
+NEWEST, BELOW = "最新刊登", "低於行情最多"
+SORTS = {NEWEST: ("posted_at", False), "租金低到高": ("rent", True), "坪數大到小": ("ping", False), "每坪租金低到高": ("price_per_ping", True),
+         "離捷運近到遠": ("walk_m", True), BELOW: ("deviation", True)}
+
+
+def load(path):
+    """可以顯示的房源，附上預估範圍。排除下架、重複、異常與商用。"""
+    db = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=15)
+    try:
+        df = pd.read_sql("SELECT l.*, p.predicted_rent, p.rent_low, p.rent_high FROM listings l LEFT JOIN predictions p USING (id) "
+                         "WHERE l.listed = 1 AND l.is_duplicate = 0 AND l.is_outlier = 0 AND l.is_commercial = 0", db)
+    finally:
+        db.close()
+    df["deviation"] = np.where(df["social_housing"] == CONFIRMED, np.nan, df["rent"] / df["predicted_rent"].astype(float) - 1)
+    # 開價是扣掉租金補助後的金額，不能和行情比，當成無法判斷
+    text = df["title"].fillna("") + "\n" + df["description"].fillna("")
+    df["after_subsidy"] = [("補" in t) and bool(risk.after_subsidy(t, r)) for t, r in zip(text, df["rent"])]
+    df.loc[df["after_subsidy"], ["predicted_rent", "rent_low", "rent_high", "deviation"]] = np.nan
+    fields = ["title", "description", "tags", "is_rooftop_addition"]
+    df["subsidy"] = [subsidy.status(x)[0] for x in df[fields].astype(object).where(df[fields].notna(), None).to_dict("records")]
+    people = [roommates.read(x) if x["kind"] in (*roommates.SHARED, roommates.MISLABELED) else roommates.EMPTY
+              for x in df[["kind", "title", "description"]].astype(object).to_dict("records")]
+    df["roommates"], df["roommates_text"] = [x["group"] for x in people], [roommates.short(x) for x in people]
+    df["can_subsidy"] = df["subsidy"] == subsidy.YES
+    social = df["social_housing"] == CONFIRMED          # 社會住宅的租金不能和行情比
+    df["below_market"] = (df["rent"] < df["rent_low"].astype(float)) & ~social
+    df["above_market"] = (df["rent"] > df["rent_high"].astype(float)) & ~social
+    df["near_metro"] = df["walk_m"] <= NEAR_MINUTES * SPEED
+    return df
+
+
+def search(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=(), sort=NEWEST):
+    keep = pd.Series(True, index=df.index)
+    if city:
+        keep &= df["city"] == city
+    for column, chosen in (("district", districts), ("kind", kinds), ("walk_station", stations), ("roommates", mates)):
+        if chosen:
+            keep &= df[column].isin(chosen)
+    keep &= df["rent"] >= rent[0]
+    if rent[1] < RENT_MAX:
+        keep &= df["rent"] <= rent[1]
+    if walk_minutes:
+        keep &= df["walk_m"] <= walk_minutes * SPEED
+    if min_ping:
+        keep &= df["ping"] >= min_ping
+    for name in wants:
+        keep &= df[WANTS[name]] == 1
+    for name in avoids:
+        keep &= ~AVOIDS[name](df)
+    column, ascending = SORTS[sort]
+    # 條件相同時，有照片的排前面
+    found = df[keep]
+    found = found.assign(no_photo=~found["images"].fillna("").str.contains("http"))
+    return found.sort_values([column, "no_photo", "id"], ascending=[ascending, True, False], na_position="last").drop(columns="no_photo")
+
+
+def record(row):
+    """一列轉成 dict，NaN 一律變 None。"""
+    return {k: None if pd.isna(v) else v for k, v in row.items()}
+
+
+def photos(listing, size="1000x"):
+    """591 的照片網址要帶尺寸才能開；用它頁面上帶浮水印的版本。"""
+    return [f"{u}!{size}.water2.jpg" for u in json.loads(listing.get("images") or "[]") if u.startswith("https://img")]
