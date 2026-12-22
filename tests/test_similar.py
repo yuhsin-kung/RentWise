@@ -35,11 +35,11 @@ def test_missing_position_gives_nothing():
 
 def test_conclusion():
     rows = homes({}, {}, {})
-    assert similar.compare(HOME, rows).endswith("比它們都便宜") is False
+    assert similar.compare(HOME, rows).endswith("開價最低") is False
     assert similar.compare(HOME, rows).endswith("其中 2 間更便宜、1 間同價")
-    assert similar.compare({**HOME, "rent": 5000}, rows).endswith("比它們都便宜")
-    assert "太少" in similar.compare(HOME, rows.head(2))
+    assert similar.compare({**HOME, "rent": 5000}, rows).endswith("開價最低")
+    assert "房源較少" in similar.compare(HOME, rows.head(2))
 
 
 def test_differences_skip_unknown():
-    assert similar.differences(HOME, {**HOME, "ping": 10.0, "walk_m": 900, "has_elevator": 0, "can_pet": 1}) == ["大 2 坪", "離捷運遠 7 分鐘", "無電梯"]
+    assert similar.differences(HOME, {**HOME, "ping": 10.0, "walk_m": 900, "has_elevator": 0, "can_pet": 1}) == ["大 2 坪", "步行至捷運站多 7 分鐘", "無電梯"]

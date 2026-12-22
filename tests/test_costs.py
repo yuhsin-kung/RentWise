@@ -5,7 +5,7 @@ from rentwise import costs
 
 def home(**changes):
     base = dict(kind="獨立套房", city="台北市", district="大安區", rent=15000, title="套房", description="", rent_includes=None, management_monthly=0.0, electric_fee="臺電繳費",
-                electric_per_kwh=None, water_fee="臺水繳費", has_internet=0, has_gas=0, subsidy="租補沒寫", deposit="二個月租金", deposit_amount=30000.0,
+                electric_per_kwh=None, water_fee="臺水繳費", has_internet=0, has_gas=0, subsidy="未提及租補", deposit="二個月租金", deposit_amount=30000.0,
                 service_fee="不收服務費", service_fee_amount=0.0)
     return {**base, **changes}
 
@@ -64,9 +64,9 @@ def test_whole_flat_can_be_split_but_rooms_cannot():
 
 
 def test_grant_only_when_it_can_be_claimed():
-    assert costs.monthly(home(subsidy="可租補", description="可租補"))["grant"] == 3600
+    assert costs.monthly(home(subsidy="可申請租補", description="可租補"))["grant"] == 3600
     assert costs.monthly(home())["grant"] == 0
-    assert costs.monthly(home(subsidy="可租補", description="可租補", after_subsidy=True))["grant"] == 0
+    assert costs.monthly(home(subsidy="可申請租補", description="可租補", after_subsidy=True))["grant"] == 0
 
 
 def test_move_in_money():
@@ -80,8 +80,8 @@ def test_comparison_never_calls_an_incomplete_total_cheapest():
     from rentwise import compare
     homes = [home(rent=9000, management_monthly=None), home(rent=12000), home(rent=15000)]
     groups, _ = compare.table(homes, [None] * 3, [[]] * 3)
-    cells = dict(groups[0][1])["每月實際約"]
-    assert "未含管理費" in cells[0]["text"] and [c["best"] for c in cells] == ["", "最便宜", ""]
+    cells = dict(groups[0][1])["每月預估約"]
+    assert "未含管理費" in cells[0]["text"] and [c["best"] for c in cells] == ["", "最低", ""]
 
 
 def test_nav_keeps_cost_settings_only():
@@ -92,9 +92,9 @@ def test_nav_keeps_cost_settings_only():
 
 def test_shared_flat_says_the_grant_is_separate():
     from rentwise import compare, ui
-    flat = home(kind="整層住家", rent=30000, subsidy="可租補", description="可租補")
+    flat = home(kind="整層住家", rent=30000, subsidy="可申請租補", description="可租補")
     month = costs.monthly(flat, people=3)
-    assert month["grant"] == 0 and "合租時每個人能領多少要另外算" in ui.cost_box(flat, month, costs.move_in(flat, 3))
+    assert month["grant"] == 0 and "合租時須個別計算補貼金額" in ui.cost_box(flat, month, costs.move_in(flat, 3))
     groups, _ = compare.table([flat, home()], [None] * 2, [[]] * 2, {"people": 3})
-    assert dict(groups[0][1])["領滿租補後"][0]["text"] == "要另外算"
-    assert dict(groups[0][1])["每月實際約"][0]["text"].startswith("每人 ")
+    assert dict(groups[0][1])["扣除全額租補後"][0]["text"] == "需另計"
+    assert dict(groups[0][1])["每月預估約"][0]["text"].startswith("每人 ")

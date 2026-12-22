@@ -38,7 +38,7 @@ def test_payload_is_plain_json_and_skips_missing_places():
     df = frame([{"below_market": True}, {"above_market": True}, {}, {"lat": None, "lng": None}])
     data = json.loads(json.dumps(rent_map.payload(df, rent_map.district_stats(df, "獨立套房"), ["大安區"])))
     assert [x[4] for x in data["points"]] == [1, 2, 0] and data["focus"] == ["大安區"]
-    assert "1 間沒有座標" in rent_map.explain("獨立套房", 1) and "沒有座標" not in rent_map.explain("獨立套房", 0)
+    assert "1 間房源缺少座標" in rent_map.explain("獨立套房", 1) and "缺少座標" not in rent_map.explain("獨立套房", 0)
 
 
 def test_all_41_districts_are_closed_shapes():

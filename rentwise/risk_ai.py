@@ -29,7 +29,7 @@ PAUSE = 2         # 忙線通常幾秒就過，等一下再試一輪
 PROMPT_VERSION = "3"
 MAX_CHARS = 4000
 
-PRIVACY_NOTE = "按下 AI 分析後，描述會傳給 Google Gemini。免費版的內容可能被用來改善產品，也可能有人工審閱，請不要貼上姓名、電話等個人資料。"
+PRIVACY_NOTE = "點選「重新分析房源描述」後，房源描述會傳送至 Google Gemini。免費版可能將內容用於改善產品，也可能由人工審閱，請勿貼上姓名、電話等個人資料。"
 
 INSTRUCTIONS = """你是台灣的租屋顧問，協助第一次租屋的大學生讀懂房東的描述。用繁體中文、台灣用語，語氣中立。
 
@@ -123,10 +123,10 @@ def call_gemini(prompt, key, models=MODELS, instructions=INSTRUCTIONS, schema=Ai
             if code in (401, 403) or "API key" in str(e):
                 raise AiUnavailable("Gemini 金鑰無效或沒有權限，請檢查設定。") from None
             if code == 429:
-                problem = "今天的免費額度可能用完了，或使用人數過多。"
+                problem = "今日免費額度可能已用完，或目前使用人數較多。請稍後再試。"
             elif code in (500, 503):
                 busy.append(model)
-                problem = "Gemini 現在太忙，等一下再按一次。"
+                problem = "Gemini 目前忙碌中，請稍後再試。"
             else:
                 problem = f"無法取得 Gemini 的分析（{code or type(e).__name__}）。"
     raise AiUnavailable(problem)
@@ -209,12 +209,12 @@ def analyze(description, title="", fields=None, price_rating=None, key=None, cal
     report = risk.analyze(description, title, fields, price_rating)
     text = risk.normalize(f"{title or ''}\n{description or ''}")      # 已遮蔽電話、LINE、Email
     if len(_plain(text)) < 10:
-        return report, "文字太短，AI 沒有足夠內容可以分析。"
+        return report, "目前的文字不足以分析，請補充房源描述後再試。"
     prompt = build_input(text, report)
     digest = hashlib.sha256(f"{PROMPT_VERSION}\n{prompt}".encode()).hexdigest()
     try:
         ai, model = remembered(digest, AiResult, prompt, key, call)
     except AiUnavailable as e:
-        return report, f"{e}目前顯示規則分析。"
+        return report, f"{e}目前顯示依系統規則整理的結果。"
     dropped = merge(report, ai, text, model)
-    return report, f"已剔除 {dropped} 項找不到原文依據的 AI 內容。" if dropped else ""
+    return report, f"有 {dropped} 項 AI 分析缺少原文依據，已略過。" if dropped else ""

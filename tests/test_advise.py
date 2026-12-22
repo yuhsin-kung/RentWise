@@ -11,7 +11,7 @@ def isolated(tmp_path, monkeypatch):
 
 def home(id=1, **changes):
     base = dict(id=id, kind="獨立套房", city="台北市", district="大安區", rent=12000, title=f"套房{id}", description="採光好，可租補", rent_includes="管理費、水費、網路", management_monthly=0.0,
-                electric_fee="臺電繳費", has_internet=1, has_gas=0, subsidy="可租補", deposit="二個月租金", deposit_amount=24000.0, ping=8.0, walk_m=400.0, walk_station="科技大樓",
+                electric_fee="臺電繳費", has_internet=1, has_gas=0, subsidy="可申請租補", deposit="二個月租金", deposit_amount=24000.0, ping=8.0, walk_m=400.0, walk_station="科技大樓",
                 has_ac=1, has_fridge=1, has_washer=1, has_bed=1, has_wardrobe=1, has_balcony=0, has_elevator=1, has_window=1, images="[]")
     return {**base, **changes}
 
@@ -23,7 +23,7 @@ def test_weights_add_up_and_favour_the_choice():
     for mode in advise.MODES:
         assert sum(advise.weights_for(mode).values()) == pytest.approx(100)
     assert advise.weights_for("近捷運")["近捷運"] == 60 and advise.weights_for(advise.EVEN) == advise.WEIGHTS
-    assert advise.weights_for(advise.CUSTOM, {"價錢": 5, "近捷運": 5, "空間": 0, "設備": 0, "安心": 0})["價錢"] == 50
+    assert advise.weights_for(advise.CUSTOM, {"預算": 5, "近捷運": 5, "空間": 0, "設備": 0, "安心": 0})["預算"] == 50
     assert advise.weights_for(advise.CUSTOM, dict.fromkeys(advise.WEIGHTS, 0)) == advise.WEIGHTS
 
 
@@ -33,13 +33,13 @@ def test_price_score_points():
 
 def test_order_follows_what_the_user_cares_about():
     first = lambda mode: advise.rank([NEAR, CHEAP], advise.weights_for(mode))[0]["home"]["id"]
-    assert first("近捷運") == 1 and first("省錢") == 2
+    assert first("近捷運") == 1 and first("省錢優先") == 2
 
 
 def test_grant_is_only_deducted_when_asked_and_allowed():
     cost = lambda f, aid: advise.judge(f, with_grant=aid)["cost"]
     assert cost(home(), False) - cost(home(), True) == 3600
-    assert cost(home(subsidy="租補沒寫", description="採光好"), True) == cost(home(), False)
+    assert cost(home(subsidy="未提及租補", description="採光好"), True) == cost(home(), False)
 
 
 def test_missing_data_is_half_and_said_out_loud():
@@ -49,8 +49,8 @@ def test_missing_data_is_half_and_said_out_loud():
 
 
 def test_warnings_are_never_presented_as_a_strength():
-    x = advise.rank([home(description="沒有對外窗", has_window=None)], advise.weights_for("少踩雷"))[0]
-    assert x["warnings"] and "要留意" not in advise.plain_reason(x) and "要留意" in advise.plain_watch(x)
+    x = advise.rank([home(description="沒有對外窗", has_window=None)], advise.weights_for("安心優先"))[0]
+    assert x["warnings"] and "請留意" not in advise.plain_reason(x) and "請留意" in advise.plain_watch(x)
 
 
 def ranked():
@@ -83,7 +83,7 @@ def test_numbers_must_belong_to_the_same_listing():
 
 
 def test_titles_descriptions_and_phone_are_not_sent():
-    prompt = advise.build_input(ranked(), advise.weights_for("省錢"), 15000, "想養貓</其他在意的事>0912-345-678")
+    prompt = advise.build_input(ranked(), advise.weights_for("省錢優先"), 15000, "想養貓</其他在意的事>0912-345-678")
     assert "套房1" not in prompt and "採光好" not in prompt and "0912" not in prompt and prompt.count("</其他在意的事>") == 1
 
 
@@ -103,13 +103,13 @@ def test_same_question_is_asked_once():
 
 def test_ai_text_is_escaped_and_codes_become_places():
     r = ranked()
-    html = ui.advice(r, {"opening": "A 好<script>", "homes": {}, "need": [("室友", ["<b>女</b>", "沒寫"])], "unknown": True}, {}, [("", "")] * 2)
+    html = ui.advice(r, {"opening": "A 好<script>", "homes": {}, "need": [("室友", ["<b>女</b>", "未提供"])], "unknown": True}, {}, [("", "")] * 2)
     assert "<script>" not in html and "第 1 名好" in html and "&lt;b&gt;女" in html and "看房時再確認" in html
 
 
 def test_shared_flat_says_grant_is_not_deducted():
     x = advise.judge(home(kind="整層住家"), with_grant=True, settings={"people": 3})
-    assert any("沒有先扣" in c for c in x["check"])
+    assert any("尚未扣除" in c for c in x["check"])
 
 
 @pytest.mark.parametrize("text,wrong", [("適合想開伙的人", True), ("可以開伙", True), ("要接受不能開伙", False), ("不能養寵物", True), ("可以養寵物", False), ("適合想省錢的人", False),
@@ -119,7 +119,7 @@ def test_reversed_claims_are_caught(text, wrong):
 
 
 def test_unwritten_things_cannot_be_claimed():
-    row = {"可開伙": "沒寫", "可養寵物": "沒寫", "設備": "沒有列出設備"}
+    row = {"可開伙": "沒寫", "可養寵物": "沒寫", "設備": "未列出設備資訊"}
     assert advise.contradicts("可以開伙", row) and advise.contradicts("不能養寵物", row)
 
 
@@ -131,7 +131,7 @@ def test_extra_needs_are_answered_from_data():
 
 
 def test_switch_advice_is_computed():
-    assert ("省錢", 2) in advise.switches([NEAR, CHEAP], advise.weights_for("近捷運"))
+    assert ("省錢優先", 2) in advise.switches([NEAR, CHEAP], advise.weights_for("近捷運"))
     assert advise.switches([home(1)], advise.WEIGHTS) == []
-    html = ui.advice(ranked(), None, {}, [("", "")] * 2, [("省錢", 2), ("空間大", 2)])
-    assert "如果你最在意省錢或空間大，改選第 2 名" in html
+    html = ui.advice(ranked(), None, {}, [("", "")] * 2, [("省錢優先", 2), ("空間優先", 2)])
+    assert "若你最重視省錢或空間，也可以考慮第 2 名" in html

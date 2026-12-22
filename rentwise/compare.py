@@ -1,6 +1,6 @@
 """把幾間房源整理成並排的表格。只有能直接比大小的項目才標出最好的。"""
 
-from rentwise import costs, risk, subsidy, ui
+from rentwise import costs, risk, roommates, subsidy, ui
 
 
 def money(value):
@@ -44,18 +44,18 @@ def table(homes, ratings, warnings, settings=None):
     grants = [f.get("subsidy") or subsidy.UNKNOWN for f in homes]
     after = [round(m["average"] - m["grant"], -1) if m["grant"] else None for m in months]
     ready = [round(s["total"], -1) for s in starts]
-    known = [f.get("roommates_text") if f.get("roommates") not in (None, "沒寫") else None for f in homes]
+    known = [f.get("roommates_text") if f.get("roommates") not in (None, roommates.UNKNOWN) else None for f in homes]
     groups = [
         ("價錢", [
-            line("租金", [money(f["rent"]) + ("（已扣補助）" if f.get("after_subsidy") else "") for f in homes], best(fair), label="最便宜"),
-            line("和行情比", [t for _, t in verdicts], tones=[t for t, _ in verdicts]),
+            line("租金", [money(f["rent"]) + ("（已扣補助）" if f.get("after_subsidy") else "") for f in homes], best(fair), label="最低"),
+            line("與行情比較", [t for _, t in verdicts], tones=[t for t, _ in verdicts]),
             line("租補", [None if g == subsidy.UNKNOWN else g for g in grants], tones=["over" if g not in (subsidy.YES, subsidy.UNKNOWN) else "" for g in grants]),
-            line("每月實際約", [each_person(m) + money(round(m["average"], -1)) + missing(m) for m in months], best(real), label="最便宜"),
-            line("領滿租補後", [money(x) if x else "不適用" if g == subsidy.NO else "要另外算" if g == subsidy.YES else None for x, g in zip(after, grants)], best([None if m["silent"] else x for x, m in zip(after, months)]), label="最便宜"),
-            line("搬進去要準備", [each_person(m) + money(x) + missing(s) for x, s, m in zip(ready, starts, months)], best([None if s["silent"] or f.get("after_subsidy") else x for x, s, f in zip(ready, starts, homes)]), label="最少"),
-            line("每坪租金", [money(x) if x else None for x in each], best([round(x) if x else None for x in each]), label="最便宜"),
+            line("每月預估約", [each_person(m) + money(round(m["average"], -1)) + missing(m) for m in months], best(real), label="最低"),
+            line("扣除全額租補後", [money(x) if x else "不適用" if g == subsidy.NO else "需另計" if g == subsidy.YES else None for x, g in zip(after, grants)], best([None if m["silent"] else x for x, m in zip(after, months)]), label="最低"),
+            line("入住初期費用", [each_person(m) + money(x) + missing(s) for x, s, m in zip(ready, starts, months)], best([None if s["silent"] or f.get("after_subsidy") else x for x, s, f in zip(ready, starts, homes)]), label="最少"),
+            line("每坪租金", [money(x) if x else None for x in each], best([round(x) if x else None for x in each]), label="最低"),
             field("押金", "deposit"), field("管理費", "management_fee"), field("電費", "electric_fee"), field("水費", "water_fee"), field("服務費", "service_fee")]),
-        ("房子", [
+        ("房屋條件", [
             line("房型", [f["kind"] for f in homes]),
             line("坪數", [ui.ping_text(p) if p else None for p in pings], best(pings, lowest=False), label="最大"),
             line("樓層", [ui.floor_text(f) for f in homes]),
@@ -66,10 +66,10 @@ def table(homes, ratings, warnings, settings=None):
             line("地點", [f["district"] for f in homes]),
             line("捷運", [ui.walk_text(f) for f in homes], best(walks), label="最近"),
             line("室友", known),
-            line("開伙", [yes_no(f.get("can_cook"), "可以", "不行") for f in homes]),
-            line("寵物", [yes_no(f.get("can_pet"), "可以", "不行") for f in homes]),
+            line("開伙", [yes_no(f.get("can_cook"), "可以", "不可") for f in homes]),
+            line("寵物", [yes_no(f.get("can_pet"), "可以", "不可") for f in homes]),
             field("最短租期", "min_lease"), field("可遷入", "move_in")]),
-        ("注意", [line("要留意的", ["、".join(w) or "沒有發現明顯的雷點" for w in warnings], tones=["over" if w else "" for w in warnings])]),
+        ("注意", [line("注意事項", ["、".join(w) or "刊登內容未見明顯風險" for w in warnings], tones=["over" if w else "" for w in warnings])]),
     ]
     # 大家都沒寫的項目不佔位置，統一列在下面
     kept = [(name, [x for x in lines if any(c["text"] for c in x[1])]) for name, lines in groups]

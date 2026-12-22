@@ -55,7 +55,7 @@ def conditions(city=None):
     """包租代管計畫的承租資格。縣市不明時不寫金額。"""
     limit = LIMITS.get((city or "").replace("台", "臺"))
     money = (f"家庭每人每月平均所得低於 {limit['income']:,} 元、動產低於 {limit['movable'] // 10_000} 萬元、"
-             f"不動產低於 {limit['real_estate'] // 10_000} 萬元（{YEAR} 年度，{city.replace('台', '臺')}）。") if limit else "家庭所得和財產要低於當地公告的上限。"
+             f"不動產低於 {limit['real_estate'] // 10_000} 萬元（{YEAR} 年度，{city.replace('台', '臺')}）。") if limit else "家庭所得與財產須低於當地公告的上限。"
     return ["已成年、在國內設有戶籍的國民（未成年有少數例外）。",
             "本人、配偶，以及兩人戶籍內的直系親屬都要列入計算。",
             "上述家庭成員在臺北市、新北市、基隆市、桃園市都沒有自有住宅。",
@@ -67,7 +67,7 @@ def notice(status, city=None):
     """給詳情頁用：標示、說明、資格、來源。一般房源回傳 None。"""
     if status not in (CONFIRMED, POSSIBLE):
         return None
-    text = ("要符合資格才能承租，租金不和一般房源比較。" if status == CONFIRMED
-            else "刊登內容提到社會住宅，但沒有寫清楚是不是一定要符合資格；一般身分能不能租，先確認再去看房。")
-    return {"label": "社會住宅，需符合資格" if status == CONFIRMED else POSSIBLE, "text": text,
-            "conditions": conditions(city), "note": "以上是一般情況，實際資格以各期計畫公告和業者審查為準。", "source": SOURCE}
+    text = ("承租這間社會住宅須符合資格，租金不與一般房源比較。" if status == CONFIRMED
+            else "刊登內容提到社會住宅，但未說明承租資格。建議看房前先確認是否開放一般身分申請。")
+    return {"label": "社會住宅，承租須符合資格" if status == CONFIRMED else POSSIBLE, "text": text,
+            "conditions": conditions(city), "note": "以上為一般條件，實際資格以各期計畫公告及業者審查結果為準。", "source": SOURCE}

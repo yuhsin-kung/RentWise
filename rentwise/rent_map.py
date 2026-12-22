@@ -76,5 +76,5 @@ def show(data, key):
 
 
 def explain(kind, missing):
-    text = f"底色是各區{kind}的開價中位數，越深越貴。房源位置取自刊登資料，可能只標到附近，不一定是門牌。"
-    return text + (f"另有 {missing:,} 間沒有座標，沒畫在地圖上。" if missing else "")
+    text = f"底色代表各區{kind}的開價中位數，顏色越深，開價越高。地圖依刊登資訊標示位置，實際地址可能略有不同。"
+    return text + (f"另有 {missing:,} 間房源缺少座標，未顯示在地圖上。" if missing else "")

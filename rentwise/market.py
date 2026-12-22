@@ -98,12 +98,12 @@ def floor_words(df):
     share, top = df["rent"] / df.groupby("district")["rent"].transform("median"), df["is_rooftop_addition"] == 1
     groups = [share[~top & (df["has_elevator"] == 1)], share[~top & (df["has_elevator"] == 0)], share[top]]
     if min(len(groups[0]), len(groups[1])) < 20:
-        return "資料太少，看不出差別。"
+        return "樣本較少，暫時無法比較差異。"
     lift, stairs, roof = (x.median() for x in groups)
     gap = lift / stairs - 1
-    text = f"同一區裡比，有電梯的大約貴 {gap * 100:.0f}%。" if gap >= .03 else "同一區裡比，有沒有電梯差別不大。"
+    text = f"在同一行政區內，有電梯房源的租金約高出 {gap * 100:.0f}%。" if gap >= .03 else "在同一行政區內，有無電梯的房源租金差異不大。"
     if len(groups[2]) >= 20 and roof / stairs < .97:
-        text += f"頂樓加蓋比一般沒電梯的低約 {(1 - roof / stairs) * 100:.0f}%。"
+        text += f"頂樓加蓋的租金比一般無電梯房源低約 {(1 - roof / stairs) * 100:.0f}%。"
     return text
 
 
@@ -152,25 +152,25 @@ def rent_index(path):
 
 def walk_words(table):
     if len(table) < 2:
-        return "資料太少，看不出差別。"
+        return "樣本較少，暫時無法比較差異。"
     near, far = table.iloc[0], table.iloc[-1]
     raw, same = 1 - far["middle"] / near["middle"], 1 - far["same"] / near["same"]
     if raw < .03:
-        return f"走路 {far['name']}的，沒有比 {near['name']}的便宜。"
-    text = f"走路 {far['name']}的，中間價比 {near['name']}的低 {raw * 100:.0f}%。"
+        return f"步行 {far['name']}的房源，租金未低於步行 {near['name']}的房源。"
+    text = f"步行 {far['name']}的房源，租金中位數比步行 {near['name']}的房源低 {raw * 100:.0f}%。"
     if same < .03:
-        return text + "但這是因為遠的多半在便宜的區，同一區裡比，幾乎沒有差別。"
+        return text + "距捷運站較遠的房源多位於租金較低的區域。若只比較同一行政區，差異就不明顯。"
     if abs(raw - same) < .005:           # 只看一個區時，兩個數字本來就一樣
         return text
-    return text + (f"不過遠的也常在便宜的區，同一區裡比，只低約 {same * 100:.0f}%。" if same < raw - .03 else "只看同一區，差距也差不多。")
+    return text + (f"距捷運站較遠的房源也常位於租金較低的區域。若只比較同一行政區，租金僅低約 {same * 100:.0f}%。" if same < raw - .03 else "若只比較同一行政區，租金差距仍與整體結果相近。")
 
 
 def size_words(trend):
     if not trend:
-        return "資料太少，看不出關係。"
+        return "樣本較少，暫時無法判斷兩者的關聯。"
     if trend["r"] < .3:
-        return "坪數大小和租金關係不大，地點和設備影響更多。"
-    return f"平均每多 1 坪，每月大約多 {round(trend['slope'], -1):,.0f} 元。" + ("但同樣坪數，價差還是很大。" if trend["r"] < .7 else "")
+        return "目前資料中，坪數與租金的關聯較弱。建議一併比較地點與設備。"
+    return f"坪數每增加 1 坪，月租金平均高出約 {round(trend['slope'], -1):,.0f} 元。" + ("即使坪數相同，租金仍可能有明顯差距。" if trend["r"] < .7 else "")
 
 
 def season_name(text):
@@ -199,7 +199,7 @@ def rent_chart(rent, kind, budget):
     last = rows[-1][0] + step / 2 if rows[-1][1] is None else None
     ticks = [t for t in range(0, rows[-1][0] + 1, step * 5) if t >= rows[0][0] and (last is None or last - t > step * 2.5)]
     fig.update_xaxes(tickangle=0, tickvals=ticks + ([last] if last else []), ticktext=[f"{t:,}" for t in ticks] + ([f"超過<br>{rows[-1][0]:,}"] if last else []))
-    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=5, title="間數")
+    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=5, title="房源數")
     if rows[0][0] < budget < (rows[-1][0] if last else rows[-1][1]):
         fig.add_vline(x=budget, line=dict(color=INK, width=1.5))
         fig.add_annotation(x=budget, y=1, yref="paper", yanchor="bottom", text=f"預算 {budget:,} 元", showarrow=False, font=dict(size=14, color=INK))
@@ -212,7 +212,7 @@ def district_chart(table, chosen=(), unit="元"):
     fig = _figure(56 + 26 * len(rows), t=8)
     on = [not chosen or d in chosen for d in rows["district"]]
     info = list(zip(rows["low"], rows["high"], rows["middle"], rows["total"]))
-    tip = f"%{{y}}<br>中間價 %{{customdata[2]:,.0f}} {unit}<br>一半落在 %{{customdata[0]:,.0f}}～%{{customdata[1]:,.0f}} {unit}<br>共 %{{customdata[3]}} 間<extra></extra>"
+    tip = f"%{{y}}<br>中位數 %{{customdata[2]:,.0f}} {unit}<br>中間 50% 的租金落在 %{{customdata[0]:,.0f}}～%{{customdata[1]:,.0f}} {unit}<br>共 %{{customdata[3]}} 間<extra></extra>"
     fig.add_bar(orientation="h", y=rows["district"], base=rows["low"], x=rows["high"] - rows["low"], width=.42, marker=dict(color=LIGHT, cornerradius=4), customdata=info, hovertemplate=tip)
     fig.add_scatter(y=rows["district"], x=rows["middle"], mode="markers", marker=dict(size=11, color=[MAIN if x else "#86a3c2" for x in on], line=dict(color="#fff", width=2)), customdata=info, hovertemplate=tip)
     fig.update_xaxes(showgrid=True, gridcolor=LINE, tickformat=",", side="top", nticks=6, rangemode="tozero")
@@ -224,7 +224,7 @@ def walk_chart(table):
     fig = _figure(240, t=8)
     rows = table.iloc[::-1]
     fig.add_bar(orientation="h", y=rows["name"], x=rows["middle"], width=.42, marker=dict(color=MAIN, cornerradius=4), text=[f"{x:,.0f} 元" for x in rows["middle"]], textposition="outside",
-                textfont=dict(size=14, color=INK), cliponaxis=False, customdata=rows["total"], hovertemplate="%{y}<br>中間價 %{x:,.0f} 元<br>共 %{customdata:,} 間<extra></extra>")
+                textfont=dict(size=14, color=INK), cliponaxis=False, customdata=rows["total"], hovertemplate="%{y}<br>中位數 %{x:,.0f} 元<br>共 %{customdata:,} 間<extra></extra>")
     fig.update_xaxes(visible=False, range=[0, table["middle"].max() * 1.25])
     fig.update_yaxes(tickfont=dict(size=14, color=INK), ticksuffix="  ")
     return fig
@@ -234,12 +234,12 @@ def floor_chart(table):
     order = [n for *_, n in FLOORS] + [ROOFTOP]
     names = [n for n in order if n in set(table["name"])][::-1]
     fig = _figure(90 + 34 * len(names), t=36)
-    for lift, label, color in ((1, "有電梯", MAIN), (0, "沒電梯", OTHER)):
+    for lift, label, color in ((1, "有電梯", MAIN), (0, "無電梯", OTHER)):
         rows = table[table["lift"] == lift]
         fig.add_scatter(x=rows["middle"], y=rows["name"], mode="markers", name=label, marker=dict(size=13, color=color, symbol="circle" if lift else "diamond", line=dict(color="#fff", width=2)),
-                        customdata=rows["total"], hovertemplate="%{y}・" + label + "<br>中間價 %{x:,.0f} 元<br>共 %{customdata:,} 間<extra></extra>")
+                        customdata=rows["total"], hovertemplate="%{y}・" + label + "<br>中位數 %{x:,.0f} 元<br>共 %{customdata:,} 間<extra></extra>")
     fig.update_layout(showlegend=True, legend=dict(orientation="h", x=0, y=1, yanchor="bottom", font=dict(size=14), itemclick=False, itemdoubleclick=False))
-    fig.update_xaxes(showgrid=True, gridcolor=LINE, tickformat=",", nticks=6, rangemode="tozero", title="中間價（元）")
+    fig.update_xaxes(showgrid=True, gridcolor=LINE, tickformat=",", nticks=6, rangemode="tozero", title="中位數（元）")
     fig.update_yaxes(categoryorder="array", categoryarray=names, showgrid=True, gridcolor=LINE, tickfont=dict(size=14, color=INK), ticksuffix="  ")
     return fig
 

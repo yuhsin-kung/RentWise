@@ -48,16 +48,16 @@ def test_best_marks_only_a_real_difference():
 
 def home(**changes):
     base = dict(id=1, city="台北市", district="大安區", kind="雅房", title="雅房", description="", rent=12000, ping=6.0, rent_low=10000, rent_high=14000,
-                walk_station="東門", walk_m=400.0, floor_no=3.0, total_floor=5.0, subsidy="可租補", roommates="沒寫", roommates_text="沒寫", after_subsidy=False)
+                walk_station="東門", walk_m=400.0, floor_no=3.0, total_floor=5.0, subsidy="可申請租補", roommates="未提供", roommates_text="未提供", after_subsidy=False)
     return {**base, **changes}
 
 
 def test_table_marks_best_and_lists_silent_items():
-    a, b = home(), home(id=2, rent=9000, ping=5.0, walk_m=900.0, subsidy="不能租補", description="不可租補", pets="可養", can_pet=1.0)
+    a, b = home(), home(id=2, rent=9000, ping=5.0, walk_m=900.0, subsidy="刊登內容註明不可申請租補", description="不可租補", pets="可養", can_pet=1.0)
     groups, silent = compare.table([a, b], ["無法判斷", "無法判斷"], [[], ["頂樓加蓋"]])
     cells = {name: x for _, lines in groups for name, x in lines}
-    assert [x["best"] for x in cells["租金"]] == ["", "最便宜"] and [x["best"] for x in cells["坪數"]] == ["最大", ""] and [x["best"] for x in cells["捷運"]] == ["最近", ""]
-    assert cells["租補"][1]["tone"] == "over" and cells["領滿租補後"][1]["text"] == "不適用"
+    assert [x["best"] for x in cells["租金"]] == ["", "最低"] and [x["best"] for x in cells["坪數"]] == ["最大", ""] and [x["best"] for x in cells["捷運"]] == ["最近", ""]
+    assert cells["租補"][1]["tone"] == "over" and cells["扣除全額租補後"][1]["text"] == "不適用"
     assert cells["寵物"][0]["text"] is None and "寵物" not in silent and "室友" in silent and "押金" in silent
 
 

@@ -56,7 +56,7 @@ def test_quote_is_not_cut_at_thousands_separator():
 def test_field_beats_guess():
     assert "no_pet" not in keys("禁養大型寵物", can_pet=1)
     assert "stairs" not in keys("爬樓梯當運動", has_elevator=1, floor_no=5)
-    assert "爬到 5 樓" in get("採光好", "stairs", has_elevator=0, floor_no=5, floor="5F").title
+    assert "走樓梯至 5 樓" in get("採光好", "stairs", has_elevator=0, floor_no=5, floor="5F").title
 
 
 def test_conflicts():
@@ -87,11 +87,11 @@ def test_kind_mismatch_is_shown_once():
 def test_walking_distance_beats_straight_line():
     # 直線 200 公尺看似合理，但實際要繞路
     title = get("捷運站步行3分鐘", "metro_conflict", metro_distance_m=200, walk_m=900, walk_station="中山").title
-    assert "實際路程約 900 公尺" in title and "11 分鐘" in title
+    assert "依道路估算，距離約 900 公尺" in title and "11 分鐘" in title
     assert "metro_conflict" not in keys("捷運站步行5分鐘", walk_m=420, walk_station="中山")
     assert "metro_conflict" in keys("近捷運", walk_m=2000, walk_station="中山")
     r = risk.analyze("套房", "", {"walk_m": 400.0, "walk_station": "中山", "walk_exit": "4"})
-    assert ("走到中山站 4 號出口約 5 分鐘", "地圖路程計算") in r.positives
+    assert ("步行至中山站 4 號出口約 5 分鐘", "依地圖路線估算") in r.positives
 
 
 # 抽查時真正誤判的句子：不是在講走到現有的捷運站
@@ -146,19 +146,19 @@ def fee(description="", **fields):
 
 
 @pytest.mark.parametrize("field, text, title, free", [
-    ("收取服務費", "", "成交要付仲介服務費，金額沒寫", False),
-    ("收取服務費", "帶看不收服務費,成交收半個月服務費", "成交要付仲介服務費，約 10,000 元", False),
-    ("收取服務費", "成交後均\n酌收半個月租金\n作為服務費", "成交要付仲介服務費，約 10,000 元", False),
-    ("半個月租金", "帶看免服務費", "成交要付仲介服務費，約 10,000 元", False),
-    ("1個月租金", "", "成交要付仲介服務費，約 20,000 元", False),
-    ("6,500元", "", "成交要付仲介服務費，約 6,500 元", False),
+    ("收取服務費", "", "成交後需支付仲介服務費，金額未提供", False),
+    ("收取服務費", "帶看不收服務費,成交收半個月服務費", "成交後需支付仲介服務費，約 10,000 元", False),
+    ("收取服務費", "成交後均\n酌收半個月租金\n作為服務費", "成交後需支付仲介服務費，約 10,000 元", False),
+    ("半個月租金", "帶看免服務費", "成交後需支付仲介服務費，約 10,000 元", False),
+    ("1個月租金", "", "成交後需支付仲介服務費，約 20,000 元", False),
+    ("6,500元", "", "成交後需支付仲介服務費，約 6,500 元", False),
     ("不收服務費", "", None, True),
-    ("不收服務費", "成交酌收服務費", "服務費寫法不一致", False),
-    ("收取服務費", "免仲介服務費", "服務費寫法不一致", False),
+    ("不收服務費", "成交酌收服務費", "服務費資訊不一致", False),
+    ("收取服務費", "免仲介服務費", "服務費資訊不一致", False),
     (None, "免仲介費", None, True),
     (None, "屋主自租 不額外收服務費用", None, False),
     (None, "帶看不收服務費", None, False),
-    (None, "若順利成交,將酌收服務費", "成交要付仲介服務費，金額沒寫", False),
+    (None, "若順利成交,將酌收服務費", "成交後需支付仲介服務費，金額未提供", False),
     (None, "", None, False)])
 def test_service_fee_follows_the_591_field(field, text, title, free):
     assert fee(text, service_fee=field) == (title, free)

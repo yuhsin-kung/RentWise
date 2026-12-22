@@ -10,7 +10,7 @@ from rentwise.social_housing import CONFIRMED
 
 LABELS = ["明顯低於預估行情", "低於預估行情", "接近預估行情", "高於預估行情", "明顯高於預估行情"]
 UNKNOWN = "資料不足，無法判斷"
-SOCIAL = "社會住宅，不評價行情"
+SOCIAL = "社會住宅，不納入行情比較"
 
 
 def load_model(path=MODEL_FILE):

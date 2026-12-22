@@ -60,12 +60,12 @@ def find_similar(listing, listings, count=5):
 def compare(listing, similar):
     """一句話結論；少於 3 間不下結論。"""
     if len(similar) < 3:
-        return "附近條件相近的房源太少，無法比較"
+        return "附近條件相近的房源較少，暫時無法比較"
     rent, others = float(listing["rent"]), similar["rent"]
     cheaper = int((others < rent).sum())
     dearer = int((others > rent).sum())
     counts = [(cheaper, "更便宜"), (len(others) - cheaper - dearer, "同價"), (dearer, "更貴")]
-    place = "比它們都便宜" if rent < others.min() else "比它們都貴" if rent > others.max() else "其中 " + "、".join(f"{n} 間{word}" for n, word in counts if n)
+    place = "開價最低" if rent < others.min() else "開價最高" if rent > others.max() else "其中 " + "、".join(f"{n} 間{word}" for n, word in counts if n)
     return f"附近 {len(similar)} 間相似房源開價 {int(others.min()):,}～{int(others.max()):,} 元，這間 {int(rent):,} 元，{place}"
 
 
@@ -79,7 +79,7 @@ def differences(listing, other):
         out.append(f"{'大' if b > a else '小'} {abs(b - a):.1f} 坪".replace(".0 坪", " 坪"))
     a, b = both("walk_m")
     if ok(a, b) and abs(round(b / 80) - round(a / 80)) >= 2:
-        out.append(f"離捷運{'遠' if b > a else '近'} {abs(round(b / 80) - round(a / 80))} 分鐘")
+        out.append(f"步行至捷運站{'多' if b > a else '少'} {abs(round(b / 80) - round(a / 80))} 分鐘")
     for key, yes, no in (("has_elevator", "有電梯", "無電梯"), ("is_rooftop_addition", "頂樓加蓋", "非頂樓加蓋"), ("can_cook", "可開伙", "不可開伙"),
                          ("can_pet", "可養寵物", "不可養寵物")):
         a, b = both(key)

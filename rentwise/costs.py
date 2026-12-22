@@ -79,17 +79,17 @@ def electricity(f, text, normal, summer, people):
     quote = "" if field else included(text)
     if "電費" in (f.get("rent_includes") or "") or quote:
         if COOLING.search(text):
-            return 0, max(0, costs[1] - costs[0]), "租金已含，冷氣另外算", GUESS
+            return 0, max(0, costs[1] - costs[0]), "租金已含，冷氣用電另計", GUESS
         return 0, 0, "租金已含", SURE
-    return *costs, "照台電帳單" if field else "沒寫，先照台電電價算", GUESS
+    return *costs, "依台電帳單計費" if field else "未提供計費方式，暫依台電電價估算", GUESS
 
 
 def water(f, text, people):
     if "水費" in (f.get("rent_includes") or "") or re.search(r"包含|包括|^含", f.get("water_fee") or "") or (not f.get("water_fee") and included(text)):
-        return 0, "已含在租金或其他費用裡", SURE
+        return 0, "已包含在租金或其他費用中", SURE
     if amount := fixed(f.get("water_fee")):
         return amount[0] if amount[1] else amount[0] / people, f"{f['water_fee']}", SURE
-    return WATER, "照一個人的用水量", GUESS
+    return WATER, "依一人用水量估算", GUESS
 
 
 def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
@@ -102,13 +102,13 @@ def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
     def add(name, amount, basis, kind, hot=None):
         lines.append({"name": name, "normal": amount, "summer": amount if hot is None else hot, "basis": basis, "kind": kind})
 
-    split = f"{f['rent']:,.0f} 元，{people} 個人分" if people > 1 else ""
+    split = f"{f['rent']:,.0f} 元，由 {people} 人分攤" if people > 1 else ""
     add("租金", f["rent"] / people, split, SURE)
     fee = f.get("management_monthly")
     if "管理費" in has or fee == 0:
-        add("管理費", 0, "租金已含" if "管理費" in has else "不用付", SURE)
+        add("管理費", 0, "租金已含" if "管理費" in has else "免付", SURE)
     elif fee:
-        add("管理費", fee / people, f"{fee:,.0f} 元，{people} 個人分" if people > 1 else "", SURE)
+        add("管理費", fee / people, f"{fee:,.0f} 元，由 {people} 人分攤" if people > 1 else "", SURE)
     else:
         silent.append("管理費")
     normal_cost, hot_cost, basis, kind = electricity(f, text, normal, summer, people)
@@ -117,16 +117,16 @@ def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
     if "網路" in has:
         add("網路", 0, "租金已含", SURE)
     elif f.get("has_internet") == 1:
-        add("網路", 0, "591 寫有附網路", SURE)
+        add("網路", 0, "591 刊登資訊顯示附網路", SURE)
     else:
         size = HOUSEHOLD if f.get("kind") in roommates.SHARED else people
-        add("網路", INTERNET / size, f"沒寫，一戶抓 {INTERNET} 元" + (f"，{size} 個人分" if size > 1 else ""), GUESS)
+        add("網路", INTERNET / size, f"未提供金額，暫以每戶 {INTERNET} 元估算" + (f"，由 {size} 人分攤" if size > 1 else ""), GUESS)
     if "瓦斯" in has:
         add("瓦斯", 0, "租金已含", SURE)
     elif f.get("has_gas") == 1:
-        add("瓦斯", GAS, "照一個人洗澡和簡單開伙", GUESS)
+        add("瓦斯", GAS, "依一人沐浴及簡單開伙的用量估算", GUESS)
     if extra:
-        add("交通和其他", extra, "你自己填的", SURE)
+        add("交通及其他費用", extra, "依你填寫的金額計算", SURE)
     low, high = (sum(x[k] for x in lines) for k in ("normal", "summer"))
     average = (low * (12 - HOT_MONTHS) + high * HOT_MONTHS) / 12
     return {"lines": lines, "silent": silent, "normal": low, "summer": high, "average": average, "year": average * 12, "people": people, "grant": grant(f, people)}
@@ -145,14 +145,14 @@ def move_in(f, people=1):
     rent, share = f["rent"], lambda x: x / people
     lines, silent = [("首月租金", share(rent), "", SURE)], []
     if f.get("deposit_amount"):
-        lines.append(("押金", share(f["deposit_amount"]), f"{f['deposit']}，退租時還你", SURE))
+        lines.append(("押金", share(f["deposit_amount"]), f"{f['deposit']}，退租時依租約結算退還", SURE))
     else:
-        lines.append(("押金", share(rent * DEPOSIT_LIMIT), f"沒寫金額，先抓上限 {DEPOSIT_LIMIT} 個月，退租時還你", GUESS))
+        lines.append(("押金", share(rent * DEPOSIT_LIMIT), f"未列金額，暫以 {DEPOSIT_LIMIT} 個月租金估算，退租時依租約結算退還", GUESS))
     fee, said = f.get("service_fee_amount"), f.get("service_fee") or ""
     if fee is not None:
         lines.append(("仲介服務費", share(fee), "不收" if fee == 0 else f.get("service_fee") if "個月" in said else "", SURE))
     elif said:
-        lines.append(("仲介服務費", share(rent / 2), "要收但沒寫多少，先抓半個月", GUESS))
+        lines.append(("仲介服務費", share(rent / 2), "未列收費金額，暫以半個月租金估算", GUESS))
     else:
         silent.append("仲介服務費")
     return {"lines": lines, "silent": silent, "total": sum(x[1] for x in lines)}

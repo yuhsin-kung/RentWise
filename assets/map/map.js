@@ -74,7 +74,7 @@ function drawAreas(state) {
     const p = map.latLngToContainerPoint(a.at), wide = 38, high = 21;
     if (taken.some((q) => Math.abs(q.x - p.x) < wide * 2 && Math.abs(q.y - p.y) < high * 2)) return;
     taken.push(p);
-    const price = a.median === null ? "資料少" : format.format(a.median);
+    const price = a.median === null ? "樣本較少" : format.format(a.median);
     add(state, a.at, icon("area", [["b", price], ["span", a.name]], `${a.name}，中位數 ${price}，${a.count} 間。放大`), () => focus(state, [a]));
   });
 }
@@ -109,7 +109,7 @@ function drawStreet(state) {
       add(state, at, icon(`price ${["", "low", "over"][tone]}${on}`, [["b", text]], `${text} 元${["", "，低於行情", "，高於行情"][tone]}`), () => choose(state, ids));
     } else {
       const size = group.length > 50 ? " big" : group.length > LIST ? " mid" : "";
-      add(state, at, icon(`group${size}${on}`, [["b", `${group.length} 間`]], `這一帶 ${group.length} 間`), () => {
+      add(state, at, icon(`group${size}${on}`, [["b", `${group.length} 間`]], `附近有 ${group.length} 間房源`), () => {
         if (group.length <= LIST || zoom >= 18) choose(state, ids.slice(0, LIST));
         else map.setView(at, Math.min(18, zoom + 2));
       });

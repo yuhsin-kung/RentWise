@@ -13,18 +13,19 @@ from rentwise.walk import SPEED
 KINDS = ["整層住家", "獨立套房", "分租套房", "雅房"]
 CITIES = ["台北市", "新北市"]
 RENT_STEP, RENT_MAX = 1000, 80_000          # 拉到最右邊代表不設上限
+RENT_BIN = 2000                             # 租金分布圖一格多寬
 
 # 顯示名稱 → 欄位。未知（NaN）不算符合，因為無法保證
-WANTS = {"可租補": "can_subsidy", "低於行情": "below_market", "近捷運": "near_metro", "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
+WANTS = {"可申請租補": "can_subsidy", "低於行情": "below_market", "近捷運": "near_metro", "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
          "有陽台": "has_balcony", "有洗衣機": "has_washer", "有對外窗": "has_window"}
 NEAR_MINUTES = 10
 # 這裡未知的會留下來，只排除確定的
 AVOIDS = {"高於行情": lambda d: d["above_market"], "頂樓加蓋": lambda d: d["is_rooftop_addition"] == 1, "限女性": lambda d: d["female_only"] == 1,
           "社會住宅": lambda d: d["social_housing"] == CONFIRMED}
 
-NEWEST, BELOW = "最新刊登", "低於行情最多"
-SORTS = {NEWEST: ("posted_at", False), "租金低到高": ("rent", True), "坪數大到小": ("ping", False), "每坪租金低到高": ("price_per_ping", True),
-         "離捷運近到遠": ("walk_m", True), BELOW: ("deviation", True)}
+NEWEST, BELOW = "最新刊登", "低於行情幅度最大"
+SORTS = {NEWEST: ("posted_at", False), "租金由低到高": ("rent", True), "坪數由大到小": ("ping", False), "每坪租金由低到高": ("price_per_ping", True),
+         "捷運站由近到遠": ("walk_m", True), BELOW: ("deviation", True)}
 
 
 def load(path):
@@ -53,7 +54,8 @@ def load(path):
     return df
 
 
-def search(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=(), sort=NEWEST):
+def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=()):
+    """每一間符不符合條件。"""
     keep = pd.Series(True, index=df.index)
     if city:
         keep &= df["city"] == city
@@ -71,9 +73,30 @@ def search(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(
         keep &= df[WANTS[name]] == 1
     for name in avoids:
         keep &= ~AVOIDS[name](df)
+    return keep
+
+
+def counts(df, chosen):
+    """每個選項選下去會剩幾間。同一組可以複選的（房型、行政區、室友）先放開那一組再數。"""
+    here = match(df, **chosen)
+    group = lambda column, **free: df.loc[match(df, **{**chosen, **free}), column].value_counts().to_dict()
+    return {"wants": {name: int((here & (df[column] == 1)).sum()) for name, column in WANTS.items()},
+            "avoids": {name: int((here & ~rule(df)).sum()) for name, rule in AVOIDS.items()},
+            "cities": group("city", city=None, districts=()), "districts": group("district", districts=()),
+            "kinds": group("kind", kinds=()), "mates": group("roommates", mates=())}
+
+
+def rent_bars(df, chosen):
+    """不管租金條件時，每 2,000 元一格各有幾間。回傳 (各格間數, 超過上限的間數)。剛好 8,000 元算在 8,000 以下那一格。"""
+    rent = df.loc[match(df, **{**chosen, "rent": (0, RENT_MAX)}), "rent"]
+    bars, _ = np.histogram(rent, np.arange(0, RENT_MAX + 1, RENT_BIN) + .5)
+    return bars.tolist(), int((rent > RENT_MAX).sum())
+
+
+def search(df, sort=NEWEST, **chosen):
     column, ascending = SORTS[sort]
     # 條件相同時，有照片的排前面
-    found = df[keep]
+    found = df[match(df, **chosen)]
     found = found.assign(no_photo=~found["images"].fillna("").str.contains("http"))
     return found.sort_values([column, "no_photo", "id"], ascending=[ascending, True, False], na_position="last").drop(columns="no_photo")
 

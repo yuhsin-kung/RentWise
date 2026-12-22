@@ -8,7 +8,7 @@ from datetime import datetime
 from rentwise import paths
 
 MOST = 4            # 最多並排幾間，再多就看不清楚
-FULL = f"最多比 {MOST} 間，先移出一間再加。"
+FULL = f"一次最多比較 {MOST} 間房源。若想加入其他房源，請先移出一間。"
 ACTION = re.compile(r"(save|compare):(\d{1,15})")
 
 

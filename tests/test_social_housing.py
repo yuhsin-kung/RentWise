@@ -41,7 +41,7 @@ def test_limits_follow_the_city():
 
 def test_notice_only_for_social_housing():
     assert notice(None, "臺北市") is None and notice(float("nan")) is None
-    assert notice(CONFIRMED, "臺北市")["label"] == "社會住宅，需符合資格"
+    assert notice(CONFIRMED, "臺北市")["label"] == "社會住宅，承租須符合資格"
     assert notice(POSSIBLE)["label"] == POSSIBLE
 
 

@@ -100,7 +100,7 @@ def test_busy_models_get_one_more_round(monkeypatch):
     fake = fake_client(monkeypatch, [busy, busy, result().model_dump_json()])
     assert ai.call_gemini("p", "k")[0].summary == "AI 摘要" and len(fake.calls) == 3
     fake = fake_client(monkeypatch, [busy] * 4)
-    with pytest.raises(ai.AiUnavailable, match="太忙"):
+    with pytest.raises(ai.AiUnavailable, match="忙碌"):
         ai.call_gemini("p", "k")
     assert len(fake.calls) == 4
 

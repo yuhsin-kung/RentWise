@@ -9,7 +9,7 @@ from rentwise import risk
 
 SHARED = ["分租套房", "雅房"]
 MISLABELED = "整層住家"
-WOMEN, MEN, BOTH, SOME, UNKNOWN = "都是女生", "都是男生", "有男有女", "有介紹，男女沒寫全", "沒寫"
+WOMEN, MEN, BOTH, SOME, UNKNOWN = "皆為女性", "皆為男性", "男女合住", "僅提供部分室友資訊", "未提供"
 GROUPS = [WOMEN, MEN, BOTH, SOME]
 
 NUM = {"一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7}

@@ -28,7 +28,7 @@ def test_reason_text():
 def test_equipment_lists_what_is_missing_when_it_lowers_the_price():
     row = {"has_ac": 1, "has_bed": 1, "has_washer": 0, "has_balcony": None}
     assert explain._facts("裝潢與設備", row, up=True) == "有冷氣、床"
-    assert explain._facts("裝潢與設備", row, up=False) == "沒有列出洗衣機"
+    assert explain._facts("裝潢與設備", row, up=False) == "未列出洗衣機"
 
 
 ROOM = {"district": "士林區", "kind": "獨立套房", "building_type": "公寓", "total_floor": 5, "floor_no": 3, "floor": "3F", "ping": 8,

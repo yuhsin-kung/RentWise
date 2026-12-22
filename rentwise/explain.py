@@ -27,6 +27,7 @@ GROUPS = {
     "房型": ["kind_*"],
 }
 # 房型和比較對象相同，刊登方式對租客沒有意義，都不當成原因顯示
+SHOWN = {"捷運距離": "與捷運站的距離"}        # 畫面上的名稱。左邊的名稱已存進模型檔，改了要重新訓練
 HIDDEN = {"房型", "刊登方式"}
 MIN_PEERS = 30
 MIN_EFFECT = .02     # 影響不到 2% 的不顯示
@@ -73,8 +74,8 @@ def _facts(group, row, up=True):
         return "、".join(x for x in (f"{k('ping'):g} 坪" if k("ping") else "", k("layout") or "") if x)
     if group == "捷運距離":
         if k("walk_m"):
-            return f"走到{k('walk_station')}站約 {max(1, round(k('walk_m') / 80))} 分鐘"
-        return "沒有位置資料，無法計算"
+            return f"步行至{k('walk_station')}站約 {max(1, round(k('walk_m') / 80))} 分鐘"
+        return "缺少位置資訊，無法估算"
     if group == "地段":
         return "".join(x for x in (k("district"), k("road")) if x)
     if group == "建築與樓層":
@@ -90,11 +91,11 @@ def _facts(group, row, up=True):
         lack = [n for c, n in names[group] if k(c) == 0]
         if up or not lack:
             return "有" + "、".join(have) if have and group == "裝潢與設備" else "、".join(have)
-        return "沒有列出" + "、".join(n.removeprefix("含") for n in lack)
+        return "未列出" + "、".join(n.removeprefix("含") for n in lack)
     if group == "管理與服務":
         if k("management_monthly"):
             return f"管理費每月 {int(k('management_monthly')):,} 元"
-        return "租金含管理費" if k("includes_management") == 1 else "沒有另外列出管理費" if k("management_monthly") is None else "不收管理費"
+        return "租金含管理費" if k("includes_management") == 1 else "未單獨列出管理費" if k("management_monthly") is None else "不收管理費"
     if group == "租屋條件":
         pairs = (("can_cook", "可開伙", "不可開伙"), ("can_pet", "可養寵物", "不可養寵物"))
         return "、".join(yes if k(c) == 1 else no for c, yes, no in pairs if k(c) is not None)
