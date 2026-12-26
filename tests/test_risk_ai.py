@@ -146,3 +146,13 @@ def test_ai_payment_warning_goes_to_the_top():
     found = [dict(category="租約條件", title="看房前要求付款", level="明確提及", severity="高", quote="附近熱鬧到半夜", note="可能是詐騙。")]
     report, _ = ai.analyze(TEXT, key="k", call=lambda p, k: (result(findings=found), "m"))
     assert "看房前要求付款" in ui.urgent(report) and "看房前要求付款" not in ui.findings(report)
+
+
+@pytest.mark.parametrize("said,left", [
+    ("看房前請先匯款訂金，請特別留意相關金錢交易風險。房東表示近捷運站，位於五樓。", "房東表示近捷運站，位於五樓。"), ("請先匯款訂金2000元", ""), ("採光好！記得先付款。押金兩個月。", "採光好！押金兩個月。")])
+def test_summary_never_tells_people_to_pay_first(said, left):
+    text = "近學校採光好，看房前請先匯款訂金2000元。"
+    report, _ = ai.analyze(text, key="k", call=lambda p, k: (result(summary=said), "m"))
+    assert report.summary == ai.DO_NOT_PAY + left
+    report, _ = ai.analyze("近學校採光好，請勿在看房前支付訂金。", key="k", call=lambda p, k: (result(summary=said), "m"))
+    assert report.summary == said                    # 房東沒有要求先付款，就不動

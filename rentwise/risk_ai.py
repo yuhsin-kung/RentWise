@@ -183,6 +183,17 @@ def hedge(words, text, report):
     return words
 
 
+DO_NOT_PAY = "房東要求看房前先付款，請先不要付款。"
+ABOUT_PAYING = re.compile(r"匯款|付款|支付|轉帳|訂金|定金|預付|先付|金流|金錢")
+
+
+def warn_first(summary, report):
+    """要求看房前付款時，開頭固定用我們寫的句子。AI 可能照抄「請先匯款」，讀起來像網站叫人付錢，所以它講付款的句子整句拿掉。"""
+    if not any(x.key == "prepay" for x in report.findings):
+        return summary
+    return DO_NOT_PAY + "".join(x for x in re.findall(r"[^。!?！？\n]+[。!?！？]?", summary) if not ABOUT_PAYING.search(x)).strip()
+
+
 def merge(report, ai, text, model):
     """把通過原文驗證的 AI 結果併入規則報告。回傳被剔除的數量。"""
     dropped = 0
@@ -208,7 +219,7 @@ def merge(report, ai, text, model):
         elif not any(_plain(x.quote) in h or h in _plain(x.quote) for h in have if h):
             report.positives.append((x.point, x.quote))
     report.tips = list(dict.fromkeys(report.tips + ai.tips))[:10]
-    report.summary = hedge(ai.summary.strip(), text, report) or report.summary
+    report.summary = warn_first(hedge(ai.summary.strip(), text, report) or report.summary, report)
     report.engine = f"規則分析 + {model}"
     return dropped
 
