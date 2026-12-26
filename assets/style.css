@@ -617,7 +617,7 @@
   /* 主要功能固定在最下面，拇指按得到 */
   .stElementContainer:has(.nav) { position: static; width: 100%; height: 0; }
   .stElementContainer:has(.nav) .nav { position: fixed; inset: auto 0 0; z-index: 90; display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; font-size: 14px; line-height: 1.4; }
-  .stElementContainer:has(.nav) .nav.public { padding-right: 118px; }          /* 公開版右下角是平台的按鈕，讓開才按得到 */
+  .stElementContainer:has(.nav) .nav.public { padding-inline: 2px 140px; }          /* 公開版右下角是平台的按鈕，讓開才按得到 */
   .nav a { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 3px 0; }
   .nav a > span { display: none; }
   .nav a::before { content: ""; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
