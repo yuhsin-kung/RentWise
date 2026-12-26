@@ -237,3 +237,12 @@ def test_upload_tries_again(monkeypatch, fails, tries):
     else:
         live.upload(b"x")
     assert len(calls) == tries
+
+
+@pytest.mark.parametrize("demo,fake", [(False, False), (True, False), (True, True)])
+def test_every_footer_links_to_the_about_page(monkeypatch, demo, fake):
+    """三種頁尾分開寫，公開版的真實房源也要看得到關於和隱私權。"""
+    monkeypatch.setattr(paths, "DEMO", demo)
+    monkeypatch.setattr(paths, "FAKE", fake)
+    html = ui.footer("今天")
+    assert "?page=about#at-privacy" in html and "{" not in html

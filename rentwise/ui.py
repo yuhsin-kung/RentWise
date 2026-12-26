@@ -857,7 +857,7 @@ def about(updated, total, ai):
 def footer(updated):
     if paths.DEMO and not paths.FAKE:
         return (f'<div class="footer"><p>租得懂不是 591 官方網站。房源來自 591 租屋網，經授權使用，更新於 {e(updated)}，最新狀況以 591 頁面為準。'
-                '預估行情與注意事項僅供參考，建議看房時逐項確認。你的收藏只會存在這個瀏覽器裡。</p>{MORE}</div>')
+                f'預估行情與注意事項僅供參考，建議看房時逐項確認。你的收藏只會存在這個瀏覽器裡。</p>{MORE}</div>')
     if paths.FAKE:
         return ('<div class="footer"><p>示範版的房源皆為虛構，預估行情與注意事項僅供參考。你的收藏只會存在這個瀏覽器裡。'
                 '照片來自 <a href="https://unsplash.com">Unsplash</a>，<a href="https://github.com/yuhsin-kung/RentWise/blob/main/demo/photos.txt">查看程式碼與攝影師名單</a>。</p>' + MORE + '</div>')
