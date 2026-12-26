@@ -101,6 +101,12 @@ def export(target):
 
 
 def pack(key):
+    from rentwise import showcase
+
+    try:            # 公開的房源檔沒有重複和異常的房源，清洗了幾間要先算好
+        report = json.loads(paths.REPORT_FILE.read_text(encoding="utf-8")) | {"清洗": showcase.cleaning(paths.APP_DB)}
+    except (OSError, ValueError):
+        report = None
     with tempfile.TemporaryDirectory() as folder:
         database = Path(folder) / "app.db"
         count = export(database)
@@ -109,6 +115,8 @@ def pack(key):
         with zipfile.ZipFile(out, "w", zipfile.ZIP_LZMA) as z:
             z.write(database, "app.db")
             z.write(paths.MODEL_FILE, "rent_model.joblib")
+            if report:
+                z.writestr("report.json", json.dumps(report, ensure_ascii=False))
             z.writestr("about.json", json.dumps({"updated": updated, "count": count}))
     return Fernet(key).encrypt(out.getvalue()), count
 
@@ -175,6 +183,8 @@ _lock, _state = threading.Lock(), {"next": 0.0, "version": None}
 
 def use(folder):
     paths.APP_DB, paths.MODEL_FILE, paths.FAKE = folder / "app.db", folder / "rent_model.joblib", False
+    if (folder / "report.json").exists():       # 舊的房源檔沒有附，就用程式碼裡的那一份
+        paths.REPORT_FILE = folder / "report.json"
 
 
 def unpack(content, key, version):
@@ -183,7 +193,7 @@ def unpack(content, key, version):
     if not (folder / "about.json").exists():
         with zipfile.ZipFile(io.BytesIO(Fernet(key).decrypt(content))) as z:
             folder.mkdir(parents=True, exist_ok=True)
-            for name in ("app.db", "rent_model.joblib", "about.json"):       # about.json 最後寫，代表已完成
+            for name in ("app.db", "rent_model.joblib", *(["report.json"] if "report.json" in z.namelist() else []), "about.json"):       # about.json 最後寫，代表已完成
                 (folder / name).write_bytes(z.read(name))
         updated = json.loads((folder / "about.json").read_text(encoding="utf-8"))["updated"]
         os.utime(folder / "app.db", (updated, updated))

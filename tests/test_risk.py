@@ -180,3 +180,27 @@ def test_rent_after_subsidy(text, rent, hit):
 def test_trash_pickup(text, has):
     assert bool(risk.trash_pickup(risk.normalize(text))) == has
     assert ("有垃圾代收" in dict(risk.analyze(text, "", {}).positives)) == has
+
+
+@pytest.mark.parametrize("text,asked", [
+    ("看房前請先匯款訂金2000元", True), ("需先付訂金才能看房", True), ("先匯款再安排看屋", True), ("請勿在看房前支付任何訂金", False), ("看屋不用先匯款才能看屋", False),
+    ("⚠ 看房前或匯款前請務必確認房屋及出租人", False), ("若有人要求匯款才能預約看房,請勿相信", False), ("本房屋不需預付訂金即可看房", False), ("#看房前匯款是詐騙", False), ("未看房前不接受付定", False)])
+def test_paying_before_viewing_is_not_confused_with_scam_warnings(text, asked):
+    assert ("prepay" in {x.key for x in risk.analyze(text).findings}) == asked
+
+
+def test_window_facing_a_hallway_is_not_called_windowless():
+    get = lambda text: next(x for x in risk.analyze(text).findings if x.key == "no_window")
+    assert (get("窗戶面向走道").title, get("窗戶面向走道").level) == ("窗戶可能沒有對外", risk.MAYBE)
+    assert (get("房間無對外窗").title, get("房間無對外窗").level) == ("沒有對外窗", risk.SURE)
+
+
+def test_payment_warning_comes_first_and_electricity_is_one_block():
+    from rentwise import ui
+    report = risk.analyze("冷氣電費另外計算，電費每度6.5元。看房前請先匯款訂金2000元。")
+    html = ui.findings(report)
+    assert "先不要付款" in ui.urgent(report) and "看房前" not in html
+    assert html.count("電費怎麼算") == 1 and html.count(risk.LAW["electric"]) == 1 and "冷氣電費另外計算" in html and "每度6.5元" in html
+    assert sum("電費單" in x for x in report.tips) == 1
+    assert "電費怎麼算" not in ui.findings(risk.analyze("電費每度6.5元")) and ui.urgent(risk.analyze("電費每度6.5元")) == ""
+    assert ui.findings(risk.analyze("看房前請先匯款訂金2000元")) == ""          # 不能一邊警告、一邊說沒有明顯風險

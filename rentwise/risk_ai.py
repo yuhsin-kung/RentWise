@@ -2,8 +2,9 @@
 
 防止 AI 亂編的做法：
 1. 每一項都必須附原文；程式會回頭比對，描述裡找不到的句子整項剔除。
-2. 風險分數仍由規則程式計算，AI 不能更改。
-3. 沒有金鑰、斷線、超過免費額度時，自動退回規則分析，功能不會中斷。
+2. 原文沒有直接寫出來的事，AI 說得太肯定時由程式改成「可能」（見 hedge）。
+3. 風險分數仍由規則程式計算，AI 不能更改。
+4. 沒有金鑰、斷線、超過免費額度時，自動退回規則分析，功能不會中斷。
 
 同一段文字只會呼叫一次，結果存在 data/ai_cache.db。
 """
@@ -26,7 +27,7 @@ CACHE_DB = ROOT / "data" / "ai_cache.db"
 MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 TIMEOUT = 20      # 每個模型最多等幾秒，不重試，免得使用者一直等
 PAUSE = 2         # 忙線通常幾秒就過，等一下再試一輪
-PROMPT_VERSION = "3"
+PROMPT_VERSION = "4"
 MAX_CHARS = 4000
 DEMO_DAY, DEMO_MINUTE = 60, 5      # 示範版全部訪客合計：24 小時內、1 分鐘內最多問幾次
 
@@ -43,6 +44,12 @@ INSTRUCTIONS = """你是台灣的租屋顧問，協助第一次租屋的大學�
 規則：
 - quote 必須從 <描述> 逐字複製一段連續文字，不可改寫、不可拼接。找不到原文依據就不要列出。
 - level：原文直接寫出用「明確提及」；由文字推測用「可能存在」。
+- summary、title、note 的語氣要和 level 一致。推測的事一律寫「可能」並建議確認，不可以寫成事實。例如：
+  「五樓，爬樓梯當運動」→ 位於五樓，可能沒有電梯，建議確認。不可以寫「五樓無電梯」。
+  「窗戶面向走道」→ 窗戶面向走道，建議確認有沒有其他對外窗。不可以寫「沒有對外窗」。
+  「限正職上班族」→ 限正職上班族，可能需要提供工作證明。不可以寫「要求在職證明」。
+- 近捷運、採光好、生活機能佳是房東的說法，寫成「房東表示」。
+- 描述要求看房前先付款或匯款時，summary 第一句就要提醒。
 - 不要把沒寫的事當成缺點；重要但沒寫的事放進 tips。
 - tips 用直述句，每項一句話，不要寫成問句，也不要用「詢問」「問房東」，改寫成確認、核對或寫進租約。到現場一看就知道的事（例如是不是地下室、有沒有電梯）不要列，改寫要檢查什麼。
 - 不能養寵物、限性別、不能開伙屬於個人需求，severity 用「依需求」。
@@ -142,8 +149,12 @@ def _plain(s):
 
 
 # AI 有時會用另一句原文重講規則已找到的事；標題符合就不重複列
-SAME_TOPIC = {"shared_bath": r"共用.{0,3}(?:衛浴|浴室|廁所)|(?:衛浴|浴室|廁所).{0,5}共用", "agent_fee": r"仲介|服務費", "stairs": r"電梯|爬.{0,4}樓",
+SAME_TOPIC = {"prepay": r"匯款|付款|訂金|定金|轉帳", "no_window": r"對外窗|窗戶", "no_student": r"工作證明|在職|上班族", "electric": r"^(?!.*公).*(?:電費|度電)", "ac_electric": r"冷氣.{0,6}(?:計|費)",
+              "shared_bath": r"共用.{0,3}(?:衛浴|浴室|廁所)|(?:衛浴|浴室|廁所).{0,5}共用", "agent_fee": r"仲介|服務費", "stairs": r"電梯|爬.{0,4}樓",
               "female_only": r"限.{0,2}女", "male_only": r"限.{0,2}男", "no_pet": r"寵物", "no_cook": r"開伙|開火", "shared_washer": r"洗衣機.{0,4}(?:共用|投幣)|共用洗衣機"}
+
+
+PAY_FIRST = re.compile(r"(?:看|賞)[房屋]?前.{0,6}(?:付|匯|繳|轉帳)|先(?:付|匯|繳|轉帳).{0,8}[看賞][房屋]")
 
 
 def quoted_in(quote, text):
@@ -155,6 +166,21 @@ def quoted_in(quote, text):
 def has_words(text):
     """拿掉網址後還有沒有內容。"""
     return len(_plain(re.sub(r"https?://\S+", "", text or ""))) >= 10
+
+
+# (說法, 原文要有什麼才能這樣說, 規則已確定時的代號, 沒有依據時改成)
+OVERSTATED = [(r"(?<!有)(?:無|沒有?|未設|缺乏)電梯", r"(?:無|沒有?)電梯", "stairs", "可能沒有電梯"),
+              (r"(?<!有)(?:無|沒有?|缺乏)(?:直接)?對外窗", risk.NO_WINDOW, "no_window", "窗戶可能沒有對外"),
+              (r"(?:要求|必須|需要?|須)(?:提供|檢附|出示|有)?(?:在職|工作)證明", r"(?:在職|工作)證明", "no_student", "可能需要提供工作證明")]
+
+
+def hedge(words, text, report):
+    """AI 把推測寫成事實時，改回「可能」。原文或 591 欄位有直接寫的不動。"""
+    sure = {x.key for x in report.findings if x.level == risk.SURE}
+    for claim, proof, key, safe in OVERSTATED:
+        if key not in sure and not re.search(proof, text):
+            words = re.sub(claim, lambda m: m[0] if re.search(r"可能|是否|疑似|或許", words[max(0, m.start() - 6):m.start()]) else safe, words)
+    return words
 
 
 def merge(report, ai, text, model):
@@ -171,7 +197,8 @@ def merge(report, ai, text, model):
         if any(q in s or s in q for s in seen if s) or any(re.search(t, x.title) for t in topics):     # 規則已經用同一句話列過
             continue
         seen.append(q)
-        report.findings.append(risk.Finding("ai", x.category, x.title, x.level, level[x.severity], x.quote, "AI", x.note))
+        title = hedge(x.title, text, report)
+        report.findings.append(risk.Finding("prepay" if PAY_FIRST.search(x.title) else "ai", x.category, title, x.level if title == x.title else risk.MAYBE, level[x.severity], x.quote, "AI", hedge(x.note, text, report)))
     report.findings.sort(key=lambda x: (-x.severity, x.level != risk.SURE))
 
     have = [_plain(q) for _, q in report.positives]
@@ -181,7 +208,7 @@ def merge(report, ai, text, model):
         elif not any(_plain(x.quote) in h or h in _plain(x.quote) for h in have if h):
             report.positives.append((x.point, x.quote))
     report.tips = list(dict.fromkeys(report.tips + ai.tips))[:10]
-    report.summary = ai.summary.strip() or report.summary
+    report.summary = hedge(ai.summary.strip(), text, report) or report.summary
     report.engine = f"規則分析 + {model}"
     return dropped
 

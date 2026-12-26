@@ -43,7 +43,7 @@ def source(tmp_path, monkeypatch):
         pd.DataFrame({"x": [1]}).to_sql("moi_rentals", db, index=False)
     db.close()
     (tmp_path / "m.joblib").write_bytes(b"model")
-    for name, value in (("APP_DB", tmp_path / "app.db"), ("MODEL_FILE", tmp_path / "m.joblib"), ("FAKE", True), ("DEMO", True)):
+    for name, value in (("APP_DB", tmp_path / "app.db"), ("MODEL_FILE", tmp_path / "m.joblib"), ("FAKE", True), ("DEMO", True), ("REPORT_FILE", paths.REPORT_FILE)):       # 換資料時會改到，測完要還原
         monkeypatch.setattr(paths, name, value)
     monkeypatch.setattr(live, "FOLDER", tmp_path / "live")
     monkeypatch.setattr(live, "_state", {"next": 0.0, "version": None})
@@ -246,3 +246,16 @@ def test_every_footer_links_to_the_about_page(monkeypatch, demo, fake):
     monkeypatch.setattr(paths, "FAKE", fake)
     html = ui.footer("今天")
     assert "?page=about#at-privacy" in html and "{" not in html
+
+
+def test_training_report_travels_with_the_listings(source, monkeypatch):
+    """模型在自己的電腦上重新訓練後，公開版的成績要跟著換。"""
+    monkeypatch.setattr(paths, "REPORT_FILE", source / "report.json")
+    (source / "report.json").write_text('{"採用模型": "XGBoost"}', encoding="utf-8")
+    key = Fernet.generate_key()
+    live.use(live.unpack(live.pack(key)[0], key, "with-report"))
+    assert json.loads(paths.REPORT_FILE.read_text(encoding="utf-8")) == {"採用模型": "XGBoost", "清洗": {"全部": 3, "重複": 0, "商用": 1, "異常": 0}}
+    paths.REPORT_FILE = source / "none.json"
+    folder = live.unpack(live.pack(key)[0], key, "without")
+    live.use(folder)
+    assert not (folder / "report.json").exists() and paths.REPORT_FILE == source / "none.json"

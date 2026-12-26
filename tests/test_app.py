@@ -915,3 +915,15 @@ def test_recommendations_say_what_to_give_up():
     assert quiz.misses({"subsidy": None, "monthly_silent": "管理費"}, score, "台大") == ["通勤較久", "空間較小", "沒寫能不能租補", "沒寫管理費"]
     from rentwise import subsidy
     assert quiz.misses({"subsidy": subsidy.YES}, dict.fromkeys(score, 90), "") == []
+
+
+def test_model_page_is_reachable_and_hides_fake_homes(db, monkeypatch):
+    from rentwise import showcase
+    monkeypatch.setattr(showcase, "cleaning", lambda path: {"全部": 9, "重複": 1, "商用": 1, "異常": 1})
+    assert "?page=model" in page(open_app(page="about")) and "?page=model" in page(open_app())
+    app = open_app(page="model")
+    html = page(app)
+    assert "我們怎麼估租金" in html and "Dijkstra" in html and "一定要附原文" in html and len(app.get("plotly_chart")) == 5       # 測試用的模型沒有特徵比重
+    monkeypatch.setattr(paths, "FAKE", True)
+    app = open_app(page="model")
+    assert len(app.get("plotly_chart")) == 1 and "591" not in page(app)

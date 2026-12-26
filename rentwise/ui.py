@@ -702,15 +702,41 @@ def reasons(peers, items):
 GROUPS = [("房東有寫明", (risk.SURE,)), ("可能有，看房時再確認", (risk.MAYBE,))]
 
 
+URGENT = ("prepay",)                                # 看房前就要做決定的，放在分析結果最上面
+POWER = ("electric", "ac_electric")                 # 講的都是電費怎麼算，合成一塊
+
+
+def urgent(report):
+    """最要緊的提醒，放在分析結果最上面。"""
+    return "".join(f'<div class="urgent" role="alert"><h3>先不要付款：{e(x.title)}</h3>{said_by(x.quote, "房東寫")}<p>{e(x.note or "還沒看房就要求付款是常見的詐騙手法。")}{e(x.tip or "實地看房並核對出租人身分前，請勿付款。")}</p></div>'
+                   for x in report.findings if x.key in URGENT)
+
+
+def power(items):
+    """電費：費率、冷氣怎麼算和要問的事集中在一起，同一條規定只寫一次。"""
+    rows = "".join(f"<dt>{e(x.title)}</dt><dd>{said_by(x.quote, '刊登欄位' if x.source == '591 欄位' else '房東寫')}</dd>" for x in items)
+    laws = "".join(f'<p class="law">{e(x)}</p>' for x in dict.fromkeys(x.law for x in items) if x)
+    return (f'<li class="s{max(x.severity for x in items)}"><h4>電費怎麼算</h4><dl class="power">{rows}</dl>{laws}'
+            "<p>向房東確認：冷氣是不是另外裝電表、每度多少元、能不能看最近一期的電費單。</p></li>")
+
+
 def findings(report, skip=()):
     """注意事項，分成「有寫明」和「可能有」。skip：別的段落已經列過的，不再重複。"""
-    shown = sorted((x for x in report.findings if x not in skip), key=lambda x: -x.severity)
+    shown = sorted((x for x in report.findings if x not in skip and x.key not in URGENT), key=lambda x: -x.severity)
+    bills = [x for x in shown if x.key in POWER]
+    if len(bills) < 2:
+        bills = []
+    if not shown and urgent(report):
+        return ""
     if not shown:
         return '<p class="quiet">目前未從刊登內容中發現明顯風險，仍建議實地確認屋況。</p>'
     out = ""
     for name, levels in GROUPS:
         items = ""
         for x in (x for x in shown if x.level in levels):
+            if x in bills:
+                items += power(bills) if x is bills[0] else ""
+                continue
             quote = said_by(x.quote, {"591 欄位": "刊登欄位", "系統比對": "刊登內容"}.get(x.source, "房東寫"))
             more = "".join(f'<p class="{css}">{e(text)}</p>' for css, text in (("", x.note), ("law", x.law)) if text)
             items += f'<li class="s{x.severity}"><h4>{e(x.title)}{"<small>AI 判讀</small>" if x.source == "AI" else ""}</h4>{quote}{more}</li>'
@@ -832,7 +858,7 @@ def demo_note():
 
 
 ISSUES = "https://github.com/yuhsin-kung/RentWise/issues/new"
-MORE = '<p class="more-links"><a href="?page=about">關於租得懂</a><a href="?page=about#at-data">資料怎麼來</a><a href="?page=about#at-privacy">隱私權說明</a><a href="?page=about#at-report">回報問題</a></p>'
+MORE = '<p class="more-links"><a href="?page=about">關於租得懂</a><a href="?page=model">資料與模型</a><a href="?page=about#at-privacy">隱私權說明</a><a href="?page=about#at-report">回報問題</a></p>'
 
 
 def about(updated, total, ai):
@@ -850,7 +876,8 @@ def about(updated, total, ai):
                                "按下 AI 分析或 AI 推薦的按鈕時，房源描述或條件會傳給 Google Gemini；沒有按就不會傳。貼上的描述會先遮住電話、LINE 和 Email。" if ai else "這個網站目前沒有開放 AI 功能，貼上的描述只由系統規則檢查，不會傳給別人。",
                                ("照片由 591 提供，" if real else "照片由 Unsplash 提供，") + "字型由 Google 提供，地圖由國土測繪中心提供。開啟頁面時，這些網站會收到你的 IP 位址。" + ("網站放在 Streamlit 的主機上，主機本身可能保留一般的連線紀錄。" if paths.DEMO else "")]),
         ("report", "回報問題", ["看到錯誤的行情、已經下架的房源，或網站壞掉，都可以告訴我們。請附上房源編號或網址，會比較快找到原因。回報內容是公開的，請不要寫電話、地址等個人資料。"])]
-    out = "".join(f'<section><h2 class="part" id="at-{key}">{title}</h2>{"".join(f"<p>{e(x)}</p>" for x in lines if x)}</section>' for key, title, lines in parts)
+    more = {"data": '<p><a class="more" href="?page=model">看資料與模型的成果：模型多準、資料怎麼清洗、路程怎麼算</a></p>'}
+    out = "".join(f'<section><h2 class="part" id="at-{key}">{title}</h2>{"".join(f"<p>{e(x)}</p>" for x in lines if x)}{more.get(key, "")}</section>' for key, title, lines in parts)
     return f'<h1 class="page">關於租得懂</h1>{jump([(key, title) for key, title, _ in parts])}<div class="about-page">{out}<p><a class="go" href="{ISSUES}" target="_blank" rel="noopener">到 GitHub 回報（需要帳號）</a></p></div>'
 
 

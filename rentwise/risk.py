@@ -134,6 +134,9 @@ def trash_pickup(text):
     return None
 
 
+NO_WINDOW = r"(?:無|沒有?)(?:對外)?窗(?!簾|口)|對內窗|假窗"
+
+
 # ---------- 描述規則 ----------
 # (代號, 分類, 標題, 可信度, 嚴重度, 樣式, 排除, 說明, 法規, 注意事項)
 
@@ -148,7 +151,7 @@ RULES = [
     ("thin_wall", "房屋結構", "木板或輕隔間", SURE, MID, r"木板隔|木隔間|木板間|夾板隔|輕隔間|石膏板隔|矽酸鈣板隔", r"視覺|格櫃",
      "隔音與防火效果可能因隔間材質而異。", "", "看房時可輕敲牆面，並留意是否聽得到隔壁的談話聲。"),
     ("no_window", "居住環境", "沒有對外窗", SURE, HIGH,
-     r"(?:無|沒有?)(?:對外)?窗(?!簾|口)|對內窗|假窗|窗戶?(?:是)?(?:對|面)(?:著|向)?(?:天井|走廊|走道|室內)", None,
+     NO_WINDOW + r"|窗戶?(?:是)?(?:對|面)(?:著|向)?(?:天井|走廊|走道|室內)", None,
      "採光與通風可能受限，建議留意室內濕度及逃生動線。", "", "看房時確認通風、霉味和逃生路線。"),
     ("leak", "居住環境", "漏水或壁癌", SURE, HIGH, r"漏水|壁癌|滲水", r"不漏|不怕|保固|協助|把關|調查|防水|防漏|處理好|已修|海砂", "",
      "", "檢查天花板、牆角與窗邊是否有水痕，並在租約中約定漏水時的維修責任。"),
@@ -164,7 +167,7 @@ RULES = [
     ("public_electric", "額外費用", "另收公共電費", SURE, MID, r"(?:公共|公用)(?:用)?電費?[^\n,。]{0,14}(?:\d|分攤|另計|均分)|共用電[^\n,。]{0,8}\d", None,
      "", LAW["public_electric"], "看電費單有沒有列出公共分攤，沒有就不該另外收。"),
     ("ac_electric", "額外費用", "冷氣電費另外計算", SURE, MID, r"冷氣[^\n,。]{0,3}(?:電?費)?(?:另計|另外|單獨計|獨立計)", None,
-     "", LAW["electric"], "可請房東提供最近一期電費單，核對冷氣用電的收費標準。"),
+     "", LAW["electric"], "可請房東提供最近一期電費單，核對每度平均電價和冷氣的收費標準。"),
     ("cleaning", "額外費用", "退租清潔費", SURE, LOW, r"(?:退租|退房|搬離|一次性)[^\n,。]{0,6}清潔費|清潔費[^\n,。]{0,8}(?:一次|退租|簽約)", r"租金(?:已)?包?含",
      "", "", "建議在租約中註明退租清潔費的金額與免收條件。"),
     ("maintenance_fee", "額外費用", "公共維護費或雜費", SURE, LOW, r"(?:公共|公設)(?:維護|清潔|管理)費[^\n,。]{0,8}\d|雜費[^\n,。]{0,6}\d", None, "", "",
@@ -196,7 +199,11 @@ RULES = [
      BAN + r"[^\n,。可]{0,6}(?:報稅|申報|抵稅)|不報稅|報稅\s*[:】]\s*(?:不可|不能|不行|禁止|否)", None, "", LAW["tax"], "若租約限制申報租金支出，請在簽約前要求刪除該條款。"),
     ("no_household", "契約紅線", "刊登內容註明不可遷入戶籍", SURE, HIGH,
      BAN + GAP + r"{0,4}(?:戶籍|設籍|入籍|遷籍)|不(?:入|設|遷)戶?籍|(?:戶籍|設籍|入籍)\s*[:】]\s*(?:不可|不能|不行|禁止|否)", None, "", LAW["household"], "若租約限制遷入戶籍，請在簽約前要求刪除該條款。"),
-    ("prepay", "租約條件", "要求看房前付款", MAYBE, HIGH, r"(?:先|需|須)(?:匯款|付訂|付定|轉帳)[^\n。]{0,8}(?:才|再|後)[^\n。]{0,5}看", None,
+    # 大多數提到這件事的房東是在提醒小心詐騙，所以排除的說法比要抓的還多
+    ("prepay", "租約條件", "要求看房前付款", MAYBE, HIGH,
+     r"(?:先|需|須)(?:匯款?|付訂|付定|轉帳)[^\n。]{0,8}(?:才|再|後)[^\n。]{0,5}看|(?:看|賞)[房屋]?(?:之)?前[^\n。]{0,8}(?:匯|轉帳|付|繳)[^\n。]{0,8}(?:款|訂|定|保證金|費|元)"
+     r"|(?:匯款|轉帳|(?:付|繳|收)[^\n。,]{0,4}(?:訂金|定金|保證金))[^\n。]{0,6}(?:才|再|後)[^\n。]{0,5}(?:看|賞)[房屋]",
+     r"詐騙|勿|切記|小心|不[需用必須要會得接收]|無[需須]|毋須|免[付匯繳先]|別[先付匯]|若有人|如有人|前或|任何",
      "還沒看房就要求付款是常見的詐騙手法。", "", "在實地看房並核對出租人身分與房屋權狀前，請勿付款。"),
     ("penalty", "租約條件", "提到違約金或提前解約", SURE, LOW, r"違約金|提前(?:解約|退租|終止)|(?<![抵磁])扣(?:除)?押金", None, "", "",
      "建議確認提前退租須提前多久通知，以及可能產生的違約金。"),
@@ -440,12 +447,15 @@ def analyze(description, title="", fields=None, price_rating=None):
             continue
         ban = key.startswith("no_") and key != "no_window"      # 樣式本身就含否定詞
         quote = search(text, pattern, unless, deny=not ban and key != "stairs",
-                       context=30 if key in ("unnatural_death", "leak") else 0)
+                       context={"unnatural_death": 30, "leak": 30, "prepay": 14}.get(key, 0))
         if quote:
             if key == "stairs" and (known(f, "has_elevator") == 1 or known(f, "floor_no") in (1, 2)):
                 continue
             if key == "stairs" and re.search(r"(?:無|沒有?)電梯", quote):
                 name, level = "沒有電梯", SURE
+            if key == "no_window" and not re.search(NO_WINDOW, quote):       # 有窗，只是面向走道；不知道有沒有另一扇
+                name, level = "窗戶可能沒有對外", MAYBE
+                note, tip = "窗戶面向走道或室內，採光與通風可能受限。", "建議確認有沒有其他對外窗，並留意通風和霉味。"
             if key == "no_subsidy" and ("rooftop" in keys or re.search(r"頂樓?加|115年|資格|工業|商登|政府", quote)):
                 # 房子不符資格和房東禁止申請是兩回事
                 category, severity, law = "租約條件", MID, ""
@@ -461,7 +471,7 @@ def analyze(description, title="", fields=None, price_rating=None):
         price, quote, source = f["electric_per_kwh"], f"電費：{f.get('electric_fee')}", "591 欄位"
     if price is not None:
         add(Finding("electric", "額外費用", f"電費每度 {price:g} 元", SURE, MID if price >= 5 else LOW, quote, source,
-                    law=LAW["electric"], tip="可請房東提供最近一期電費單，核對當期每度平均電價。"))
+                    law=LAW["electric"], tip=_rule("ac_electric")[9]))
 
     months, quote = deposit_months(text)
     if months and months > 2:

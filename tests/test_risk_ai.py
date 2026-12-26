@@ -119,3 +119,30 @@ def test_ai_does_not_repeat_what_the_rules_found():
     report, _ = ai.analyze(text, key="k", call=lambda p, k: (result(findings=[same, new], positives=[]), "m"))
     assert "shared_bath" in {x.key for x in report.findings}
     assert [x.title for x in report.findings if x.source == "AI"] == ["晚上可能吵"]
+
+
+WALK = "房間在五樓，爬樓梯當運動，窗戶面向走道，限正職上班族，空氣好視野佳"
+
+
+def test_guesses_are_not_written_as_facts():
+    said = result(summary="位於五樓無電梯，沒有對外窗，且要求在職證明。", findings=[dict(category="房屋設備", title="五樓無電梯搬家累", level="明確提及", severity="中", quote="空氣好視野佳", note="因為沒有電梯")])
+    report, _ = ai.analyze(WALK, key="k", call=lambda p, k: (said, "m"))
+    assert report.summary == "位於五樓可能沒有電梯，窗戶可能沒有對外，且可能需要提供工作證明。"
+    assert not any("無電梯" in x.title for x in report.findings)
+
+
+@pytest.mark.parametrize("text,said", [("五樓無電梯，採光好，近學校", "這間無電梯。"), (WALK, "可能沒有電梯，請確認有無電梯，看看有沒有電梯。")])
+def test_stated_or_already_hedged_words_are_kept(text, said):
+    assert ai.hedge(said, text, ai.risk.analyze(text)) == said
+
+
+def test_what_the_listing_field_says_is_a_fact():
+    report = ai.risk.analyze("近學校採光好", "", {"has_elevator": 0, "floor_no": 5, "floor": "5F"})
+    assert ai.hedge("五樓無電梯", "近學校採光好", report) == "五樓無電梯"
+
+
+def test_ai_payment_warning_goes_to_the_top():
+    from rentwise import ui
+    found = [dict(category="租約條件", title="看房前要求付款", level="明確提及", severity="高", quote="附近熱鬧到半夜", note="可能是詐騙。")]
+    report, _ = ai.analyze(TEXT, key="k", call=lambda p, k: (result(findings=found), "m"))
+    assert "看房前要求付款" in ui.urgent(report) and "看房前要求付款" not in ui.findings(report)

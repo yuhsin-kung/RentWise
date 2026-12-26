@@ -5,7 +5,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, rent_map, risk, risk_ai, roommates, similar, social_housing, store, subsidy, transit, ui
+from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
@@ -811,7 +811,7 @@ def check_page(df, bundle, updated):
     if message:
         st.warning(message)
     with section("found", "分析結果", "每一項都附上原文，方便你自行核對。" + ("" if report.engine == "規則分析" else "標示「AI 判讀」的項目由 AI 補充，引用的句子已確認出現在原文中。")):
-        st.html(f'<p class="lead">{ui.e(report.summary)}</p>' + ui.findings(report) + ui.side_lists(report) + ui.tips(report))
+        st.html(ui.urgent(report) + f'<p class="lead">{ui.e(report.summary)}</p>' + ui.findings(report) + ui.side_lists(report) + ui.tips(report))
     if rent:
         month = costs.monthly(costs.pasted(text, rent, None if kind == UNSET else kind))
         with section("spend", "每月大概要花多少錢？", "依你填寫的租金和描述中的費用估算，未提及的項目以一人的平均用量計算。"):
@@ -879,6 +879,51 @@ def about_page(df, bundle, updated):
     st.html(ui.footer(updated))
 
 
+def model_page(df, bundle, updated):
+    """資料與模型：給想知道背後怎麼做的人看。從關於頁和頁尾進來。"""
+    r = showcase.report()
+    if not r:
+        st.html('<h1 class="page">我們怎麼估租金</h1><p class="quiet">目前沒有訓練報告。</p>')
+        return st.html(ui.footer(updated))
+    share, here = showcase.weights(bundle), not paths.FAKE
+    parts = [("tests", "模型比較"), *([("dots", "預估和開價")] if here else []), *([("why", "什麼影響租金")] if share is not None else []), *([("areas", "各區和房型")] if here else []),
+             ("steps", "資料怎麼處理"), ("ways", "路程怎麼算"), ("ai", "AI 怎麼把關")]
+    st.html(showcase.top(r, len(df)) + ui.jump(parts))
+    if not here:
+        st.html(ui.note("模型用真實的刊登資料訓練，這裡是當時的測試成績。示範版的房源是虛構的，所以不拿來畫預估和開價的比較。"))
+    with section("tests", "哪一種方法估得最準？", "誤差中位數越小越準。四種方法考的是同一批房源。"):
+        chart(showcase.methods_chart(r), "methods_chart")
+        st.html(showcase.scores(r) + ui.note(showcase.by_kind(r)))
+    if here:
+        with section("dots", "預估和房東開價差多少？", "一個點是一間房源。越靠近斜線，預估越接近開價。每一間都由訓練時沒看過它的模型預估。"):
+            chart(showcase.dots_chart(df), "dots_chart")
+            st.caption(f"隨機畫出最多 {showcase.DOTS:,} 間，只畫 {showcase.MOST:,} 元以下。")
+    if share is not None:
+        with section("why", "模型最看重什麼？", f"把模型用到的 {len(bundle['columns'])} 個特徵合成 {len(share)} 類。"):
+            chart(showcase.weights_chart(share), "weights_chart")
+            st.caption("這是模型預估時參考的比重，不代表改變這個條件，租金就會跟著變。")
+    if here:
+        areas, homes = showcase.by_area(df), market.fair(df)
+        with section("areas", "各區和各房型", showcase.area_words(areas)):
+            a, b = st.columns(2, gap="large")
+            a.html('<h3 class="place">房源最多的行政區</h3>')
+            with a:
+                chart(showcase.areas_chart(areas, "total"), "count_chart")
+            b.html('<h3 class="place">同樣這幾區的誤差中位數</h3>')
+            with b:
+                chart(showcase.areas_chart(areas, "error"), "error_chart")
+            st.html('<h3 class="place">各房型的租金分布</h3>' + ui.note("色塊是中間一半的房源，粗線是中位數。"))
+            chart(showcase.kinds_chart(homes), "spread_chart")
+    with section("steps", "資料怎麼處理？", ""):
+        st.html(showcase.data_steps(r))
+    with section("ways", "路程怎麼算？", ""):
+        st.html(showcase.way_steps())
+    with section("ai", "AI 怎麼避免講錯？", ""):
+        st.html(showcase.ai_steps())
+    st.caption(f"模型訓練於 {r['訓練時間']}。")
+    st.html(ui.footer(updated))
+
+
 def ai_closed():
     """示範版的主機沒有放金鑰時，不顯示 AI 的按鈕。"""
     return paths.DEMO and not risk_ai.api_key()
@@ -914,7 +959,7 @@ def risk_section(f, rating):
         if not has_ai:
             st.warning(message)
     # 規則寫的結論只是把下面的標題再唸一次，有 AI 的才顯示
-    st.html((f'<p class="lead">{ui.e(report.summary)}</p>' if has_ai else "") + ui.positives(report) + ui.findings(report, ui.repeated(report, f)))
+    st.html(ui.urgent(report) + (f'<p class="lead">{ui.e(report.summary)}</p>' if has_ai else "") + ui.positives(report) + ui.findings(report, ui.repeated(report, f)))
     if ai_closed():
         st.caption("示範版未開放 AI 分析，以上依系統規則整理。")
     elif not has_ai:
@@ -1067,7 +1112,7 @@ def data_time(df):
         return datetime.fromtimestamp(APP_DB.stat().st_mtime, ui.TAIPEI).strftime(ui.TIME)
 
 
-PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page, "about": about_page}
+PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page, "about": about_page, "model": model_page}
 
 
 def main():

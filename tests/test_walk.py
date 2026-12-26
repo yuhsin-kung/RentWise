@@ -1,3 +1,5 @@
+import contextlib
+
 import numpy as np
 import pytest
 
@@ -57,8 +59,11 @@ def test_isolated_path_nearby_does_not_cause_a_detour(tmp_path):
 def draw(path, nodes, ways=(), relations=()):
     """寫一張很小的地圖檔。"""
     import osmium
+    path = path / "中文 資料夾"          # 網站可能放在這種路徑，一定要讀得到
+    path.mkdir()
     small = tmp_file(path)
-    with osmium.SimpleWriter(str(small)) as out:
+    # 地圖套件自己開不了中文路徑，所以先換到那個資料夾，只給它檔名
+    with contextlib.chdir(path), osmium.SimpleWriter(small.name) as out:
         for i, (lat, lon, tags) in nodes.items():
             out.add_node(osmium.osm.mutable.Node(id=i, location=(lon, lat), tags=tags))
         for i, (refs, tags) in enumerate(ways, 1):
