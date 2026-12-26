@@ -81,13 +81,15 @@ def test_comparison_never_calls_an_incomplete_total_cheapest():
     homes = [home(rent=9000, management_monthly=None), home(rent=12000), home(rent=15000)]
     groups, _ = compare.table(homes, [None] * 3, [[]] * 3)
     cells = dict(groups[0][1])["每月預估約"]
-    assert "未含管理費" in cells[0]["text"] and [c["best"] for c in cells] == ["", "最低", ""]
+    assert "未含管理費" in cells[0]["text"] and [c["best"] for c in cells] == ["", "", ""]      # 第一間看起來最低但沒算完，分不出來
+    groups, _ = compare.table([home(rent=20000, management_monthly=None), *homes[1:]], [None] * 3, [[]] * 3)
+    assert [c["best"] for c in dict(groups[0][1])["每月預估約"]] == ["", "最低", ""]
 
 
 def test_nav_marks_the_current_page_and_counts_favourites():
     from rentwise import ui
     html = ui.nav(2, "saved", {k: f"?page={k}" for k, _ in ui.PAGES})
-    assert html.count("aria-current") == 1 and 'href="?page=saved" aria-current="page">收藏<b>2</b>' in html
+    assert html.count("aria-current") == 1 and 'href="?page=saved" aria-current="page">我的收藏<b>2</b>' in html
     assert "aria-current" not in ui.nav(0, None, {k: "?" for k, _ in ui.PAGES})
 
 
@@ -106,3 +108,24 @@ def test_pasted_text_fees_are_read(text, water, fee):
     month = costs.monthly(costs.pasted(text, 9000))
     lines = {x["name"]: x["normal"] for x in month["lines"]}
     assert lines["水費"] == water and lines.get("管理費") == fee and ("管理費" in month["silent"]) == (fee is None)
+
+
+@pytest.mark.parametrize("text,electric,water", [
+    ("台水台電住戶均攤", "台水台電住戶均攤", "台水台電住戶均攤"), ("⚡電費一度5元", "電費一度5元", None), ("2:獨立電錶", "獨立電錶", None), ("🔺水費:100元", None, "水費:100元"),
+    ("近捷運台電大樓站", None, None), ("下至水電維修", None, None), ("全室水電重拉", None, None), ("公用電費另計", None, None), ("租金含水電", "租金已含", "租金已含"), ("", None, None)])
+def test_reads_bills_from_the_description(text, electric, water):
+    assert costs.written({"description": text}) == {k: v for k, v in (("electric_fee", electric), ("water_fee", water)) if v}
+    assert costs.written({"description": text, "electric_fee": "依台電", "water_fee": "免"}) == {}
+
+
+@pytest.mark.parametrize("quote,expected", [("水費每人100元", (100, True)), ("【水費】1人200元", (200, True)), ("【水費】每月 NT$250", (250, False)), ("水費及瓦斯費$200", None),
+                                            ("水費管理費$300", None), ("台水台電", None), ("水電費:500元", None), ("", None), (None, None)])
+def test_water_amount(quote, expected):
+    assert costs.water_amount(quote) == expected
+
+
+def test_monthly_uses_what_the_owner_wrote():
+    month = costs.monthly({"rent": 7000, "kind": "雅房", "description": "台水台電住戶均攤"})
+    basis = {x["name"]: x["basis"] for x in month["lines"]}
+    assert "台水台電住戶均攤" in basis["電費"] and "未提供" not in basis["電費"]
+    assert {x["name"]: x["normal"] for x in costs.monthly({"rent": 7000, "kind": "雅房", "description": "水費每人200元"})["lines"]}["水費"] == 200

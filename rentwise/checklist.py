@@ -79,7 +79,7 @@ ITEMS = [
 
     Item("night_walk", "返家路線", "可在晚間走一次從車站返家的路線，觀察沿途照明與店家營業情況。", must=True),
     Item("food", "返家路線", "留意附近是否有便利商店和餐飲選擇。"),
-    Item("garbage", "返家路線", "確認是否有垃圾代收服務，或查詢垃圾車的停靠時間。", when=unless(says(r"垃圾[^\n,。]{0,3}(?:代收|處理|集中)|代收垃圾"))),
+    Item("garbage", "返家路線", "確認是否有垃圾代收服務，或查詢垃圾車的停靠時間。", when=lambda f: not risk.trash_pickup(text_of(f))),
 
     Item("social_rules", "簽約前", "看房前先核對社會住宅的承租資格，並準備所得、財產和戶籍證明。", "不符合資格就不能承租。", must=True,
          when=lambda f: f.get("social_housing") == social_housing.CONFIRMED),

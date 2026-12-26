@@ -59,6 +59,21 @@ SERVICES = {
     "coliving": "共居|共生|共享",
 }
 
+# 只從標題和描述找的房屋狀況
+CONDITIONS = {
+    "metro_joint": "捷運共構|共構|聯開",
+    "unfurnished": "空屋|不含家具|無家具",
+    "office_ok": "辦公|工作室",
+    "smart_lock": "電子鎖|密碼鎖|智慧",
+    "dishwasher": "洗碗機|烘碗",
+    "dryer": "烘衣|乾衣|洗脫烘",
+    "bathtub": "浴缸",
+    "storage": "儲藏|更衣",
+    "top_floor": "頂樓|頂加",
+    "first_rental": "首租|首次出租|第一手",
+    "university": "台大|師大|政大|大學",
+}
+
 # 到主要生活圈的直線距離（公里）
 HUBS = {
     "taipei_main": (25.0478, 121.5170), "xinyi": (25.0360, 121.5670), "zhongxiao": (25.0416, 121.5438),
@@ -77,7 +92,8 @@ def page_details(df):
     out["decoration"] = col("裝潢程度").map(lambda s: first(s, (("簡易", 1), ("中檔", 2), ("高檔", 3)))).astype(float)
     for name, word in (("under_1y", "一年內"), ("given", ".")):
         out[f"decorated_{name}"] = has("裝潢時間", word)
-    out["building_ping"] = pd.to_numeric(col("建物坪數").str.extract(r"([\d.]+)坪")[0], errors="coerce")
+    area = lambda k: pd.to_numeric(col(k).str.extract(r"([\d.]+)坪")[0], errors="coerce").where(lambda v: v <= 500)      # 有人把 6 坪雅房填成 25749 坪
+    out["building_ping"] = area("建物坪數")
     for name, word in (("cement", "水泥"), ("brick", "磚"), ("wood", "木"), ("light", "輕")):
         out[f"wall_{name}"] = has("隔間材料", word)
     out["any_gender"] = has("性別", "皆可")
@@ -86,6 +102,17 @@ def page_details(df):
     out["residential_use"] = has("法定用途", "住")
     out["special_layout"] = has("特殊房型", ".")
     out["flat_parking"] = has("汽車位", "平面")
+    out["machine_parking"] = has("汽車位", "機械")
+    out["parking_extra"] = has("車位租金", "另計|元")       # 車位另外收費，租金不含
+    out["decoration_age"] = col("裝潢時間").map({"半年內": .5, "一年內": 1, "三年內": 3, "三年以上": 5}).astype(float)
+    out["balconies"] = pd.to_numeric(col("陽台").str.extract(r"(\d+)陽台")[0], errors="coerce")
+    out["title_ping"] = area("權狀坪數")
+    out["registered"] = has("產權登記", "已辦")
+    out["women_only"] = has("性別", "限女")
+    out["men_only"] = has("性別", "限男")
+    out["gas_stove"] = has("開伙", "瓦斯")
+    out["taipower_bill"] = has("電費", "臺電")
+    out["split_bill"] = has("電費", "平分")
     return out
 
 
@@ -93,6 +120,8 @@ def make_features(df, districts):
     """未知值留 NaN（XGBoost 可直接處理，其他模型由前處理補中位數）。缺少的欄位視為未知。"""
     get = lambda c: pd.to_numeric(df[c], errors="coerce") if c in df else pd.Series(np.nan, df.index)
     x = pd.DataFrame({c: get(c) for c in NUMERIC + FLAGS}, index=df.index).astype(float)
+    for c in ("bedrooms", "baths"):
+        x[c] = x[c].where(x[c] <= 20)       # 有人把衛浴填成 114 間
     x["log_ping"] = np.log(x["ping"])
     x["log_walk"] = np.log1p(x["walk_m"])
     x["floor_ratio"] = x["floor_no"] / x["total_floor"]
@@ -102,6 +131,8 @@ def make_features(df, districts):
     words = text("title") + " " + text("description")
     for name, pattern in WORDS.items():
         x[f"text_{name}"] = words.str.contains(pattern).astype(float)
+    for name, pattern in CONDITIONS.items():
+        x[f"has_text_{name}"] = words.str.contains(pattern).astype(float)
     everything = words + " " + text("tags") + " " + text("equipment")
     for name, pattern in SERVICES.items():
         x[f"service_{name}"] = everything.str.contains(pattern).astype(float)
@@ -111,6 +142,10 @@ def make_features(df, districts):
         x[f"km_{name}"] = np.hypot((x["lat"] - lat) * 111, (x["lng"] - lng) * 100.8)
     x["km_nearest_hub"] = x[[f"km_{name}" for name in HUBS]].min(axis=1)
     x["description_length"] = np.log1p(text("description").str.len())
+    x["title_length"] = text("title").str.len()
+    x["equipment_count"] = text("equipment").str.count(r"[、,\s]")
+    x["tag_count"] = text("tags").str.count(r"[、,\s]")
+    x["bedrooms_per_ping"] = x["bedrooms"] / x["ping"]
     x["photos"] = text("images").str.count("http")
     x["by_agent"] = (text("poster_type") == "仲介").astype(float)
     x["log_management"] = np.log1p(get("management_monthly"))

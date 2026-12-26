@@ -33,6 +33,34 @@ NOT_REALLY = re.compile(r"[不未]\s*(?:包|含)|公共|公用|公電|公設|另
 COOLING = re.compile(r"冷氣[^\n。]{0,12}(?:另|度|計|自付)|(?:只需|僅)[^\n。]{0,6}冷氣")
 
 
+# 591 的水費、電費欄位空白，但房東在描述裡寫了怎麼收
+HOW = r"均分|均攤|平分|平攤|分攤|分擔|帳單|計[價費算]|另計|自[付理繳]|自行|獨立|\d\s*(?:元|塊|/)|[$]\s*\d|每人|包含|[台臺]水[台臺]電|[台臺]電[台臺]水"
+SUPPLY = {"electric_fee": re.compile(r"電費|水電|[台臺]水?電(?!大樓|站|公司|宿舍|視|北|南|總)|獨立(?:分?電)[表錶]"),
+          "water_fee": re.compile(r"水費|水電|[台臺]電?水(?!準)")}
+OTHER = re.compile(r"維修|修繕|全新|全室|重拉|管線|設備|公共|公用|公設|公電|結算|代繳|繳費方便|水電行|捷運")
+
+
+def written(f):
+    """欄位沒填、描述有寫的水費和電費：{欄位: 房東的原文}。"""
+    out, text = {}, risk.normalize(f"{f.get('title') or ''}\n{f.get('description') or ''}")
+    for key, pattern in SUPPLY.items():
+        if f.get(key) or {"electric_fee": "電費", "water_fee": "水費"}[key] in (f.get("rent_includes") or ""):
+            continue
+        quotes = ["租金已含" if included(text) else ""]
+        if key == "electric_fee":
+            quotes.append(risk.electric_price(text)[1])
+        quotes += [q for m in pattern.finditer(text) if (q := risk.clause_at(text, m.start(), m.end())) and re.search(HOW, q) and not OTHER.search(q)]
+        if quote := next((q for q in quotes if q), ""):
+            out[key] = re.sub(r"^(?:[^\w【\[(]+|\d{1,2}[.:]\s*(?=\D))+", "", quote)
+    return out
+
+
+def water_amount(quote):
+    """「水費每人100元」「台水1人100元」裡的金額，和 fixed 一樣的格式。"""
+    m = re.search(r"水費?[】\]\s:]*(.*)", quote or "")
+    return fixed(re.sub(r"(?:1|一|毎)\s*人", "每人", re.sub(r"[^\w/$]", "", m[1]))) if m and not re.search(r"水電|瓦斯|管理|補貼|網路", quote) else None
+
+
 def bill(kwh, hot):
     """一戶一個月用這麼多度的電費。"""
     total, start = 0, 0
@@ -96,7 +124,10 @@ def electricity(f, text, normal, summer, people):
         if COOLING.search(text):
             return 0, max(0, costs[1] - costs[0]), "租金已含，冷氣用電另計", GUESS
         return 0, 0, "租金已含", SURE
-    return *costs, "依台電帳單計費" if field else "未提供計費方式，暫依台電電價估算", GUESS
+    if field:
+        return *costs, "依台電帳單計費", GUESS
+    quote = written(f).get("electric_fee")
+    return *costs, f"房東寫「{quote}」，暫依台電電價估算" if quote else "未提供計費方式，暫依台電電價估算", GUESS
 
 
 def water(f, text, people):
@@ -104,6 +135,9 @@ def water(f, text, people):
         return 0, "已包含在租金或其他費用中", SURE
     if amount := fixed(f.get("water_fee")):
         return amount[0] if amount[1] else amount[0] / people, f"{f['water_fee']}", SURE
+    quote = "" if f.get("water_fee") else written(f).get("water_fee")
+    if amount := water_amount(quote):
+        return amount[0] if amount[1] else amount[0] / people, f"房東寫「{quote}」", SURE
     return WATER, "依一人用水量估算", GUESS
 
 

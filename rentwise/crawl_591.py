@@ -338,6 +338,17 @@ def list_facts(body):
             "rent": int(rent.group(1).replace(",", "")) if rent else None}
 
 
+PHOTO = re.compile(r"https://img\d\.591\.com\.tw/house/[^\"'\s!\\]+?\.(?:jpe?g|png|webp)", re.I)
+
+
+def one_each(urls):
+    """同一張照片會同時放在 img1 和 img2 兩台主機，只留一張。"""
+    first = {}
+    for x in urls:
+        first.setdefault(re.sub(r"^https://img\d\.", "", x), x)
+    return list(first.values())
+
+
 def parse_detail(html, listing_id):
     soup = BeautifulSoup(html, "html.parser")
     price = soup.select_one(".house-price")
@@ -405,8 +416,7 @@ def parse_detail(html, listing_id):
     m = re.match(r"(屋主|仲介|代理人|房東)", text_of(soup.select_one(".contact-info .name")))
     row["poster_type"] = m.group(1) if m else None
 
-    images = re.findall(r"https:(?:\\u002F|/){2}img\d\.591\.com\.tw(?:\\u002F|/)house[^\"'\s!]+?\.jpg", html)
-    row["images"] = json.dumps(list(dict.fromkeys(x.replace("\\u002F", "/") for x in images))[:10])
+    row["images"] = json.dumps(one_each(PHOTO.findall(html.replace("\\u002F", "/")))[:10])
 
     m = re.search(r"此房屋在\s*(.+?)\s*發佈\s*(?:[(（](.*?)[)）])?", soup.get_text(" ", strip=True))
     if m:
@@ -598,11 +608,22 @@ def export_csv(db):
     print(f"已匯出 {len(rows):,} 筆到 {CSV_PATH.name}")
 
 
+def retry_photos(db):
+    """2026-12-27 以前只認得 .jpg，用 .jpeg 等格式的房源都變成沒有照片。這些重抓一次，只做一輪。"""
+    if get_meta(db, "photos_retried"):
+        return
+    n = db.execute("UPDATE listings SET recheck=1, tries=0 WHERE status='done' AND listed=1 AND COALESCE(images, '[]')='[]'").rowcount
+    set_meta(db, "photos_retried", stamp())
+    db.commit()
+    print(f"[照片] {n:,} 間沒有照片的重新抓一次", flush=True)
+
+
 def auto_update(db, client):
     """背景更新一輪：最新房源 → 該掃的完整清單 → 剩下時間補之前沒抓完的。"""
     if hours_since(get_meta(db, "blocked_at")) < REST_HOURS:
         print(f"上次被網站限制，{REST_HOURS} 小時內不再抓取", flush=True)
         return False
+    retry_photos(db)
     scan_new(db, client)
     crawl_details(db, client, None, None, fresh=True)
     if hours_since(get_meta(db, "sweep_finished")) > SWEEP_HOURS:

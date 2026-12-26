@@ -128,16 +128,49 @@ def places():
     return {**SCHOOLS, **dict(sorted(stops.items()))}
 
 
+POPULAR = ["台大（", "師大（", "政大（", "台科大（", "北科大（", "輔大（", "東吳外雙溪", "淡江（"]
+LINE_NAMES = {"R": "淡水信義線", "BL": "板南線", "G": "松山新店線", "O": "中和新蘆線", "BR": "文湖線", "Y": "環狀線", "A": "機場線", "LB": "三鶯線", "V": "淡海輕軌", "K": "安坑輕軌"}
+
+
+def popular():
+    """最多人選的學校，選單先列這幾間。"""
+    return [next(x for x in SCHOOLS if x.startswith(p)) for p in POPULAR]
+
+
+@lru_cache(maxsize=1)
+def lines():
+    """各路線的車站，照行駛順序排：{路線: [地點名稱]}。支線併在主線後面。"""
+    data = json.loads(METRO_FILE.read_text(encoding="utf-8"))
+    at = {x[0]: x[2:] for x in data["stations"]}
+    out = {}
+    for code, name in LINE_NAMES.items():
+        near = {x[0]: set() for x in data["stations"] if x[1].removesuffix("支線") == code}
+        for line, a, b in data["links"]:
+            if line.removesuffix("支線") == code:
+                near[a].add(b)
+                near[b].add(a)
+        order, waiting = [], sorted(near, key=lambda x: (len(near[x]) != 1, x))[:1]
+        while len(order) < len(near):
+            here = waiting.pop() if waiting else next(x for x in near if x not in order)
+            if here not in order:
+                order.append(here)
+                waiting += sorted(near[here] - set(order), key=lambda x: -np.hypot(*np.subtract(at[x], at[here])))      # 近的先走
+        out[name] = [f"捷運{x if x.endswith('站') else x + '站'}" for x in order]
+    return out
+
+
 def short(place):
     """卡片上的名稱：「台大（國立臺灣大學）」→「台大」。"""
     return place.split("（")[0]
 
 
 def commute(df, place):
-    """每一間到目的地大約幾分鐘、怎麼去。沒有座標的為未知。"""
+    """每一間到目的地大約幾分鐘、怎麼去。沒有座標的為未知。目的地是捷運站時，多一欄 walk_to：走到那一站幾公尺。"""
     lat, lng = places()[place]
     names, stops, ride = network()
     out = pd.DataFrame({"commute": np.nan, "commute_how": None}, index=df.index)
+    if place.startswith("捷運"):
+        out["walk_to"] = np.nan
     known = df["lat"].notna() & df["lng"].notna()
     if not known.any():
         return out
@@ -155,6 +188,11 @@ def commute(df, place):
         last = np.where(names == station_name(place), 0, last)
     metro = (first + (ride + last).min(axis=1)[None]).min(axis=1)
     on_foot = np.minimum(metro, direct) == meters / SPEED
+    if place.startswith("捷運"):
+        # 最近的就是這一站時，用沿實際道路算好的距離
+        to_it = (here["walk_station"].fillna("") == station_name(place)).to_numpy() & here["walk_m"].notna().to_numpy()
+        out.loc[known, "walk_to"] = np.where(to_it, here["walk_m"].to_numpy(float), meters)
+        on_foot |= to_it & (np.minimum(metro, direct) == here["walk_m"].to_numpy(float) / SPEED)
     out.loc[known, "commute"] = np.maximum(1, np.minimum(metro, direct).round())
     out.loc[known, "commute_how"] = np.where(on_foot, ON_FOOT, np.where(metro < direct, BY_METRO, BY_BUS))
     return out

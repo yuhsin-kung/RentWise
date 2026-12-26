@@ -71,3 +71,14 @@ def test_rent_from_a_table_is_stored_as_a_plain_number():
     rent = pd.Series([9000]).iloc[0]
     favorites.toggle(8, rent, "雅房")
     assert favorites.saved()[8]["rent"] == 9000 and type(favorites.saved()[8]["rent"]) is int
+
+
+def test_add_to_compare_saves_first_and_respects_the_limit():
+    assert favorites.add_to_compare(9, 8000, "雅房") is None
+    assert favorites.saved()[9]["compared"] and favorites.saved()[9]["title"] == "雅房"
+    favorites.add_to_compare(9)
+    assert not favorites.saved()[9]["compared"]                 # 移出比較，收藏留著
+    for n in range(1, 5):
+        favorites.toggle(n)
+    assert favorites.add_to_compare(9) == favorites.FULL and favorites.add_to_compare(20) == favorites.FULL
+    assert 20 not in favorites.saved()                           # 放滿時不會偷偷收藏

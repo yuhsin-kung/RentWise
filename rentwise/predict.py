@@ -7,6 +7,7 @@ import pandas as pd
 from rentwise.features import make_features
 from rentwise.paths import MODEL_FILE
 from rentwise.social_housing import CONFIRMED
+from rentwise.wording import COLUMN
 
 LABELS = ["明顯低於預估行情", "低於預估行情", "接近預估行情", "高於預估行情", "明顯高於預估行情"]
 UNKNOWN = "資料不足，無法判斷"
@@ -17,9 +18,17 @@ def load_model(path=MODEL_FILE):
     return joblib.load(path)
 
 
+def model_input(bundle, listings):
+    """模型要的欄位。舊的模型檔（例如示範版）沒有文字線索，照樣能用。"""
+    x = make_features(listings, bundle["districts"])
+    if bundle.get("wording") is not None:
+        x[COLUMN] = bundle["wording"].predict(listings)
+    return x[bundle["columns"]]
+
+
 def predict_rent(bundle, listings):
     """listings：DataFrame，欄位同 app.db 的 listings。缺少坪數或模型沒學過的行政區回傳 NaN。"""
-    x = make_features(listings, bundle["districts"])[bundle["columns"]]
+    x = model_input(bundle, listings)
     p = np.exp(bundle["model"].predict(x))
     known = x["ping"].notna() & listings["district"].isin(bundle["districts"])
     return pd.Series(np.where(known, p.round(), np.nan), index=listings.index)

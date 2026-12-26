@@ -56,16 +56,16 @@ def test_walk_compares_inside_the_same_district():
                     homes(20, district="板橋區", rent=10000, walk_m=2000.0)])
     table = market.walk_table(df)
     assert table["name"].tolist() == ["5 分鐘內", "15 分鐘以上"] and table["total"].tolist() == [25, 20]
-    assert "低 50%" in market.walk_words(table) and "差異就不明顯" in market.walk_words(table)
+    assert "便宜 50%" in market.walk_words(table) and "同一區裡幾乎沒差" in market.walk_words(table)
 
 
 def test_walk_words_other_cases():
     table = lambda *rows: pd.DataFrame(rows, columns=["name", "middle", "total", "same"])
-    assert "樣本較少" in market.walk_words(table(("5 分鐘內", 1, 9, 1.0)))
-    assert "租金未低於" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 110, 9, 1.0)))
-    assert "僅低約 10%" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 74, 9, .9)))
-    assert "與整體結果相近" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 90, 9, .91)))
-    assert market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 90, 9, .9))).endswith("低 10%。")
+    assert "房源太少" in market.walk_words(table(("5 分鐘內", 1, 9, 1.0)))
+    assert "沒有比走 5 分鐘內的便宜" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 110, 9, 1.0)))
+    assert "只便宜約 10%" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 74, 9, .9)))
+    assert "同一區裡也便宜約 9%" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 88, 9, .91)))
+    assert market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 90, 9, .9))).endswith("便宜 10%。")
 
 
 def test_walk_puts_each_home_in_one_band():
@@ -77,17 +77,19 @@ def test_size_trend():
     df = homes(100, ping=lambda i: 5 + i % 10, rent=lambda i: 5000 + 1000 * (5 + i % 10))
     _, trend = market.size_trend(df)
     assert trend["slope"] == pytest.approx(1000) and trend["r"] == pytest.approx(1)
-    assert market.size_words(trend) == "坪數每增加 1 坪，月租金平均高出約 1,000 元。"
-    assert market.size_trend(homes(10))[1] is None and "樣本較少" in market.size_words(None)
-    assert "關聯較弱" in market.size_words({"slope": 1, "base": 1, "r": .1})
+    assert market.size_words(trend) == "每多 1 坪，租金大約多 1,000 元。"
+    assert market.size_trend(homes(10))[1] is None and "房源太少" in market.size_words(None)
+    assert "關係不明顯" in market.size_words({"slope": 1, "base": 1, "r": .1})
 
 
 def test_kinds_table_and_html():
-    df = pd.concat([homes(6, can_subsidy=lambda i: int(i < 3)), homes(6, kind="雅房", rent=8000), homes(2, kind="分租套房")])
+    df = pd.concat([homes(6), homes(6, kind="雅房", rent=8000), homes(2, kind="分租套房")])
     rows = market.kinds_table(df)
-    assert [r["kind"] for r in rows] == ["雅房", "獨立套房"] and rows[1]["subsidy"] == .5
+    assert [r["kind"] for r in rows] == ["雅房", "獨立套房"] and rows[1]["share"] == 6 / 14
     html = ui.kinds(rows, "雅房")
-    assert html.count("class=on") == 1 and "50%" in html
+    assert html.count("class=on") == 1 and "8,000" in html and "租補" not in html
+    pie = market.kinds_chart(rows, "雅房").data[0]
+    assert list(pie.values) == [6, 6] and list(pie.marker.colors) == [market.MAIN, market.LIGHT]
 
 
 def test_rent_index(tmp_path):
@@ -108,12 +110,40 @@ def test_charts_match_the_numbers():
     assert sum(fig.data[0].y) == 200
     assert sum(n for n, c in zip(fig.data[0].y, fig.data[0].marker.color) if c == market.MAIN) == (df["rent"] <= 15000).sum()
     table = market.districts_table(df)
-    area = market.district_chart(table, ["大安區"])
-    assert list(area.data[1].marker.color).count(market.MAIN) == 1
-    assert list(market.walk_chart(market.walk_table(df)).data[0].x) == market.walk_table(df)["middle"].tolist()[::-1]
+    area = market.area_chart(table)
+    assert list(area.data[-1].y) == table["district"].tolist()[::-1] and list(area.data[3].x) == table["middle"].tolist()[::-1]
+    assert list(market.area_chart(table, "元／坪").data[0].x) == table["middle"].tolist()[::-1]
     here, trend = market.size_trend(df)
     size = market.size_chart(here, trend, str)
-    assert len(size.data) == 2 and len(size.data[0].x) == len(here)
+    assert len(size.data) == 1 and len(size.data[0].x) == len(here)          # 關係不明顯就不畫線
+    assert len(market.size_chart(here, {**trend, "r": .6}, str).data) == 2
+    bands = market.walk_table(df)
+    walk = market.walk_chart(market.walk_dots(df), bands, str)
+    assert [t.y[0] for t in walk.data[1:]] == bands["middle"].tolist() and max(walk.data[0].x) <= market.FAR
+
+
+def test_spread_finds_the_odd_ones():
+    s = market.spread(pd.Series([10, 11, 12, 13, 14, 100]))
+    assert s["odd"] == [100] and s["start"] == 10 and s["end"] == 14 and s["middle"] == 12.5
+    assert market.spread(pd.Series([5, 5, 5]))["odd"] == []
+
+
+def test_overview_and_its_words():
+    df = homes(100, ping=lambda i: 5 + i % 10, rent=lambda i: 90_000 if i == 0 else 5000 + 1000 * (5 + i % 10), walk_m=None)
+    s = market.overview(df)
+    assert s["mean"] == df["rent"].mean() and s["each_ping"] == (df["rent"] / df["ping"]).mean() and s["odd"] == [90_000] and s["by_walk"] is None
+    html = ui.market_numbers(s) + ui.market_details(s)
+    for text in ("標準差", "四分位距", "離群值", "1 間", "捷運距離 資料不夠", "10,000～90,000 元", "9.5<small>坪"):
+        assert text in html
+    assert "nan" not in html and "None" not in html
+
+
+def test_busiest_keeps_the_order_and_counts_what_is_cut_off():
+    table = market.districts_table(pd.concat([homes(5 + i, district=f"第{i}區", rent=10000 + 100 * i) for i in range(20)]))
+    few = market.busiest(table)
+    assert len(few) == market.FEW and few["middle"].is_monotonic_increasing and few["total"].min() == 13
+    one = pd.concat([homes(20, rent=lambda i: 10000 + i), homes(1, rent=99_000), homes(20, district="大安區")])
+    assert market.too_dear(market.districts_table(one)) == 1
 
 
 def test_share_bar_adds_up():
@@ -123,8 +153,6 @@ def test_share_bar_adds_up():
     assert "租金 10,000 元" in html and "管理費 500 元" in html and html.count("<i ") == 4
     assert "width:50.0%" in ui.share_bar(month["lines"], month["average"] * 2)
     assert ui.share_key([month]).count("<span>") == 4 and ui.share_bar([]) == ""
-    both = ui.cost_compare([f, {**f, "title": "<b>"}], [month, costs.monthly({**f, "management_monthly": 0})])
-    assert both.count("<li>") == 2 and "&lt;b&gt;" in both
 
 
 def test_roads():
@@ -134,6 +162,7 @@ def test_roads():
     two = pd.concat([df, homes(6, district="大安區", road="安居街")])
     assert "大安區 安居街" in market.roads_table(two)["district"].tolist()
     assert market.roads_table(homes(6, road=None)).empty and market.roads_table(homes(3, road="松江路")).empty
+    assert market.roads_table(df, True)["middle"].tolist() == [1120, 2500]
 
 
 def test_floors_separate_lifts_and_rooftops():
@@ -141,14 +170,13 @@ def test_floors_separate_lifts_and_rooftops():
                     homes(20, floor_no=5.0, is_rooftop_addition=1, has_elevator=0, rent=12000), homes(3, floor_no=2.0, is_rooftop_addition=0)])
     table = market.floor_table(df)
     assert table[["name", "lift", "middle", "total"]].values.tolist() == [["4 樓", 1, 20000, 30], ["4 樓", 0, 16000, 30], ["頂樓加蓋", 0, 12000, 20]]
-    assert market.floor_words(df) == "在同一行政區內，有電梯房源的租金約高出 25%。頂樓加蓋的租金比一般無電梯房源低約 25%。"
-    assert "樣本較少" in market.floor_words(df.head(10))
-    assert [t.name for t in market.floor_chart(table).data] == ["有電梯", "無電梯"]
+    assert market.floor_words(df) == "同一區裡，有電梯的租金大約貴 25%。"
+    assert "房源太少" in market.floor_words(df.head(10))
+    assert [t.name for t in market.floor_chart(table).data if t.name] == ["有電梯", "沒電梯"]
 
 
 def test_radar_uses_the_scores():
-    x = {"home": {"id": 1, "title": "<b>"}, "scores": {"甲": 100, "乙": 0, "丙": 50}}
-    html = ui.radars([x, x], ["甲", "乙", "丙"])
-    assert html.count("<figure>") == 2 and "甲 100 分、乙 0 分、丙 50 分" in html and "<b>" not in html
+    html = ui.radar({"甲": 100, "乙": 0, "<b>": 50})
+    assert "甲 100 分、乙 0 分、&lt;b&gt; 50 分" in html and "<b><b>" not in html
     drawn = b64decode(re.search(r"base64,([^\"]+)", html)[1]).decode()
     assert "150.0,40.0 150.0,106.0" in drawn          # 滿分在最外圈，0 分在中心

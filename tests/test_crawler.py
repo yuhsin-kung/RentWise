@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 from rentwise import crawl_591 as c
@@ -16,6 +17,12 @@ def test_detail_page_without_contact_data():
     assert (row["district"], row["road"], row["poster_type"]) == ("士林區", "文林路", "仲介")
     assert row["description"] == "採光好"
     assert "0912" not in str(row) and "王" not in str(row)
+
+
+def test_photos_of_any_format_are_kept_once_and_in_order():
+    one, two = "https://img1.591.com.tw/house/2026/11/27/17.jpeg", "https:\\u002F\\u002Fimg1.591.com.tw\\u002Fhouse\\u002F2026\\u002F11\\u002F27\\u002F18.png"
+    html = PAGE + f'<img src="{one}!1000x.water2.jpeg"><script>"{two}!1000x.water2.png"</script><img src="{one.replace("img1", "img2")}!x600.jpeg"><img src="https://img2.591.com.tw/user/1.jpg">'
+    assert json.loads(c.parse_detail(html, 1)["images"]) == [one, two.replace("\\u002F", "/")]
 
 
 def test_page_without_listing_returns_none():

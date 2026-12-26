@@ -3,20 +3,25 @@
     uv run python -m rentwise.train
 
 - 預測對象是 591「刊登租金」，不是成交價；訓練時取對數，避免豪宅主導誤差。
-- 同一棟（座標相同）的房源只會落在訓練集或測試集其中一邊，避免洩漏。
+- 同一間（包含重複刊登）的房源只會落在訓練集或測試集其中一邊，避免洩漏。
 - 模型由訓練集的交叉驗證選出，測試集只在最後用一次。
 - 每間房源的預估租金都來自「沒看過它」的模型（out-of-fold），分級門檻也由此誤差決定。
 """
 
 import json
+import re
 import sqlite3
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime
 
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LinearRegression
@@ -32,9 +37,11 @@ from rentwise.features import make_features
 from rentwise.paths import APP_DB, MODEL_DIR, MODEL_FILE, REPORT_FILE
 from rentwise.predict import rent_range
 from rentwise.social_housing import CONFIRMED
+from rentwise.wording import COLUMN, Wording, count_words, unseen
 
 MAX_RENT = 150_000   # 超過的多為豪宅，不是學生租屋的範圍
 SEED = 591
+AT_ONCE, THREADS = 3, 6      # 同時跑幾折、每折幾條執行緒
 
 
 def xgb_device():
@@ -55,10 +62,10 @@ def candidates(device):
             SimpleImputer(strategy="median", keep_empty_features=True), StandardScaler(), LinearRegression()),
         "Random Forest": lambda: make_pipeline(
             SimpleImputer(strategy="median", keep_empty_features=True),
-            RandomForestRegressor(300, min_samples_leaf=2, max_features=0.4, n_jobs=6, random_state=SEED)),
+            RandomForestRegressor(300, min_samples_leaf=2, max_features=0.4, n_jobs=THREADS, random_state=SEED)),
         "XGBoost": lambda: XGBRegressor(
-            n_estimators=1200, learning_rate=0.02, max_depth=6, min_child_weight=4, subsample=0.8,
-            colsample_bytree=0.35, reg_lambda=5, random_state=SEED, device=device),
+            n_estimators=1500, learning_rate=0.02, grow_policy="lossguide", max_depth=0, max_leaves=127, min_child_weight=8, subsample=0.8,
+            colsample_bytree=0.25, reg_lambda=5, random_state=SEED, device=device, n_jobs=THREADS),
     }
 
 
@@ -71,11 +78,61 @@ def evaluate(y, p):
     }
 
 
-def out_of_fold(make, x, y, groups, folds=5):
-    """每一筆都由沒看過同棟房源的模型預測。"""
+def same_home(df):
+    """同一間（含不同仲介重複刊登）算一組，訓練與測試不能各拿一半，否則等於抄答案。
+
+    同一間：40 公尺內、總樓層和建物型態相同、坪數差不到 3%；或同區用了同一張照片；或同區同坪數而描述相同。
+    同棟但坪數不同的是別間，可以參考：使用者看房時，這些資料本來就在資料庫裡。
+    """
+    df = df.reset_index(drop=True)
+    column = lambda c: df[c] if c in df else pd.Series(None, df.index, dtype=object)
+    placed = df["lat"].notna() & df["lng"].notna()
+    building = (df["total_floor"].astype(str) + df["building_type"].astype(str)).to_numpy()
+    first, pairs = {}, []
+    rows = zip(placed, column("images"), column("description"), df["district"], df["road"], building, df["ping"].round())
+    for i, (located, images, words, district, road, house, ping) in enumerate(rows):
+        keys = [("self", i)] + [("photo", u, district) for u in (json.loads(images) if isinstance(images, str) and images else [])]
+        words = re.sub(r"[\W_\d]+", "", words if isinstance(words, str) else "")[:300]
+        if len(words) > 60:
+            keys.append(("words", words, district, ping))
+        if not located:
+            keys.append(("road", district, road, house, ping))
+        pairs += [(first.setdefault(k, i), i) for k in keys]
+    spots = np.flatnonzero(placed)
+    if len(spots):
+        near = spots[cKDTree(np.c_[df["lat"] * 111_000, df["lng"] * 100_800][spots]).query_pairs(40, output_type="ndarray")]
+        size = np.log(df["ping"].to_numpy(float))
+        a, b = near.T
+        pairs += near[(building[a] == building[b]) & (np.abs(size[a] - size[b]) < .03)].tolist()
+    a, b = np.array(pairs).T
+    return pd.Series(connected_components(coo_matrix((np.ones(len(a)), (a, b)), (len(df),) * 2), directed=False)[1])
+
+
+def add_clue(x, df, y, groups, districts, words, a, b):
+    """替 a（訓練）和 b（沒看過的）加上文字線索；b 的租金完全不會用到。"""
+    train, test = x.iloc[a].copy(), x.iloc[b].copy()
+    train[COLUMN] = unseen(df.iloc[a], y[a], groups.iloc[a], districts, words[a])
+    test[COLUMN] = Wording(districts).fit(df.iloc[a], y[a], words[a]).predict(None, words[b])
+    return train, test
+
+
+def make_folds(x, y, groups, clue=lambda a, b: None, folds=5):
+    """切好每一折並先算好文字線索，讓幾種模型共用。"""
+    one = lambda ab: (*ab, *(clue(*ab) or (x.iloc[ab[0]], x.iloc[ab[1]])))
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        return list(pool.map(one, GroupKFold(folds).split(x, y, groups)))
+
+
+def out_of_fold(make, y, folds):
+    """每一筆都由沒看過同一間的模型預測。"""
     p = np.zeros(len(y))
-    for a, b in GroupKFold(folds).split(x, y, groups):
-        p[b] = np.exp(make().fit(x.iloc[a], np.log(y[a])).predict(x.iloc[b]))
+
+    def one(fold):
+        a, b, train, test = fold
+        p[b] = np.exp(make().fit(train, np.log(y[a])).predict(test))
+
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        list(pool.map(one, folds))
     return p
 
 
@@ -120,8 +177,8 @@ def main():
     counts = df["district"].value_counts()
     districts = sorted(counts[counts >= 20].index)
     x, y = make_features(df, districts), df["rent"].to_numpy(float)
-    spot = df["lat"].round(4).astype(str) + "," + df["lng"].round(4).astype(str)
-    groups = spot.where(df["lat"].notna(), df["district"] + df["road"].fillna("") + df["total_floor"].astype(str))
+    groups, words = same_home(df), count_words(df)
+    clue = lambda a, b: add_clue(x, df, y, groups, districts, words, a, b)
 
     device = xgb_device()
     models = candidates(device)
@@ -129,10 +186,12 @@ def main():
     report = {"訓練時間": datetime.now().strftime("%Y-%m-%d %H:%M"), "XGBoost裝置": device,
               "訓練筆數": len(a), "測試筆數": len(b), "各區筆數": counts.to_dict(), "交叉驗證": {}, "測試集": {}}
     report["測試集"]["基準（同區同房型每坪中位數）"] = evaluate(y[b], baseline(df.iloc[a], df.iloc[b]))
-    test_pred = {}
+    train_x, test_x = clue(a, b)
+    inside = lambda i, j: add_clue(x.iloc[a], df.iloc[a], y[a], groups.iloc[a], districts, words[a], i, j)
+    folds, test_pred = make_folds(x.iloc[a], y[a], groups.iloc[a], inside), {}
     for name, make in models.items():
-        report["交叉驗證"][name] = evaluate(y[a], out_of_fold(make, x.iloc[a], y[a], groups.iloc[a]))
-        test_pred[name] = np.exp(make().fit(x.iloc[a], np.log(y[a])).predict(x.iloc[b]))
+        report["交叉驗證"][name] = evaluate(y[a], out_of_fold(make, y[a], folds))
+        test_pred[name] = np.exp(make().fit(train_x, np.log(y[a])).predict(test_x))
         report["測試集"][name] = evaluate(y[b], test_pred[name])
     best = min(report["交叉驗證"], key=lambda n: report["交叉驗證"][n]["誤差中位數%"])
     report["採用模型"] = best
@@ -142,7 +201,10 @@ def main():
     report["採用模型_各房型"] = {k: evaluate(y[b][kinds == k], test_pred[best][kinds == k])
                              for k in np.unique(kinds) if (kinds == k).sum() >= 10}
 
-    oof = out_of_fold(models[best], x, y, groups)
+    oof = out_of_fold(models[best], y, make_folds(x, y, groups, clue))
+    x[COLUMN] = unseen(df, y, groups, districts, words)
+    kinds = df["kind"].to_numpy()
+    report["全部房源_各由沒看過它的模型預測"] = {"全部": evaluate(y, oof), **{k: evaluate(y[kinds == k], oof[kinds == k]) for k in np.unique(kinds)}}
     report["分級門檻"] = bands = price_bands(df, oof)
     final = models[best]().fit(x, np.log(y))
     if best == "XGBoost":
@@ -156,7 +218,7 @@ def main():
 
     MODEL_DIR.mkdir(exist_ok=True)
     joblib.dump({"model": final, "name": best, "districts": districts, "bands": bands,
-                 "columns": list(x.columns), "max_rent": MAX_RENT,
+                 "columns": list(x.columns), "max_rent": MAX_RENT, "wording": Wording(districts).fit(df, y, words),
                  "peer_averages": peer_averages(final, x, df)}, MODEL_FILE, compress=3)
     REPORT_FILE.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     save_predictions(df, oof, bands)

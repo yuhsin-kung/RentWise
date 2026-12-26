@@ -17,7 +17,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from rentwise import clean, crawl_591, predict, train
+from rentwise import clean, crawl_591, predict, store, train
 from rentwise.paths import ROOT
 
 LOG_FILE = ROOT / "data" / "update.log"
@@ -52,6 +52,7 @@ def run(minutes):
         print("模型已重新訓練")
     else:
         print(f"補上 {fill_predictions():,} 間新房源的預估")
+    print(f"網站顯示 {len(store.ready(train.APP_DB, fresh=True)):,} 間")       # 先整理好，打開網站才不用等
     print(f"===== {datetime.now():%H:%M} 更新完成 =====", flush=True)
 
 

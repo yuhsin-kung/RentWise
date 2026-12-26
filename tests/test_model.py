@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from rentwise import predict, train
+from rentwise import predict, train, wording
 from rentwise.features import make_features
 from rentwise.paths import MODEL_FILE
 
@@ -51,7 +51,8 @@ def test_out_of_fold_never_trains_on_same_building():
             return np.zeros(len(x))
 
     g = pd.Series(np.repeat(np.arange(10), 3))
-    train.out_of_fold(Spy, pd.DataFrame({"g": g}), np.ones(30), g)
+    x = pd.DataFrame({"g": g})
+    train.out_of_fold(Spy, np.ones(30), train.make_folds(x, np.ones(30), g))
     assert len(seen) == 5 and not any(seen)
 
 
@@ -81,3 +82,49 @@ def test_services_details_and_location():
 def test_text_clues():
     x = make_features(pd.DataFrame({"ping": [8.0], "district": ["士林區"], "title": ["全新裝潢"], "description": [None]}), [])
     assert x["text_renovated"].iloc[0] == 1 and x["text_luxury"].iloc[0] == 0
+
+
+def test_same_home_joins_reposts_but_not_neighbours():
+    base = dict(district="士林區", road="文林路", kind="獨立套房", ping=8.0, total_floor=5, building_type="公寓", images="[]", description="")
+    long = "採光很好的房間近捷運站生活機能方便房東人很好歡迎來看房" * 4
+    df = pd.DataFrame([
+        {**base, "lat": 25.09, "lng": 121.52},
+        {**base, "lat": 25.0901, "lng": 121.52, "ping": 8.1},                          # 同一間，另一位仲介刊登
+        {**base, "lat": 25.09, "lng": 121.52, "ping": 12.0},                           # 同棟的另一間
+        {**base, "lat": 25.09, "lng": 121.52, "building_type": "電梯大樓"},              # 隔壁棟
+        {**base, "lat": 25.2, "lng": 121.6, "images": '["a.jpg"]', "description": long + "1"},
+        {**base, "lat": 25.3, "lng": 121.6, "images": '["a.jpg"]', "ping": 20.0},      # 同一張照片
+        {**base, "lat": 25.4, "lng": 121.6, "description": long + "2"},                # 描述相同
+        {**base, "lat": 25.5, "lng": 121.6, "description": long, "ping": 20.0},        # 罐頭描述，坪數不同
+        {**base, "lat": None, "lng": None}, {**base, "lat": None, "lng": None}])
+    g = train.same_home(df).tolist()
+    assert g[0] == g[1] and g[4] == g[5] == g[6] and g[8] == g[9]
+    assert len({g[0], g[2], g[3], g[4], g[7], g[8]}) == 6
+
+
+def test_wording_learns_words_but_never_numbers():
+    df = pd.DataFrame({"title": ["豪華裝潢", "老舊簡單"] * 40, "description": [f"租金{i}元" for i in range(80)], "ping": 8.0, "kind": "雅房", "district": "士林區"})
+    rent = np.array([12000.0, 8000.0] * 40)
+    model = wording.Wording(["士林區"]).fit(df, rent)
+    dear, cheap = model.predict(df)[:2]
+    assert dear > 0 > cheap
+    changed = df.assign(description=[f"租金{i * 977}元" for i in range(80)])
+    np.testing.assert_allclose(model.predict(changed), model.predict(df))
+
+
+def test_clue_for_unseen_homes_ignores_their_rent():
+    df = pd.DataFrame({"title": ["豪華裝潢", "老舊簡單"] * 20, "ping": 8.0, "kind": "雅房", "district": "士林區"})
+    x, g, words = pd.DataFrame({"ping": df["ping"]}), pd.Series(range(40)), wording.count_words(df)
+    y = np.array([12000.0, 8000.0] * 20)
+    a, b = np.arange(30), np.arange(30, 40)
+    other = y.copy()
+    other[b] = 99_999
+    one, two = (train.add_clue(x, df, v, g, ["士林區"], words, a, b) for v in (y, other))
+    pd.testing.assert_frame_equal(one[0], two[0])
+    pd.testing.assert_frame_equal(one[1], two[1])
+
+
+def test_impossible_sizes_count_as_missing():
+    x = make_features(pd.DataFrame({"ping": [6.0, 6.0], "baths": [114, 1], "extra": ['{"權狀坪數": "25749坪"}', '{"權狀坪數": "30坪"}']}), [])
+    assert np.isnan(x["title_ping"].iloc[0]) and x["title_ping"].iloc[1] == 30
+    assert np.isnan(x["baths"].iloc[0]) and x["baths"].iloc[1] == 1

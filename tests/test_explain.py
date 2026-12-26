@@ -2,14 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from rentwise import explain, predict
+from rentwise import explain, predict, wording
 from rentwise.features import make_features
 from rentwise.paths import MODEL_FILE
 
 
 def test_every_feature_belongs_to_one_group():
     x = make_features(pd.DataFrame({"ping": [8.0], "district": ["士林區"]}), ["士林區"])
-    for column in x.columns:
+    for column in [*x.columns, wording.COLUMN]:
         hits = [g for g, members in explain.GROUPS.items()
                 if any(column == m or (m.endswith("*") and column.startswith(m[:-1])) for m in members)]
         assert len(hits) == 1, (column, hits)
@@ -48,6 +48,6 @@ def test_bigger_room_is_explained_by_size():
 @pytest.mark.skipif(not MODEL_FILE.exists(), reason="尚未訓練模型")
 def test_reasons_add_up_to_the_prediction():
     bundle = predict.load_model()
-    x = make_features(pd.DataFrame([ROOM, {**ROOM, "ping": 12}]), bundle["districts"])[bundle["columns"]]
+    x = predict.model_input(bundle, pd.DataFrame([ROOM, {**ROOM, "ping": 12}]))
     parts, p = explain.contributions(bundle["model"], x), bundle["model"].predict(x)
     assert parts.sum(axis=1).diff().iloc[1] == pytest.approx(float(np.diff(p)[0]), abs=1e-3)

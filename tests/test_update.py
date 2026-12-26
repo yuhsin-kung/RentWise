@@ -243,3 +243,13 @@ def test_new_homes_get_predictions_and_old_ones_stay(tmp_path, monkeypatch):
     with sqlite3.connect(app) as raw:
         assert raw.execute("SELECT id, predicted_rent, rent_low, rent_high FROM predictions ORDER BY id").fetchall() == [
             (1, 10000, 9000, 11000), (2, 20000, 18000, 22000)]
+
+
+def test_homes_without_photos_are_fetched_again_only_once(db):
+    db.execute("INSERT INTO listings (id, status, listed, images) VALUES (71, 'done', 1, '[]'), (72, 'done', 1, '[\"a.jpg\"]'), (73, 'done', 0, NULL)")
+    c.retry_photos(db)
+    again = lambda: [r["id"] for r in db.execute("SELECT id FROM listings WHERE recheck=1 AND id > 70")]
+    assert again() == [71]
+    db.execute("UPDATE listings SET recheck=0")
+    c.retry_photos(db)
+    assert again() == []

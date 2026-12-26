@@ -1,0 +1,15 @@
+.homemap { height: 360px; border: 1px solid #d9e3ec; border-radius: 20px; background: #edf4f9; font-family: inherit; z-index: 0; isolation: isolate; }
+.homemap .leaflet-control-attribution { font-size: 12px; background: rgb(255 255 255 / .85); }
+.homemap .leaflet-control-zoom { border: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgb(31 42 54 / .16); }
+.homemap .leaflet-control-zoom a { width: 40px; height: 40px; line-height: 40px; color: #22344a; }
+.homemap .this, .homemap .stop, .homemap .goal { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; border-radius: 99px; font-size: 15px; font-weight: 700; line-height: 1.4; }
+.homemap .stop, .homemap .goal { padding: 4px 13px; border: 2px solid #8296ab; background: #fff; color: #22344a; }
+.homemap .goal { border-color: #2b4f7c; color: #2b4f7c; }
+.homemap .this { padding: 6px 16px; background: #2b4f7c; color: #fff; font-size: 17px; box-shadow: 0 2px 10px rgb(31 42 54 / .28); }
+.homemap span + span::before { content: "・"; }
+@media (max-width: 640px) {
+  .homemap { height: 340px; }
+  .homemap .stop, .homemap .goal { border-radius: 14px; font-size: 14px; text-align: center; }
+  .homemap .stop span, .homemap .goal span { display: block; }
+  .homemap span + span::before { content: none; }
+}

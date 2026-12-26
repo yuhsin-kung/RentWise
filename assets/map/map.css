@@ -1,27 +1,25 @@
-.map { height: 580px; border-radius: 16px; background: #f1f5f9; font-family: inherit; z-index: 0; isolation: isolate; }
+.map { height: 680px; border-radius: 24px; background: #edf4f9; font-family: inherit; z-index: 0; isolation: isolate; }
 .map .leaflet-control-attribution { font-size: 12px; background: rgb(255 255 255 / .85); }
 .map .leaflet-control-zoom { border: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgb(31 42 54 / .16); }
-.map .leaflet-control-zoom a { width: 40px; height: 40px; line-height: 40px; color: #1f2a36; }
-/* 租金底色：同一個藍色由淺到深 */
-.map .step { fill: #ffffff; }
-.map .step0 { fill: #dbe7f3; }
-.map .step1 { fill: #b4cde5; }
-.map .step2 { fill: #86abd1; }
-.map .step3 { fill: #5383b7; }
-.map .step4 { fill: #2a5b93; }
-.map .area, .map .price, .map .group { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; text-align: center; cursor: pointer; color: #1f2a36; background: #fff; box-shadow: 0 1px 5px rgb(31 42 54 / .26); }
-.map .area { min-width: 62px; padding: 3px 8px 4px; border-radius: 9px; line-height: 1.25; }
-.map .area b { display: block; font-size: 14px; }
-.map .area span { font-size: 12px; color: #566473; }
-.map .price { padding: 4px 10px; border-radius: 99px; font-size: 14px; line-height: 1.4; }
-.map .price.low { background: #2a5b93; color: #fff; }
-.map .price.over { background: #b0480f; color: #fff; }
-.map .group { min-width: 44px; padding: 11px 6px; border-radius: 99px; font-size: 13px; line-height: 22px; border: 2px solid #8a97a5; }
-.map .group.mid { min-width: 54px; padding: 16px 6px; }
-.map .group.big { min-width: 66px; padding: 22px 6px; font-size: 14px; }
-.map .on { outline: 3px solid #1f2a36; outline-offset: 2px; }
+.map .leaflet-control-zoom a { width: 40px; height: 40px; line-height: 40px; color: #22344a; }
+/* 每一間：綠色比行情低、灰藍色在行情內、橘紅色高於行情、虛線無法比較。擠不下的先畫成點 */
+.map .price, .map .dot, .map .place, .map .ring { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+.map .price { padding: 4px 11px; border: 2px solid #8296ab; border-radius: 99px; background: #fff; color: #22344a; font-size: 15px; font-weight: 700; line-height: 1.3; cursor: pointer; }
+.map .price.low { border-color: #1c6741; background: #1c6741; color: #fff; }
+.map .price.over { border-color: #d2622f; color: #a63c14; }
+.map .price.unknown { border-style: dashed; }
+.map .dot { width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: #8296ab; cursor: pointer; }
+.map .dot::after { content: ""; position: absolute; inset: -7px; }
+.map .dot.low { background: #1c6741; } .map .dot.over { background: #d2622f; } .map .dot.unknown { border-color: #8296ab; background: #fff; }
+.map .place { transform: translate(-50%, -100%); text-align: center; pointer-events: none; }
+.map .place i { display: block; width: 44px; height: 44px; margin: 0 auto -2px; background: var(--owl) center / contain no-repeat; }
+.map .place b { display: block; padding: 4px 16px; border-radius: 14px; background: #2b4f7c; color: #fff; font-size: 18px; line-height: 1.5; }
+.map .ring { padding: 2px 10px; border-radius: 9px; background: rgb(255 255 255 / .94); color: #2b4f7c; font-size: 14px; font-weight: 700; pointer-events: none; }
+.map .station { position: absolute; transform: translate(-7px, -50%); display: flex; align-items: center; gap: 5px; white-space: nowrap; color: #22344a; font-size: 14px; font-weight: 700; line-height: 1.4; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff; pointer-events: none; }
+.map .station::before { content: ""; width: 13px; height: 13px; box-sizing: border-box; border: 3px solid #22344a; border-radius: 4px; background: #fff; }
+.map .on { outline: 3px solid #22344a; outline-offset: 2px; }
 .map .leaflet-marker-icon:hover { z-index: 9999 !important; }
 .map .leaflet-marker-icon:hover > div { box-shadow: 0 3px 12px rgb(31 42 54 / .4); }
 .map .leaflet-marker-icon:focus-visible { outline: 0; }
-.map .leaflet-marker-icon:focus-visible > div { outline: 3px solid #1f2a36; outline-offset: 2px; }
+.map .leaflet-marker-icon:focus-visible > div { outline: 3px solid #22344a; outline-offset: 2px; }
 @media (max-width: 640px) { .map { height: 440px; } }

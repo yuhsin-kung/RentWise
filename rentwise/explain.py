@@ -6,24 +6,31 @@
 import numpy as np
 import pandas as pd
 
-from rentwise.features import make_features
+from rentwise import location
+from rentwise.predict import model_input
 
 GROUPS = {
-    "坪數與格局": ["ping", "log_ping", "bedrooms", "baths", "building_ping", "building_ratio", "special_layout", "text_duplex"],
+    "坪數與格局": ["ping", "log_ping", "bedrooms", "baths", "building_ping", "building_ratio", "special_layout", "text_duplex", "title_ping",
+              "bedrooms_per_ping"],
     "捷運距離": ["metro_distance_m", "near_metro", "walk_m", "log_walk"],
     "地段": ["lat", "lng", "km_*", "dist_*"],
     "建築與樓層": ["bld_*", "has_elevator", "floor_no", "total_floor", "floor_ratio", "is_rooftop_addition", "is_basement",
               "age_years", "text_new_building", "residential_use", "has_window", "window_mentioned", "text_view", "text_terrace", "wall_*",
-              "service_wood_wall", "service_brick_wall"],
+              "service_wood_wall", "service_brick_wall", "registered", "has_text_metro_joint", "has_text_top_floor"],
     "裝潢與設備": ["decoration", "decorated_*", "text_renovated", "text_luxury", "text_dry_bath", "has_ac", "has_fridge", "has_washer",
               "has_heater", "has_bed", "has_wardrobe", "has_tv", "has_sofa", "has_internet", "has_gas", "has_balcony", "service_own_washer",
-              "service_shared_washer", "service_own_balcony", "service_kitchen", "service_bidet", "service_inverter", "service_cable"],
+              "service_shared_washer", "service_own_balcony", "service_kitchen", "service_bidet", "service_inverter", "service_cable",
+              "decoration_age", "balconies", "gas_stove", "equipment_count", "has_text_unfurnished", "has_text_smart_lock", "has_text_dishwasher",
+              "has_text_dryer", "has_text_bathtub", "has_text_storage", "has_text_first_rental"],
     "管理與服務": ["log_management", "includes_management", "service_guard", "service_trash", "service_parcel", "service_facilities",
               "text_serviced"],
-    "包含的費用與車位": ["includes_water", "includes_internet", "includes_parking", "text_bills_included", "text_parking", "flat_parking"],
+    "包含的費用與車位": ["includes_water", "includes_internet", "includes_parking", "text_bills_included", "text_parking", "flat_parking", "machine_parking",
+                 "parking_extra", "taipower_bill", "split_bill"],
     "租屋條件": ["can_cook", "can_pet", "female_only", "any_gender", "students_ok", "families_ok", "min_lease_months", "text_short_term",
-             "service_short_term_ok", "text_subsidy", "text_taxable", "service_social_housing", "service_coliving"],
-    "刊登方式": ["description_length", "photos", "by_agent", "service_owner", "text_budget", "text_student"],
+             "service_short_term_ok", "text_subsidy", "text_taxable", "service_social_housing", "service_coliving",
+             "women_only", "men_only", "has_text_office_ok"],
+    "刊登方式": ["description_length", "photos", "by_agent", "service_owner", "text_budget", "text_student", "text_clue",
+             "title_length", "tag_count", "has_text_university"],
     "房型": ["kind_*"],
 }
 # 房型和比較對象相同，刊登方式對租客沒有意義，都不當成原因顯示
@@ -75,7 +82,7 @@ def _facts(group, row, up=True):
     if group == "捷運距離":
         if k("walk_m"):
             return f"步行至{k('walk_station')}站約 {max(1, round(k('walk_m') / 80))} 分鐘"
-        return "缺少位置資訊，無法估算"
+        return f"{location.WRONG if k('misplaced') else '缺少位置資訊'}，無法估算"
     if group == "地段":
         return "".join(x for x in (k("district"), k("road")) if x)
     if group == "建築與樓層":
@@ -112,7 +119,7 @@ def price_reasons(bundle, listing, limit=5):
         base, peers = averages.get((kind,)), f"雙北的{kind}"
     if base is None or district not in bundle["districts"] or _known(row, "ping") is None:
         return None, []
-    x = make_features(pd.DataFrame([row]), bundle["districts"])[bundle["columns"]]
+    x = model_input(bundle, pd.DataFrame([row]))
     parts = contributions(bundle["model"], x).iloc[0]
     out = []
     for group, value in parts.items():

@@ -48,3 +48,19 @@ def test_risk_and_subsidy_agree():
     report = risk.analyze("不可租補報稅", "", {})
     assert "no_subsidy" in {x.key for x in report.findings} and "可以申請租金補貼" not in dict(report.positives)
     assert "no_subsidy" not in {x.key for x in risk.analyze("無法租補的好租客可小議", "", {}).findings}
+
+
+@pytest.mark.parametrize("text", ["!!此物件租補不會過!!", "此房間租屋補助送了也不會過", "租補申請不了", "租金補貼過不了", "租補戶籍不行喔"])
+def test_subsidy_that_will_be_rejected(text):
+    assert subsidy.status({"description": text})[0] == subsidy.NO
+
+
+def test_subsidy_depending_on_review_is_not_a_no():
+    assert subsidy.status({"description": "可自行申請租金補助(會不會過還是看政府審核)"})[0] == subsidy.YES
+    assert subsidy.status({"description": "可租屋補助,不能養寵物"})[0] == subsidy.YES
+
+
+def test_title_does_not_blame_the_landlord():
+    from rentwise import ui
+    html = ui.subsidy_box(subsidy.notice({"city": "新北市", "district": "蘆洲區", "rent": 12500, "description": "此物件租補不會過"}))
+    assert "這間不能申請租補" in html and "房東不讓" not in html

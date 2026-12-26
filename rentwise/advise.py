@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from rentwise import costs, risk, risk_ai, roommates, subsidy, ui
+from rentwise import costs, location, risk, risk_ai, roommates, subsidy, ui
 from rentwise.walk import SPEED
 
 # 五個項目和預設比重，來自企劃書
@@ -31,7 +31,7 @@ PROMPT_VERSION = "advise-6"
 # 每月支出和預算的關係。FAR 不列為優先推薦
 WITHIN, NEAR, OVER, FAR = "預算內", "略高於預算", "超出預算", "遠超出預算"
 
-PRIVACY_NOTE = "產生 AI 說明時，系統會將房源條件及你補充的需求傳送至 Google Gemini，不含房東的原始描述。免費版可能將內容用於改善產品，請勿填寫姓名、電話等個人資料。"
+PRIVACY_NOTE = "產生 AI 說明時，系統會將房源條件、你的預算和比重傳送至 Google Gemini，不含房東的原始描述。免費版可能將內容用於改善產品。"
 
 
 def weights_for(mode, custom=None):
@@ -101,7 +101,7 @@ def judge(f, budget=BUDGET, with_grant=False, settings=None):
     if month["silent"]:
         check.append(f"未列出{'、'.join(month['silent'])}，每月可能另有支出")
     if minutes is None:
-        check.append("缺少位置資訊，近捷運項目暫以滿分的一半計算")
+        check.append(f"{location.WRONG if f.get('misplaced') else '缺少位置資訊'}，近捷運項目暫以滿分的一半計算")
     grant = f.get("subsidy") or subsidy.UNKNOWN
     if grant == subsidy.UNKNOWN:
         check.append("刊登內容未提及租補")
@@ -109,8 +109,8 @@ def judge(f, budget=BUDGET, with_grant=False, settings=None):
         check.append(f"租補：{grant}")
     elif with_grant and month["people"] > 1:
         check.append("合租補貼須另行計算，此處尚未扣除")
-    if f.get("female_only") == 1:
-        check.append("限女性")
+    if f.get("only_for"):
+        check.append(f["only_for"])
     if f.get("social_housing"):
         check.append("社會住宅，承租須符合資格")
     return {"home": f, "scores": {k: round(v) for k, v in scores.items()}, "facts": facts, "check": check, "cost": cost, "grant": grant, "warnings": warnings,
@@ -125,7 +125,7 @@ def rank(homes, weights, budget=BUDGET, with_grant=False, settings=None):
     """分數高的在前，同分時便宜的在前。遠超出預算的排在最後，彼此之間便宜的在前。"""
     out = [judge(f, budget, with_grant, settings) for f in homes]
     for x in out:
-        x["total"] = round(sum(x["scores"][k] * w for k, w in weights.items()) / 100)
+        x["total"] = round(sum(x["scores"][k] * w for k, w in weights.items()) / sum(weights.values()))
         best = sorted(weights, key=lambda k: -weights[k] * x["scores"][k])
         x["good"] = [k for k in best if x["scores"][k] >= GOOD and weights[k] and not (k == "安心" and x["warnings"])]
         x["weak"] = [k for k in sorted(weights, key=lambda k: -weights[k] * (100 - x["scores"][k])) if x["scores"][k] < WEAK and weights[k]]
@@ -215,7 +215,7 @@ def sorted_facts(x):
     f = x["home"]
     choices = [text for key, text in (("can_cook", "可開伙"), ("can_pet", "可養寵物")) if f.get(key) == 1]
     limits = [text for key, text in (("can_cook", "不可開伙"), ("can_pet", "不可養寵物"), ("has_elevator", "沒有電梯"), ("has_window", "沒有對外窗")) if f.get(key) == 0]
-    limits += ["限女性"] * (f.get("female_only") == 1) + [w for w in x["warnings"] if w not in limits]
+    limits += ([f["only_for"]] if f.get("only_for") else []) + [w for w in x["warnings"] if w not in limits]
     unknown = [text for key, text in (("can_cook", "能否開伙"), ("can_pet", "能否養寵物"), ("has_elevator", "有沒有電梯"), ("has_window", "有沒有對外窗")) if f.get(key) is None]
     return {"優點": [x["facts"][k] for k in x["good"] if k != "安心"], "可以選擇": choices, "居住限制": limits, "尚未確認": unknown + [c for c in x["check"] if c != "限女性"]}
 

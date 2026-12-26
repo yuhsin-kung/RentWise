@@ -6,7 +6,7 @@ from base64 import b64encode
 from html import escape
 from urllib.parse import urlencode
 
-from rentwise import costs, explain, paths, predict, risk, roommates, store, subsidy
+from rentwise import costs, explain, location, paths, predict, risk, roommates, store, subsidy
 from rentwise.paths import ROOT
 from rentwise.social_housing import CONFIRMED, POSSIBLE
 from rentwise.walk import SPEED
@@ -60,7 +60,7 @@ def floor_text(f):
 
 def walk_text(f, exit_no=False):
     if not f.get("walk_station") or f.get("walk_m") is None:
-        return "無法估算與捷運站的距離"
+        return location.WRONG if f.get("misplaced") else "無法估算與捷運站的距離"
     station = f["walk_station"] if f["walk_station"].endswith("站") else f["walk_station"] + "站"
     minutes = max(1, round(f["walk_m"] / SPEED))
     if minutes > 30:
@@ -170,14 +170,20 @@ def jump(parts):
 
 
 def subsidy_box(info):
-    quote = f"<blockquote>{e(info['quote'])}</blockquote>" if info["quote"] else ""
-    after = f"，若領取全額補貼，每月負擔約為 {number(info['after'])} 元" if info["after"] else ""
+    """答案自己就要看得懂，不能只寫「可以申請」。"""
+    status, most = info["status"], number(info["most"])
+    title = {subsidy.YES: "這間可以申請租補", subsidy.NO: "這間不能申請租補", subsidy.UNKNOWN: "刊登沒寫能不能申請租補", subsidy.ROOFTOP: "頂樓加蓋，多半申請不到租補",
+             subsidy.MIXED: "租補的說法前後不一致", subsidy.ASK: "租補要另外和房東談"}[status]
+    after = f"，等於每月付 <b>{number(info['after'])} 元</b>" if info["after"] else ""
     items = "".join(f"<li>{e(x)}</li>" for x in info["conditions"])
-    tone = "" if info["status"] in (subsidy.YES, subsidy.UNKNOWN) else " over"
-    title = SUBSIDY_TITLE[info["status"]]
-    return (f'<div class="grant"><p class="verdict{tone}">{title}</p>{quote}<p>{e(info["text"])}</p>'
-            f'<h3>學生每月能領多少補貼？</h3><p>若為單身且未滿 40 歲，在此區每月最高可領 <b>{number(info["most"])} 元</b>{after}。</p>'
-            f'<details><summary>申請條件（{len(info["conditions"])} 項）</summary><ul>{items}</ul></details><p class="meta">{e(info["note"])}　<a href="{e(info["source"])}">115 年度申請書</a></p></div>')
+    tone = "" if status in (subsidy.YES, subsidy.UNKNOWN) else " over"
+    return (f'<div class="grant"><p class="verdict{tone}">{title}</p><p>單身、未滿 40 歲的學生，每月最多領 <b>{most} 元</b>{after}。</p>{said_by(info["quote"])}<p class="meta">{e(info["text"])}</p>'
+            f'<details><summary>申請條件（{len(info["conditions"])} 項）</summary><ul>{items}</ul><p class="meta">{e(info["note"])}　<a href="{e(info["source"])}">115 年度申請書</a></p></details></div>')
+
+
+def said_by(quote, source="房東寫"):
+    """原文依據，一行就好，不另外畫框。"""
+    return f'<p class="origin">{source}：「{e(quote)}」</p>' if quote else ""
 
 
 def mates_line(f):
@@ -186,17 +192,16 @@ def mates_line(f):
     return f'<p>室友：{e(f["roommates_text"])}</p>' if known else ""
 
 
-def mates_box(info):
+def mates_box(info, bills=True):
+    """bills=False：水電怎麼分已經列在費用和條件裡，不再重複。"""
     known = info["group"] != roommates.UNKNOWN
     text = roommates.short(info)
-    title = "刊登內容未提供目前的室友資訊" if not known else f"目前室友 {text}" if info["women"] or info["men"] else text
-    quotes = "".join(f"<li>{e(x if len(x) <= 80 else x[:80] + '…')}</li>" for x in info["quotes"])
-    people = f"<h3>房東的介紹</h3><ul>{quotes}</ul>" if quotes else ""
-    bills = f'<h3>水電費分攤方式</h3><blockquote>{e(info["bills"])}</blockquote>' if info["bills"] else ""
-    return (f'<div class="grant"><p class="verdict">{e(title)}</p>{people}{bills}'
-            '<h3>注意事項</h3><ul><li>室友可能更換，建議簽約前再次確認合住人數。</li>'
-            '<li>若水電費按人數分攤，建議先確認如何查看帳單，以及有人搬離時怎麼計費。</li>'
-            '<li>建議以文字記錄打掃分工、訪客留宿及安靜時段等約定。</li></ul></div>')
+    title = "刊登沒寫現在的室友" if not known else f"目前室友 {text}" if info["women"] or info["men"] else text
+    people = "".join(said_by(x if len(x) <= 80 else x[:80] + "…") for x in info["quotes"])
+    split = said_by(info["bills"]) if bills else ""
+    return (f'<div class="grant"><p class="verdict">{e(title)}</p>{people}{split}'
+            '<details><summary>合住前先問清楚的事</summary><ul><li>現在住幾個人，最近會不會有人搬走。</li><li>有人搬離時，水電費怎麼算。</li>'
+            '<li>打掃分工、訪客留宿和安靜時段，用文字留下紀錄。</li></ul></details></div>')
 
 
 def amount(value):
@@ -222,9 +227,9 @@ def cost_box(f, month, start):
     unknown = lambda names: f'<p class="meta">刊登內容未列出{e("、".join(names))}，本次試算尚未計入。建議簽約前確認金額。</p>' if names else ""
     lines = cost_lines([(x["name"], x["normal"], x["basis"], x["kind"], x["summer"]) for x in month["lines"]])
     return (f'<div class="cost"><p class="total">{each}每月約 {amount(month["average"])} 元</p>'
-            f'<p class="meta">平時每月約 {amount(month["normal"])} 元，夏季（6～9 月）每月約 {amount(month["summer"])} 元，全年約 {amount(month["year"])} 元。</p>{share_bar(month["lines"])}{share_key([month])}{after}{cut}{lines}{unknown(month["silent"])}'
-            f'<h3>入住首月，{each}需準備約 {amount(start["total"])} 元</h3>{cost_lines([(*x, None) for x in start["lines"]])}{unknown(start["silent"])}'
-            f'<p class="meta">標示「估」的金額依一般用量推算，實際費用以帳單為準。電費依台電 114 年 10 月起的<a href="{costs.SOURCE}">住宅電價</a>試算。</p></div>')
+            f'<p class="meta">平時每月約 {amount(month["normal"])} 元，夏季（6～9 月）每月約 {amount(month["summer"])} 元，全年約 {amount(month["year"])} 元。</p>{share_bar(month["lines"])}{share_key([month])}{after}{cut}'
+            f'<details><summary>每一筆怎麼算</summary>{lines}{unknown(month["silent"])}<p class="meta">標示「估」的金額依一般用量推算，實際費用以帳單為準。電費依台電 114 年 10 月起的<a href="{costs.SOURCE}">住宅電價</a>試算。</p></details>'
+            f'<details><summary>搬進去第一個月，{each}要準備約 {amount(start["total"])} 元</summary>{cost_lines([(*x, None) for x in start["lines"]])}{unknown(start["silent"])}</details></div>')
 
 
 def badge(f):
@@ -246,7 +251,7 @@ def heart(f, saved):
 PARTS = [("租金", ("租金",)), ("管理費", ("管理費",)), ("水電、瓦斯、網路", ("電費", "水費", "瓦斯", "網路")), ("交通及其他費用", ("交通及其他費用",))]
 
 
-PAGES = [("", "找房"), ("match", "幫你選"), ("check", "AI 避雷"), ("market", "行情"), ("saved", "收藏")]
+PAGES = [("", "房源搜尋"), ("match", "個人推薦"), ("check", "租屋避雷"), ("market", "租屋行情"), ("saved", "我的收藏")]
 
 
 def nav(total, here, links):
@@ -254,20 +259,6 @@ def nav(total, here, links):
     current = ' aria-current="page"'
     items = "".join(f'<a href="{e(links[key])}"{current if here == key else ""}>{name}{f"<b>{total}</b>" if key == "saved" and total else ""}</a>' for key, name in PAGES)
     return f'<nav class="nav" aria-label="主要功能">{items}</nav>'
-
-
-def comparison(homes, groups, silent, saved, params):
-    """並排表格。最上面是照片和名稱，左右滑動時項目名稱固定不動。"""
-    heads = "".join(f'<th scope="col"><a href="{e(link(params, id=f["id"]))}">{photo(f, "400x300")}<span>{e(title_of(f))}</span></a>{changed(f, saved.get(f["id"]))}'
-                    f'<button type="button" class="out" data-act="compare:{f["id"]}">移出比較</button></th>' for f in homes)
-    body = ""
-    for name, lines in groups:
-        body += f'<tr class="group"><th scope="rowgroup" colspan="{len(homes) + 1}"><span>{e(name)}</span></th></tr>'
-        for label, cells in lines:
-            body += f'<tr><th scope="row">{e(label)}</th>' + "".join(
-                f'<td class="{e(c["tone"])}{" best" if c["best"] else ""}{"" if c["text"] else " unknown"}">{e(c["text"] or "未提供")}{f"<em>{e(c['best'])}</em>" if c["best"] else ""}</td>' for c in cells) + "</tr>"
-    missing = f'<p class="meta">所有房源皆未提供{e("、".join(silent))}</p>' if silent else ""
-    return f'<div class="compare n{len(homes)}" tabindex="0" role="region" aria-label="房源比較表"><table><thead><tr><td></td>{heads}</tr></thead><tbody>{body}</tbody></table></div>{missing}'
 
 
 def cost_brief(month):
@@ -302,26 +293,32 @@ def share_key(months):
     return '<p class="key">' + "".join(f'<span><i class="p{i}"></i>{e(PARTS[i][0])}</span>' for i in used) + "</p>"
 
 
-def cost_compare(homes, months):
-    """幾間房源每月支出的長條，長度可以直接比。"""
-    top = max(m["average"] for m in months)
-    rows = "".join(f'<li><span>{e(title_of(f))}</span><div>{share_bar(m["lines"], top)}</div><strong>{"每人 " if m["people"] > 1 else ""}{amount(m["average"])} 元</strong></li>' for f, m in zip(homes, months))
-    return f'<div class="spend"><h3>每月預估總支出</h3>{share_key(months)}<ul>{rows}</ul></div>'
-
-
 def kinds(rows, chosen):
     """四種房型的比較表。"""
-    percent = lambda v: f"{v * 100:.0f}%"
-    body = "".join(f'<tr{" class=on" if r["kind"] == chosen else ""}><th scope="row">{e(r["kind"])}</th><td>{r["total"]:,}</td><td><b>{number(r["middle"])}</b></td><td>{number(r["low"])}～{number(r["high"])}</td><td>{r["ping"]:g} 坪</td>'
-                   f'<td>{percent(r["subsidy"])}</td><td>{percent(r["cook"])}</td><td>{percent(r["pet"])}</td><td>{percent(r["lift"])}</td></tr>' for r in rows)
-    heads = "".join(f'<th scope="col">{x}</th>' for x in ("房型", "房源數", "中位數", "中間 50% 的範圍", "常見坪數", "註明可申請租補", "可開伙", "可養寵物", "有電梯"))
-    return f'<div class="scores"><table class="kinds"><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table></div>'
+    body = "".join(f'<tr{" class=on" if r["kind"] == chosen else ""}><th scope="row">{e(r["kind"])}</th><td><b>{number(r["middle"])}</b></td><td>{number(r["low"])}～{number(r["high"])}</td>'
+                   f'<td class="spare">{r["ping"]:g} 坪</td><td class="spare">{r["total"]:,}</td></tr>' for r in rows)
+    return ('<div class="scores"><table class="kinds"><thead><tr><th scope="col">房型</th><th scope="col">租金中位數</th><th scope="col">多半落在</th><th scope="col" class="spare">常見坪數</th><th scope="col" class="spare">房源數</th></tr></thead>'
+            f'<tbody>{body}</tbody></table></div>')
 
 
-def market_top(place, kind, s, href):
-    """行情頁最上面的一句話和數字。"""
-    return (f'<div class="top"><p>{e(place)}的{e(kind)}，每月開價多半在</p><p class="big">{number(s["low"])}～{number(s["high"])} 元</p>'
-            f'<p>租金中位數為 {number(s["middle"])} 元，共 {s["total"]:,} 間。<a href="{e(href)}">查看這些房源</a></p></div>')
+def market_numbers(s):
+    """市場概況：五個數字排成一列。"""
+    items = [("租金中位數", number(round(s["middle"], -2)), "元"), ("平均月租金", number(round(s["mean"], -2)), "元"), ("平均每坪租金", number(round(s["each_ping"], -1)), "元"), ("平均坪數", f'{s["ping"]:.1f}', "坪"), ("房源總數", number(s["total"]), "間")]
+    return '<div class="figures">' + "".join(f"<p>{a}<b>{b}<small>{c}</small></b></p>" for a, b, c in items) + "</div>"
+
+
+def market_details(s):
+    """企劃書列的統計方法，每一項都用白話說明。"""
+    hundred = lambda v: number(round(v, -2))
+    link = lambda v: "資料不夠" if v is None else f"{v:.2f}".replace("-", "−")
+    low = f'，或低於 {hundred(s["low_line"])} 元' if s["least"] < s["low_line"] else ""
+    rows = [("最低和最高", f'{number(s["least"])}～{number(s["most"])} 元', "目前刊登裡最便宜和最貴的一間"), ("標準差", f'{hundred(s["deviation"])} 元', "數字越大，代表各間租金差越多"),
+            ("四分位數", f'{hundred(s["low"])}、{hundred(s["middle"])}、{hundred(s["high"])} 元', "由便宜排到貴，排在四分之一、一半、四分之三的租金"), ("四分位距", f'{hundred(s["high"] - s["low"])} 元', "中間一半的房源，最貴和最便宜差多少"),
+            ("離群值", f'{len(s["odd"]):,} 間', f'特別貴或特別便宜。這裡是高於 {hundred(s["high_line"])} 元{low}'), ("相關係數", f'坪數 {link(s["by_ping"])}、捷運距離 {link(s["by_walk"])}', "越接近 1 或 −1，和租金的關係越明顯；接近 0 就是沒什麼關係")]
+    return '<dl class="meaning">' + "".join(f"<div><dt>{a}</dt><dd>{b}<small>{c}</small></dd></div>" for a, b, c in rows) + "</dl>"
+
+
+BOX_KEY = '<p class="boxkey"><i><u></u></i><span>色塊是中間一半的房源，深色線是中位數，圓點是特別貴或特別便宜的</span></p>'
 
 
 def plain_table(heads, rows):
@@ -334,34 +331,37 @@ def lead(text, after=""):
     return f'<p class="lead">{e(text)}{after}</p>'
 
 
-def advice(ranked, said, params, reasons, swaps=(), kept=None):
-    """kept：全站推薦時傳入已收藏的編號，每間多一顆收藏鈕。
-    幫你選的排名。reasons 是每一間程式寫的 (適合, 要注意)，一定會顯示；AI 寫的只是補充。"""
-    fill = lambda text: re.sub(r"(?:房源)?\s*(?<![A-Za-z])([A-D])(?![A-Za-z])\s*(房源)?", lambda m: f"第 {'ABCD'.index(m[1]) + 1} 名{'的房源' if m[2] else ''}", e(text))
+def said_top(ranked, said, fill, names=None):
+    """AI 寫的開場，和使用者補充的需求。"""
     top = f"<p>{fill(said['opening'])}</p>" if said and said["opening"] else ""
     if said and (said["need"] or said["unknown"]):
         rows = "".join(f'<tr><th scope="row">{e(k)}</th>{"".join(f"<td>{e(v)}</td>" for v in values)}</tr>' for k, values in said["need"])
-        heads = "".join(f'<th scope="col">第 {i} 名</th>' for i in range(1, min(4, len(ranked)) + 1))
+        heads = "".join(f'<th scope="col">{e(x)}</th>' for x in (names or [f"第 {i} 名" for i in range(1, min(4, len(ranked)) + 1)]))
         table = f'<div class="scores"><table><thead><tr><th scope="col"></th>{heads}</tr></thead><tbody>{rows}</tbody></table></div>' if rows else ""
         unknown = f'<p>{"其他細節" if rows else "你提到的需求"}尚無相關資訊，建議看房時再確認。</p>' if said["unknown"] else ""
         top += f"<h3>其他租屋需求</h3>{table}{unknown}"
     if top:
         top = f'<div class="said">{top}<p class="meta">推薦理由由 AI 撰寫，數字、開伙規定、寵物限制與設備均已核對。表格直接引用房源資料。</p></div>'
-    if swaps:
-        place = {x["home"]["id"]: i for i, x in enumerate(ranked, 1)}
-        groups = {}
-        for mode, n in swaps:
-            groups.setdefault(place[n], []).append(mode)
-        over = lambda n: f"（{ranked[n - 1]['over']}）" if ranked[n - 1].get("over") else ""
-        top += '<p class="swaps">' + "；".join(f"若你最重視{'或'.join(m.removesuffix('優先') for m in modes)}，也可以考慮第 {n} 名{over(n)}" for n, modes in sorted(groups.items())) + "。</p>"
-    items = ""
+    return top
+
+
+def place_codes(text, names=None):
+    """AI 用 A、B、C、D 稱呼房源，換成畫面上的名字；沒給名字就寫第幾名。"""
+    def name(m):
+        i = "ABCD".index(m[1])
+        return e(names[i]) if names and i < len(names) else f"第 {i + 1} 名{'的房源' if m[2] else ''}"
+    return re.sub(r"(?:房源)?\s*(?<![A-Za-z])([A-D])(?![A-Za-z])\s*(房源)?", name, e(text))
+
+
+def said_box(ranked, said, params, reasons, labels):
+    """個人推薦下面的理由：一間一格，照片、理由、雷達圖放在一起，不用上下對照。labels：{項目: 畫面上的名稱}。"""
+    fill, items = place_codes, ""
     for i, (x, (good, watch)) in enumerate(zip(ranked, reasons)):
         f, own = x["home"], said and said["homes"].get("ABCD"[i:i + 1])
-        note = f'<p class="watch"><b>建議先確認</b>{e(watch)}</p>' if watch else ""
-        items += (f'<li><span class="rank">{i + 1}</span><a href="{e(link(params, id=f["id"]))}">{photo(f, "400x300")}</a><div><h3><a href="{e(link(params, id=f["id"]))}">{e(title_of(f))}</a></h3>'
-                  f'<p class="meta">{number(f["rent"])} 元・{e(f["kind"])}・{e(f["district"])} {subsidy_mark(f)}</p>{level_mark(x)}<p>{e(good)}</p>'
-                  f'{f"<p>{fill(own)}</p>" if own else ""}{note}{save_button(f, f["id"] in kept) if kept is not None else ""}</div><p class="score"><b>{x["total"]}</b> 分</p></li>')
-    return f'{top}<ol class="advice">{items}</ol>'
+        why = f"<p>{fill(own)}</p>" if own else "<ul>" + "".join(f"<li>{'空間 ' if t[:1].isdigit() else ''}{e(t)}</li>" for t in good.rstrip("。").split("；")) + "</ul>"
+        items += (f'<li><a class="twho" href="{e(link(params, id=f["id"]))}">{photo(f, "400x300")}<span><small>第 {i + 1} 名</small><b>{e(title_of(f))}</b></span></a>'
+                  f'<div class="twhy">{why}{f"<p class=watch><b>先確認</b>{e(watch.replace('請留意：', ''))}</p>" if watch else ""}</div>{radar({name: x["scores"][k] for k, name in labels.items()})}</li>')
+    return f'{said_top(ranked, said, fill)}<ol class="told">{items}</ol>'
 
 
 def level_mark(x):
@@ -371,36 +371,31 @@ def level_mark(x):
     return f'<p class="level{" far" if x["far"] else ""}">{e(x["over"])}{"，不列為優先推薦" if x["far"] else ""}</p>'
 
 
-def over_budget(place, gap, href, whose="目前收藏的房源"):
-    """每一間都超出預算時，先說清楚，再給下一步。"""
-    return (f'<div class="tight"><h3>{e(whose)}皆超出你的每月預算</h3><p>其中第 {place} 名的預估支出最低，但每月仍超出 {number(gap)} 元。建議調整搜尋條件，查看更多符合預算的房源。</p>'
+def over_budget(gap, href):
+    """每一間都超出預算時，最少超出多少，再給下一步。"""
+    return (f'<div class="tight"><h3>超出最少的一間，每月也多 {number(gap)} 元</h3>'
             f'<a class="go" href="{e(href)}">尋找預算內房源</a></div>')
 
 
-def radars(ranked, names, labels=None):
-    """每間一張雷達圖，越往外分數越高。疊在一起會互相遮住，所以分開畫。
+def radar(scores):
+    """一張雷達圖，越往外分數越高。scores：{項目: 分數}。
 
     Streamlit 會濾掉網頁裡的 SVG，所以線條做成圖片，文字另外疊上去。
     """
-    wide, tall, size = 300, 200, 66
+    wide, tall, size, names = 300, 200, 66, list(scores)
     spin = [math.tau * i / len(names) - math.pi / 2 for i in range(len(names))]
     at = lambda angle, r: (wide / 2 + r * math.cos(angle), tall / 2 + 6 + r * math.sin(angle))
     ring = lambda values: " ".join("{:.1f},{:.1f}".format(*at(a, size * v / 100)) for a, v in zip(spin, values))
     grid = "".join(f'<polygon points="{ring([v] * len(names))}" fill="none" stroke="#cbd5df"/>' for v in (50, 100))
-    out = ""
-    for i, x in enumerate(ranked, 1):
-        scores = [x["scores"][k] for k in names]
-        lines = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {wide} {tall}">{grid}'
-                 f'<polygon points="{ring(scores)}" fill="#2a5b93" fill-opacity=".2" stroke="#2a5b93" stroke-width="2" stroke-linejoin="round"/></svg>')
-        words = ""
-        for angle, name, score in zip(spin, labels or names, scores):
-            left, top = at(angle, size + 14)
-            side = "mid" if abs(math.cos(angle)) < .2 else "right" if math.cos(angle) > 0 else "left"
-            words += f'<span class="{side}" style="left:{left / wide * 100:.1f}%;top:{top / tall * 100:.1f}%">{e(name)} {score}</span>'
-        said = "、".join(f"{k} {v} 分" for k, v in zip(labels or names, scores))
-        out += (f'<figure><div><img alt="{e(said)}" src="data:image/svg+xml;base64,{b64encode(lines.encode()).decode()}">{words}</div>'
-                f'<figcaption>{i}. {e(title_of(x["home"]))}</figcaption></figure>')
-    return f'<div class="radars">{out}</div>'
+    lines = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {wide} {tall}">{grid}'
+             f'<polygon points="{ring(scores.values())}" fill="#2b4f7c" fill-opacity=".2" stroke="#2b4f7c" stroke-width="2" stroke-linejoin="round"/></svg>')
+    words = ""
+    for angle, (name, score) in zip(spin, scores.items()):
+        left, top = at(angle, size + 14)
+        side = "mid" if abs(math.cos(angle)) < .2 else "right" if math.cos(angle) > 0 else "left"
+        words += f'<span class="{side}" style="left:{left / wide * 100:.1f}%;top:{top / tall * 100:.1f}%">{e(name)} <b>{score}</b></span>'
+    said = "、".join(f"{k} {v} 分" for k, v in scores.items())
+    return f'<div class="radar"><img alt="{e(said)}" src="data:image/svg+xml;base64,{b64encode(lines.encode()).decode()}">{words}</div>'
 
 
 def score_table(ranked, weights, labels=None):
@@ -416,11 +411,7 @@ def changed(f, kept):
 
 
 def compare_button(f, on):
-    return f'<button type="button" class="add" data-act="compare:{f["id"]}" aria-pressed="{"true" if on else "false"}">{"已在比較中" if on else "加入比較"}</button>'
-
-
-def save_button(f, on):
-    return f'<button type="button" class="add" data-act="save:{f["id"]}" aria-pressed="{"true" if on else "false"}">{"已收藏" if on else "收藏這間"}</button>'
+    return f'<button type="button" class="add" data-act="compare:{f["id"]}" aria-pressed="{"true" if on else "false"}">{"已加入比較" if on else "加入比較"}</button>'
 
 
 def gone(items):
@@ -439,7 +430,7 @@ def monthly_line(f):
 
 
 def commute_line(f):
-    return f'<p class="commute">{e(commute_text(f))}</p>' if f.get("commute") is not None else '<p class="commute">缺少位置資訊，無法估算通勤</p>' if f.get("commute_to") else ""
+    return f'<p class="commute">{e(commute_text(f))}</p>' if f.get("commute") is not None else '<p class="commute">' + (location.WRONG if f.get("misplaced") else "缺少位置資訊") + '，無法估算通勤</p>' if f.get("commute_to") else ""
 
 
 def row(f, rating, warnings, href, saved=False, extra=""):
@@ -451,17 +442,26 @@ def row(f, rating, warnings, href, saved=False, extra=""):
             f'{monthly_line(f)}{verdict_line(f, rating)}<p class="facts-line">{facts}</p><p>{e(f["district"])}・{e(walk_text(f))}</p>{commute_line(f)}{mates_line(f)}<h3>{e(title_of(f))}</h3>{notes}</a>{extra}</div>')
 
 
-def ranking(stats, kind, params):
-    """各區行情，便宜到貴。點區名就只看那一區。"""
-    top = stats["median"].max()
-    body = "".join(f'<li><a href="{e(link(params, district=x.district))}"><span>{e(x.district)}</span><i><b style="width:{x.median / top * 100:.0f}%"></b></i>'
-                   f'<em>{number(x.median)}</em></a></li>' for x in stats.itertuples())
-    return f'<div class="ranking"><h3>各區{e(kind)}行情，由低到高</h3><p class="meta">月租金中位數（元）</p><ol>{body}</ol></div>'
+CARES = 3          # 地圖旁邊最多列幾件要注意的事
 
 
-def picks(items, total):
-    """地圖上點到的房源。"""
-    return f'<div class="picks"><h3>此區共有 {total} 間房源</h3>{"".join(items)}</div>'
+def spots(title, items):
+    """地圖旁邊的房源清單。"""
+    return f'<div class="spots"><h3>{e(title)}</h3>{"".join(items)}</div>' if items else ""
+
+
+def spot(f, rating, href, why, saved=False, compared=False, cares=(), opened=False):
+    """地圖旁邊的一間。why：離學校或捷運站多久。cares：要注意的事，在地圖上點了這間（opened）才列出來，不然只寫幾件。"""
+    ping = f"{f['ping']:.0f} 坪" if f.get("ping") else "坪數未提供"
+    listed = "".join(f"<li>{e(x)}</li>" for x in cares[:CARES]) + (f"<li>另有 {len(cares) - CARES} 件，點進去看</li>" if len(cares) > CARES else "")
+    return (f'<div class="cell spotbox">{heart(f, saved)}<a class="spot" href="{e(href)}">{photo(f, "400x300")}<div><p class="rent">{number(f["rent"])}<small>元／月</small></p>'
+            f'<p class="why">{e(why)}</p><p>{e(f["kind"])}，{e(ping)}</p>{tags(f, rating, 0 if opened else len(cares))}{f'<ul class="cares">{listed}</ul>' if opened and cares else ""}</div></a>{compare_button(f, compared)}</div>')
+
+
+def spot_bar(total, href):
+    """地圖清單最下面固定的一條：比較清單有幾間。"""
+    text = f'<span>比較清單有 {total} 間</span>'
+    return "" if not total else f'<div class="spotbar">{text}<a href="{e(href)}">去比較</a></div>' if total > 1 else f'<div class="spotbar">{text}<span>再加一間就能比較</span></div>'
 
 
 def pick(f, rating, href, saved=False):
@@ -470,19 +470,49 @@ def pick(f, rating, href, saved=False):
             f'{monthly_line(f)}{verdict_line(f, rating)}<p>{e(facts)}</p><p>{e(commute_text(f) or walk_text(f))}</p>{mates_line(f)}</div></a></div>')
 
 
-def map_legend(levels):
-    """levels：[(第幾級, 最低, 最高)]"""
-    far = "".join(f'<span><i class="step{step}"></i>{number(low)}{f"～{number(high)}" if high > low else ""}</span>' for step, low, high in levels)
-    near = '<span><i class="low"></i>低於行情</span><span><i class="ok"></i>接近行情或資料不足</span><span><i class="over"></i>高於行情</span>'
-    return f'<div class="legend"><p><b>各區</b>{far}</p><p><b>放大後</b>{near}</p></div>'
+def map_legend(tones):
+    """tones：畫面上有哪幾種顏色。"""
+    names = [(1, "low", "比行情低"), (0, "ok", "在行情內"), (2, "over", "高於行情"), (3, "unknown", "無法比較")]
+    return '<p class="legend">' + "".join(f'<span><i class="{css}"></i>{text}</span>' for tone, css, text in names if tone in tones) + "</p>"
+
+
+def map_start(params, schools):
+    """還沒選地點：先請使用者選一個，地圖才知道要看哪裡。"""
+    links = "".join(f'<a href="{e(link(params, to=x))}">{e(text)}</a>' for x, text in schools)
+    return (f'<div class="start"><i class="owl"></i><div><h2>想看哪裡附近？</h2><p>選好學校，地圖就會畫出附近每一間的租金。</p><p class="schools">{links}</p>'
+            '<p>其他學校、捷運站和行政區，請從上方的搜尋條件選。</p></div></div>')
+
+
+def tags(f, rating, warnings=0):
+    """行情和租補：形狀一樣，只換顏色。房東沒寫能不能租補就不顯示。warnings：有幾件事要注意，0 就不顯示。"""
+    tone, text = verdict(f, rating)
+    said = {"ok": "在行情內", "none": "無法比較行情"}.get(tone, text.replace("約 ", " "))
+    said = "社會住宅" if rating == predict.SOCIAL else "開價已扣補助" if f.get("after_subsidy") else said
+    status = f.get("subsidy") or subsidy.UNKNOWN
+    aid = "" if status == subsidy.UNKNOWN else '<span class="yes">可租補</span>' if status == subsidy.YES else f'<span>{"租補要再確認" if status in (subsidy.MIXED, subsidy.ASK) else "不可租補"}</span>'
+    return f'<p class="tags"><span class="say {tone}">{e(said)}</span>{aid}{f"<span>{warnings} 件事要注意</span>" if warnings else ""}</p>'
+
+
+def card(f, rating, href, saved=False, total=False, mates=False):
+    """首頁的一間：照片在左、文字在右，只放挑房時先看的。total、mates：正在用每月總支出或室友找房時，才各多一行。"""
+    facts = "".join(f"<span>{e(x)}</span>" for x in (f["kind"], ping_text(f.get("ping")), f.get("layout"), floor_text(f).replace("／共 ", "/").replace(" 樓/", "/")) if x)
+    place = f["district"] + re.sub(r"[0-9０-９之\-]+號.*", "", f.get("road") or "")
+    return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small></p>'
+            f'{monthly_line(f) if total else ""}{tags(f, rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
+            f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}</div></a></div>')
+
+
+def homes(items):
+    return f'<div class="homes">{"".join(items)}</div>'
 
 
 def rows(items):
     return f'<div class="rows">{"".join(items)}</div>'
 
 
-def count(total, kind=""):
-    return f'<h2 class="count">{number(total)} 間{e(kind)}符合</h2>'
+def count(total, near=""):
+    """near：地圖頁用，例如「台大 20 分鐘內」。"""
+    return f'<h2 class="count">{f"{e(near)}，有 {number(total)} 間" if near else f"{number(total)} 間符合"}</h2>'
 
 
 def stay(params):
@@ -497,14 +527,16 @@ def chips(params, chosen):
     return f'<div class="chips">{items}<a class="clear" href="{e(link(stay(params)))}">清除全部條件</a></div>'
 
 
-FEATURES = [("market", "租金行情", "看懂開價是否合理"), ("check", "AI 避雷", "找出容易忽略的細節"), ("cost", "成本試算", "掌握每月居住成本"), ("match", "智慧推薦", "找到適合自己的房源")]
+def hero(total, low, href):
+    """首頁最上面：一句話，和站在搜尋列上的貓頭鷹。low：比行情低的有幾間，href：只看那些的網址。"""
+    more = f'<p class="talk">有 {number(low)} 間比行情低，<a href="{e(href)}">先看這些</a></p>' if low else ""
+    return f'<div class="hero"><div><h1>先看懂開價，再去看房。</h1><p>雙北 {number(total)} 間，先幫你比行情。</p></div>{more}<i class="owl"></i></div>'
 
 
-def hero(total, links):
-    """首頁最上面：一句話說明能做什麼，接著是四個主要功能的入口。"""
-    items = "".join(f'<a href="{e(links[key])}"><b>{name}</b><span>{text}</span></a>' for key, name, text in FEATURES)
-    return (f'<div class="hero"><h1>先看懂開價，再去看房。</h1><p>整合雙北 {number(total)} 間房源，用 AI 分析租屋細節、比較市場行情，幫你算清楚每個月的實際支出。</p></div>'
-            f'<nav class="features" aria-label="功能介紹">{items}</nav>')
+def styles():
+    """全站樣式。貓頭鷹做成背景圖，標籤和首頁共用一份。"""
+    owl = b64encode(MARK_FILE.read_bytes()).decode()
+    return f'<style>{CSS_FILE.read_text(encoding="utf-8")}:root{{--owl:url("data:image/svg+xml;base64,{owl}")}}</style>'
 
 
 def tallies(groups):
@@ -523,16 +555,10 @@ def rent_bars(bars, beyond, chosen):
     return f'<div class="bars" role="img" aria-label="每月租金分布">{body}</div><p class="meta">越高代表那個價位的房子越多。{more}</p>'
 
 
-def nothing(params):
+def nothing(params, hint="試試調整租金範圍、增加行政區，或"):
     mark = b64encode(MARK_FILE.read_bytes()).decode()
     return (f'<div class="nothing"><img src="data:image/svg+xml;base64,{mark}" alt=""><div><h2>目前沒有符合條件的房源</h2>'
-            f'<p>試試調整租金範圍、增加行政區，或<a href="{e(link(stay(params)))}">清除所有條件</a>。</p></div></div>')
-
-
-def no_match(budget, lowest, params):
-    """推薦頁沒有符合預算的房源時，告訴使用者差多少。"""
-    text = f"符合其他條件的房源中，每月總支出最低約 {number(lowest)} 元。試試提高預算，或放寬其他條件。" if lowest is not None and lowest == lowest else "試試減少條件，或多選幾個行政區。"
-    return f'<div class="nothing"><div><h2>目前沒有每月 {number(budget)} 元以內的合適房源</h2><p>{text}也可以<a href="{e(link(stay(params)))}">清除所有條件</a>。</p></div></div>'
+            f'<p>{e(hint)}<a href="{e(link(stay(params)))}">清除所有條件</a>。</p></div></div>')
 
 
 def section(title, text, key):
@@ -561,13 +587,26 @@ def summary(f):
     return f'<div class="summary"><h1>{e(title_of(f))}</h1><p>{e(f.get("address") or f["district"])}・{e(walk_text(f, exit_no=True))}</p>{commute_line(f)}{badge(f)}</div>'
 
 
+def gone_note(near):
+    more = '可以看下面<a href="#at-near">附近的相似房源</a>。' if near else ""
+    return f'<p class="gone-note"><b>這間已經下架了</b>剛剛問過 591，這間不在了，可能已經租出去。{more}</p>'
+
+
+def fit(x, names, weights, to, budget, change):
+    """這間對你的適合度。平常只有一行，按了才看五項各幾分。x：advise.rank 的一筆；change：改預算和比重的連結。"""
+    bars = "".join(f'<span>{e(name)}</span><em>{w}%</em><i style="--at:{x["scores"][k]}%"></i><b>{x["scores"][k]} 分</b>' for name, (k, w) in zip(names, weights.items()))
+    basis = f"依預算 {number(budget)} 元{f'、到{to}' if to else ''}計算"
+    return (f'<details class="fit"><summary><span>適合度 <b>{x["total"]}</b></span><u></u></summary><div class="fitbars">{bars}</div><p><a href="{e(change)}">改預算和比重</a></p></details>'
+            f'<p class="fitnote">{e(basis)}{f"<em>{e(x["over"])}</em>" if x["over"] else ""}</p>')
+
+
 def price_card(f, rating, aid):
     changed = f'<p class="old">原本開價 {number(f["previous_rent"])} 元</p>' if f.get("previous_rent") and f["previous_rent"] != f["rent"] else ""
-    return f'<div class="card"><p class="rent">{number(f["rent"])}<small>元／月</small></p>{changed}{verdict_line(f, rating)}{subsidy_brief(f, aid)}{points(f)}</div>'
+    return f'<div class="card"><p class="rent">{number(f["rent"])}<small>元／月</small></p>{changed}{verdict_line(f, rating)}{subsidy_brief(f, aid)}</div>'
 
 
 def points(f):
-    items = [("房型", f["kind"]), ("坪數", ping_text(f.get("ping"))), ("樓層", floor_text(f)), ("押金", f.get("deposit") or "未提供")]
+    items = [("房型", f["kind"]), ("坪數", ping_text(f.get("ping"))), ("樓層", floor_text(f))]
     return f'<dl class="points">{"".join(f"<div><dt>{k}</dt><dd>{e(v)}</dd></div>" for k, v in items)}</dl>'
 
 
@@ -575,20 +614,32 @@ def reasons(peers, items):
     if not items:
         return '<p class="quiet">模型未找出對預估租金影響特別明顯的條件。</p>'
     body = "".join(f'<li><span>{e(explain.SHOWN.get(r["類別"], r["類別"]))}</span><span>{e(r["依據"])}</span><b>{"＋" if r["影響"] > 0 else "－"}{abs(r["影響"]) * 100:.0f}%</b></li>' for r in items)
-    return f'<div class="reasons"><p>與{e(peers)}的平均租金相比，以下條件會使預估租金上升或下降。</p><ul>{body}</ul></div>'
+    return f'<details class="reasons"><summary>這個範圍怎麼估的</summary><p>和{e(peers)}的平均租金比，這間的條件讓預估租金上升或下降：</p><ul>{body}</ul><p class="meta">依雙北房源的刊登價格推算，約涵蓋六成同房型房源的開價。實際成交價可能不同。</p></details>'
 
 
-def findings(report):
-    if not report.findings:
+GROUPS = [("房東有寫明", (risk.SURE,)), ("可能有，看房時再確認", (risk.MAYBE,))]
+
+
+def findings(report, skip=()):
+    """注意事項，分成「有寫明」和「可能有」。skip：別的段落已經列過的，不再重複。"""
+    shown = sorted((x for x in report.findings if x not in skip), key=lambda x: -x.severity)
+    if not shown:
         return '<p class="quiet">目前未從刊登內容中發現明顯風險，仍建議實地確認屋況。</p>'
-    out = []
-    for x in sorted(report.findings, key=lambda x: -x.severity):
-        quote = f"<blockquote>{e(x.quote)}</blockquote>" if x.quote else ""
-        note = f"<p>{e(x.note)}</p>" if x.note else ""
-        law = f'<p class="law">{e(x.law)}</p>' if x.law else ""
-        origin = "AI 判讀" if x.source == "AI" else x.source
-        out.append(f'<li class="s{x.severity}"><h3>{e(x.title)}</h3><p class="meta">{e(x.level)}・{e(origin)}</p>{quote}{note}{law}</li>')
-    return f'<ul class="findings">{"".join(out)}</ul>'
+    out = ""
+    for name, levels in GROUPS:
+        items = ""
+        for x in (x for x in shown if x.level in levels):
+            quote = said_by(x.quote, {"591 欄位": "刊登欄位", "系統比對": "刊登內容"}.get(x.source, "房東寫"))
+            more = "".join(f'<p class="{css}">{e(text)}</p>' for css, text in (("", x.note), ("law", x.law)) if text)
+            items += f'<li class="s{x.severity}"><h4>{e(x.title)}{"<small>AI 判讀</small>" if x.source == "AI" else ""}</h4>{quote}{more}</li>'
+        out += f"<h3>{name}</h3><ul>{items}</ul>" if items else ""
+    return f'<div class="findings">{out}</div>'
+
+
+def positives(report):
+    """房源優點，一行帶過。"""
+    names = "、".join(title for title, _ in report.positives)
+    return f'<p class="goods"><b>優點</b>{e(names)}</p>' if names else ""
 
 
 def tips(report):
@@ -602,14 +653,53 @@ def side_lists(report):
     return f'<div class="sides"><div><h3>優點</h3><ul>{good}</ul></div><div><h3>尚待確認的資訊</h3><ul>{missing}</ul></div></div>'
 
 
-FACTS = [("押金", "deposit"), ("管理費", "management_fee"), ("水費", "water_fee"), ("電費", "electric_fee"), ("服務費", "service_fee"),
-         ("租金已含", "rent_includes"), ("最短租期", "min_lease"), ("可遷入", "move_in"), ("格局", "layout"), ("建物", "building_type"), ("屋齡", "age"),
-         ("電梯", "elevator"), ("開伙", "cooking"), ("寵物", "pets"), ("已提供的設備", "equipment"), ("未提供的設備", "equipment_missing")]
+FACTS = [("費用", [("押金", "deposit"), ("管理費", "management_fee"), ("電費", "electric_fee"), ("水費", "water_fee"), ("服務費", "service_fee"), ("租金已含", "rent_includes")]),
+         ("租約和規定", [("最短租期", "min_lease"), ("可遷入", "move_in"), ("開伙", "cooking"), ("寵物", "pets"), ("性別", "only_for")]),
+         ("房屋", [("格局", "layout"), ("建物", "building_type"), ("屋齡", "age"), ("電梯", "elevator"), ("有的設備", "equipment"), ("沒有的設備", "equipment_missing")])]
+IN_FACTS = {"no_pet": "寵物", "no_cook": "開伙", "agent_fee": "服務費", "female_only": "性別"}      # 避雷分析的這幾項，費用和條件已經列出來
 
 
-def facts(f):
-    body = "".join(f'<div><dt>{name}</dt><dd{"" if f.get(key) else " class=unknown"}>{e(f.get(key) or "未提供")}</dd></div>' for name, key in FACTS)
-    return f'<dl class="facts">{body}</dl>'
+def fact_values(f):
+    """每一列的內容。水電欄位空白時，改用房東在描述裡寫的。回傳 {名稱: (文字, 是不是房東寫的)}。"""
+    quotes, out = costs.written(f), {}
+    for _, lines in FACTS:
+        for name, key in lines:
+            text = f.get(key) or quotes.get(key)
+            if text:
+                out[name] = (text, key in quotes)
+    if "水費" in (f.get("rent_includes") or ""):
+        out.setdefault("水費", ("租金已含", False))
+    if "電費" in (f.get("rent_includes") or ""):
+        out.setdefault("電費", ("租金已含", False))
+    if out.get("服務費") == ("收取服務費", False):
+        out["服務費"] = ("要收，金額沒寫", False)
+    if "電費" in out and out["電費"] == out.get("水費"):
+        out["水電費"] = out.pop("電費")
+        del out["水費"]
+    return out
+
+
+def repeated(report, f):
+    """避雷分析裡，和費用和條件講同一件事、又不嚴重的項目。"""
+    values = fact_values(f)
+    quoted = [re.sub(r"[\W_]+", "", text) for text, said in values.values() if said]
+    same = lambda x: any(q and q in re.sub(r"[\W_]+", "", x.quote) for q in quoted) and x.category == "額外費用"
+    return [x for x in report.findings if x.severity <= risk.LOW and (IN_FACTS.get(x.key) in values or same(x)) or (x.source == "AI" and x.severity <= risk.MID and same(x))]
+
+
+def facts(f, report=None):
+    """有寫的才列出來；沒寫的收成一行，方便看房時問。"""
+    values, out, silent = fact_values(f), "", []
+    for group, lines in FACTS:
+        names = [n for n, _ in lines]
+        if group == "費用" and "水電費" in values:
+            names[2:4] = ["水電費"]
+        rows = "".join(f'<div{" class=wide" if "設備" in n else ""}><dt>{n}</dt><dd>{e(values[n][0])}{"<small>房東在描述裡寫的</small>" if values[n][1] else ""}</dd></div>' for n in names if n in values)
+        silent += [n for n in names if n not in values and "設備" not in n and n not in ("租金已含", "性別")]
+        out += f'<h3>{group}</h3><dl class="facts">{rows}</dl>' if rows else ""
+    silent += [x.title.removeprefix("是否有") for x in (report.missing if report else []) if x.key in ("window", "partition")]
+    ask = f'<p class="ask-list"><b>刊登沒寫，看房時問</b>{e("、".join(silent))}</p>' if silent else ""
+    return f'<div class="fact-groups">{out}</div>{ask}'
 
 
 def similar_rows(others, differ, params):

@@ -55,3 +55,11 @@ def test_missing_coordinates_do_not_crash():
 def test_very_long_trips_are_not_given_false_precision():
     f = {"commute": 235.0, "commute_how": "公車或 YouBike", "commute_to": "台大"}
     assert ui.commute_text(f) == "到台大超過 2 小時" and ui.commute_text({}) == ""
+
+
+def test_every_station_is_on_a_line_in_travel_order():
+    lines = transit.lines()
+    stops = {x for v in lines.values() for x in v}
+    assert stops == set(transit.places()) - set(transit.SCHOOLS) and len(transit.popular()) == 8
+    blue = lines["板南線"]
+    assert {blue[0], blue[-1]} == {"捷運南港展覽館站", "捷運頂埔站"} and abs(blue.index("捷運板橋站") - blue.index("捷運府中站")) == 1

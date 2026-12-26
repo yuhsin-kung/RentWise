@@ -1,12 +1,17 @@
 """給 App 用的房源讀取、篩選與排序。只讀 app.db，不寫入。"""
 
+import hashlib
 import json
+import os
+import pickle
 import sqlite3
+import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from rentwise import costs, risk, roommates, subsidy
+from rentwise import costs, location, paths, risk, roommates, subsidy
 from rentwise.social_housing import CONFIRMED
 from rentwise.walk import SPEED
 
@@ -20,13 +25,67 @@ RENT_BIN = 2000                             # 租金分布圖一格多寬
 WANTS = {"可申請租補": "can_subsidy", "低於行情": "below_market", "近捷運": "near_metro", "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
          "有陽台": "has_balcony", "有洗衣機": "has_washer", "有對外窗": "has_window"}
 NEAR_MINUTES = 10
+WAIT = 600                                  # 秒；更新資料時，舊的最多再用這麼久
+MADE_BY = ["store", "costs", "crawl_591", "location", "risk", "roommates", "social_housing", "subsidy", "walk"]       # 這些程式有改，整理好的檔案就要重算
 # 這裡未知的會留下來，只排除確定的
-AVOIDS = {"高於行情": lambda d: d["above_market"], "頂樓加蓋": lambda d: d["is_rooftop_addition"] == 1, "限女性": lambda d: d["female_only"] == 1,
+AVOIDS = {"高於行情": lambda d: d["above_market"], "頂樓加蓋": lambda d: d["is_rooftop_addition"] == 1, "限女性": lambda d: d["only_for"] == "限女性",
           "社會住宅": lambda d: d["social_housing"] == CONFIRMED}
 
-NEWEST, BELOW, CHEAPEST, CLOSEST = "最新刊登", "低於行情幅度最大", "每月總支出由低到高", "通勤時間由短到長"
-SORTS = {NEWEST: ("posted_at", False), CHEAPEST: ("monthly", True), "租金由低到高": ("rent", True), "坪數由大到小": ("ping", False), "每坪租金由低到高": ("price_per_ping", True),
+FLOORS = {"1 樓": (1, 1), "2～5 樓": (2, 5), "6～10 樓": (6, 10), "11 樓以上": (11, 999)}
+
+FULLEST, NEWEST, BELOW, CHEAPEST, CLOSEST = "資料完整的優先", "最新刊登", "低於行情幅度最大", "每月總支出由低到高", "通勤時間由短到長"
+SORTS = {FULLEST: ("filled", False), NEWEST: ("posted_at", False), CHEAPEST: ("monthly", True), "租金由低到高": ("rent", True), "坪數由大到小": ("ping", False), "每坪租金由低到高": ("price_per_ping", True),
          "捷運站由近到遠": ("walk_m", True), BELOW: ("deviation", True), CLOSEST: ("commute", True)}       # 通勤要先選目的地
+
+
+def prepared(path):
+    return path.with_name(path.name + ".ready.pkl")
+
+
+def version(path):
+    """目前該用哪一份房源，換了才要重新讀。
+
+    每小時更新時，資料庫先換、整理好的檔案晚一兩分鐘才換。這段時間先用舊的，打開網站的人不用等；
+    超過 WAIT 還沒換，代表更新沒做完，才自己整理。
+    """
+    data, file = path.stat().st_mtime_ns, prepared(path)
+    ours = file.stat().st_mtime_ns if file.exists() else 0
+    return ours if ours >= data or (ours and time.time() - data / 1e9 < WAIT) else data
+
+
+def ready(path, fresh=False):
+    """整理好的房源。整理一次要半分鐘，所以存在資料庫旁邊，直接讀不到 1 秒。
+
+    每小時更新完會先整理好（update.py，fresh=True）。程式有改、檔案壞了或寫不進去，就重算。
+    """
+    file, info = prepared(path), path.stat()
+    code = hashlib.sha256(b"".join((Path(__file__).parent / f"{x}.py").read_bytes() for x in MADE_BY)).hexdigest()
+    mark = (info.st_mtime_ns, info.st_size, code, pd.__version__)
+    try:
+        with open(file, "rb") as f:
+            old = pickle.load(f)
+            if old == mark or (not fresh and old[2:] == mark[2:] and version(path) != info.st_mtime_ns):
+                return pickle.load(f)
+    except Exception:       # 沒有檔案，或是寫到一半、版本不合
+        pass
+    df = load(path)
+    if not paths.DEMO:          # 公開版的主機比較慢，第一次打開時不多算這個，用到再算
+        add_calm(df)
+    draft = file.with_name(f"{file.name}.{os.getpid()}")
+    try:
+        with open(draft, "wb") as f:
+            pickle.dump(mark, f)
+            pickle.dump(df, f)
+        os.replace(draft, file)
+    except OSError:
+        draft.unlink(missing_ok=True)
+    return df
+
+
+def add_calm(df):
+    """避雷分析的分數和要注意的事有幾件。個人推薦要比幾千間，先算好才不會每次等好幾秒。"""
+    reports = [risk.analyze(f["description"], f["title"], f) for f in map(record, df.to_dict("records"))]
+    df["calm"], df["calm_warnings"] = [x.score for x in reports], [sum(y.severity >= risk.MID for y in x.findings) for x in reports]
 
 
 def load(path):
@@ -38,6 +97,9 @@ def load(path):
     finally:
         db.close()
     df["deviation"] = np.where(df["social_housing"] == CONFIRMED, np.nan, df["rent"] / df["predicted_rent"].astype(float) - 1)
+    # 地圖位置標錯的，步行和通勤時間都不能信，當成沒有位置
+    df["misplaced"] = location.misplaced(df)
+    df[location.USELESS] = df[location.USELESS].where(~df["misplaced"])
     # 開價是扣掉租金補助後的金額，不能和行情比，當成無法判斷
     text = df["title"].fillna("") + "\n" + df["description"].fillna("")
     df["after_subsidy"] = [("補" in t) and bool(risk.after_subsidy(t, r)) for t, r in zip(text, df["rent"])]
@@ -47,13 +109,29 @@ def load(path):
     people = [roommates.read(x) if x["kind"] in (*roommates.SHARED, roommates.MISLABELED) else roommates.EMPTY
               for x in df[["kind", "title", "description"]].astype(object).to_dict("records")]
     df["roommates"], df["roommates_text"] = [x["group"] for x in people], [roommates.short(x) for x in people]
+    df["only_for"] = only_for(df)
     df["can_subsidy"] = df["subsidy"] == subsidy.YES
     social = df["social_housing"] == CONFIRMED          # 社會住宅的租金不能和行情比
     df["below_market"] = (df["rent"] < df["rent_low"].astype(float)) & ~social
     df["above_market"] = (df["rent"] > df["rent_high"].astype(float)) & ~social
     df["near_metro"] = df["walk_m"] <= NEAR_MINUTES * SPEED
     add_monthly(df)
+    df["filled"] = filled(df)
     return df
+
+
+def only_for(df):
+    """限女性、限男性，沒有限制是 None。591 的「性別」欄位和描述有一個寫就算；female_only 留給租金模型用，不改。"""
+    field = df["extra"].fillna("") if "extra" in df else pd.Series("", index=df.index)
+    women = (df["female_only"] == 1) | field.str.contains("限女生租住")
+    return np.where(women, "限女性", np.where(field.str.contains("限男生租住"), "限男性", None))
+
+
+def filled(df):
+    """資料有多完整：照片夠多、費用都有寫、有位置、有坪數、能比行情、有寫租補，各算一項。"""
+    known = [df["images"].fillna("").str.count("http") >= 5, df["monthly_silent"] == "", df["monthly"].notna(), df["walk_m"].notna(),
+             df["rent_low"].notna(), df["subsidy"] != subsidy.UNKNOWN, df["ping"].notna()]
+    return sum(x.astype(int) for x in known)
 
 
 def add_monthly(df):
@@ -72,8 +150,8 @@ def add_monthly(df):
     df["monthly_silent"] = ["、".join(m["silent"]) for m in months]
 
 
-def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=(), total=None, aid=False, within=None):
-    """每一間符不符合條件。total：每月總支出上限，aid 代表先扣掉租補再比。within：通勤最多幾分鐘。"""
+def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=(), total=None, aid=False, within=None, floor=None):
+    """每一間符不符合條件。total：每月總支出上限，aid 代表先扣掉租補再比。within：通勤最多幾分鐘。floor：FLOORS 的選項，頂樓加蓋和地下室不算。"""
     keep = pd.Series(True, index=df.index)
     if city:
         keep &= df["city"] == city
@@ -88,9 +166,11 @@ def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=()
     if within and "commute" in df:
         keep &= df["commute"] <= within
     if walk_minutes:
-        keep &= df["walk_m"] <= walk_minutes * SPEED
+        keep &= df["walk_to" if "walk_to" in df else "walk_m"] <= walk_minutes * SPEED         # 選了捷運站就是走到那一站，不是隨便一站
     if min_ping:
         keep &= df["ping"] >= min_ping
+    if floor:
+        keep &= df["floor_no"].between(*FLOORS[floor]) & (df["is_rooftop_addition"] != 1) & (df["is_basement"] != 1)
     for name in wants:
         keep &= df[WANTS[name]] == 1
     for name in avoids:
@@ -120,7 +200,8 @@ def search(df, sort=NEWEST, **chosen):
     # 條件相同時，有照片的排前面
     found = df[match(df, **chosen)]
     found = found.assign(no_photo=~found["images"].fillna("").str.contains("http"))
-    return found.sort_values([column, "no_photo", "id"], ascending=[ascending, True, False], na_position="last").drop(columns="no_photo")
+    return found.sort_values([column, "no_photo", "posted_at", "id"] if column != "posted_at" else [column, "no_photo", "id"],
+                             ascending=[ascending, True, False, False] if column != "posted_at" else [ascending, True, False], na_position="last").drop(columns="no_photo")
 
 
 def record(row):

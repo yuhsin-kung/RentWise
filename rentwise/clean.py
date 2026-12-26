@@ -17,7 +17,7 @@ from difflib import SequenceMatcher
 import numpy as np
 import pandas as pd
 
-from rentwise.crawl_591 import INTERNAL
+from rentwise.crawl_591 import INTERNAL, one_each
 from rentwise.paths import APP_DB, CRAWL_DB, MOI_DIR, WALK_FILE
 from rentwise.social_housing import CONFIRMED, POSSIBLE, classify
 from rentwise.walk import WalkMap
@@ -192,12 +192,17 @@ def mark_outliers(df):
 
 
 def _plain(s):
-    return re.sub(r"[\W_]+", "", s or "")[:600]
+    return re.sub(r"[\W_]+", "", s if isinstance(s, str) else "")[:600]      # 沒寫描述時讀出來是 NaN
+
+
+def photo_list(images):
+    return one_each(json.loads(images)) if isinstance(images, str) and images else []
 
 
 def same_listing(a, b):
     """描述幾乎相同，或用了同一張照片，才算有證據是同一間。"""
-    if set(json.loads(a["images"] or "[]")) & set(json.loads(b["images"] or "[]")):
+    mine, theirs = ({u.split(".com.tw")[-1] for u in photo_list(x["images"])} for x in (a, b))        # 同一張照片會放在不同主機
+    if mine & theirs:
         return True
     x, y = _plain(a["description"]), _plain(b["description"])
     return bool(x and y) and SequenceMatcher(None, x, y, autojunk=False).ratio() >= .8
@@ -226,6 +231,8 @@ def mark_duplicates(df):
 
 def clean_listings(raw):
     df = raw.copy()
+    if "images" in df:
+        df["images"] = [json.dumps(photo_list(x)) for x in df["images"]]
     df["price_per_ping"] = (df["rent"] / df["ping"]).round(1)
     df["floor_no"] = [parse_floor(f, t) for f, t in zip(df["floor"], df["total_floor"])]
     df["is_rooftop_addition"] = df["floor"].fillna("").str.contains("頂").astype(int)
@@ -349,7 +356,22 @@ def load_moi(folder=MOI_DIR):
 
 def load_crawl(path=CRAWL_DB):
     with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as db:
-        return pd.read_sql("SELECT * FROM listings WHERE status='done'", db)
+        df = pd.read_sql("SELECT * FROM listings WHERE status='done'", db)
+        started = db.execute("SELECT value FROM meta WHERE key='sweep_started'").fetchone() if db.execute("SELECT 1 FROM sqlite_master WHERE name='meta'").fetchone() else None
+    return hide_missing(df, started[0]) if started else df
+
+
+def hide_missing(df, sweep):
+    """最近一次完整掃描沒看到，而且在那之前就超過一天沒出現的，先不顯示。
+
+    爬蟲要連續兩次沒看到才算下架；隔幾天才更新時，中間下架的會全部留在網站上。實際抽問 9 間，8 間已下架。
+    之後掃描又看到，missed 會歸零，就會自己回來。
+    """
+    if "missed" not in df or "last_seen_at" not in df:
+        return df
+    long_ago = str(pd.Timestamp(sweep) - pd.Timedelta(days=1))
+    away = (df["missed"] >= 1) & (df["last_seen_at"] < long_ago)
+    return df.assign(listed=df["listed"].where(~away, 0))
 
 
 def replace_table(db, name, df):

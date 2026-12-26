@@ -11,6 +11,9 @@ export default function ({ data, setTriggerValue, parentElement }) {
     }
   }
   const listen = (event) => {
+    // 全部照片：按照片以外的任何地方都能關
+    const album = event.target.closest?.('[role="dialog"]');
+    if (album?.querySelector(".album") && !event.target.closest("img, button")) return album.querySelector('button[aria-label="Close"]')?.click();
     const button = event.target.closest?.("button[data-act]");
     if (!button) return;
     event.preventDefault();

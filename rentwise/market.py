@@ -14,14 +14,15 @@ from rentwise.rent_map import ENOUGH
 from rentwise.social_housing import CONFIRMED
 from rentwise.walk import SPEED
 
-INK, SOFT, LINE, MAIN, LIGHT, ALERT = "#1f2a36", "#566473", "#e3e9ef", "#2a5b93", "#c3d3e4", "#b0480f"
-FONT = "Noto Sans TC, sans-serif"
+INK, SOFT, LINE, MAIN, LIGHT, ALERT = "#22344a", "#586a7e", "#d8e3ec", "#2b4f7c", "#c3d3e4", "#a63c14"
+FONT = "Chiron GoRound TC, sans-serif"
 BIN = {"整層住家": 5000}          # 其他房型每 1,000 元一格
 BANDS = [(0, 5, "5 分鐘內"), (5, 10, "5～10 分鐘"), (10, 15, "10～15 分鐘"), (15, 1e9, "15 分鐘以上")]
 FLOORS = [(-9, 0, "地下室"), (1, 1, "1 樓"), (2, 2, "2 樓"), (3, 3, "3 樓"), (4, 4, "4 樓"), (5, 5, "5 樓"), (6, 9, "6～9 樓"), (10, 999, "10 樓以上")]
 ROOFTOP = "頂樓加蓋"
-ROADS = 15                        # 路段最多列幾條
+FEW = 12                          # 行政區、路段先列房源最多的幾個
 OTHER = "#c9822a"
+FAR = 30                          # 捷運散佈圖畫到走幾分鐘
 DOTS = 700                        # 散佈圖最多畫幾間，太多會變成一團
 CONFIG = {"displayModeBar": False, "scrollZoom": False, "doubleClick": False}
 
@@ -37,6 +38,27 @@ def fair(df, kind=None, city=None, districts=()):
 def summary(rent):
     q1, middle, q3 = rent.quantile([.25, .5, .75])
     return {"total": len(rent), "low": round(q1, -2), "middle": round(middle, -2), "high": round(q3, -2)}
+
+
+def spread(value):
+    """箱型圖要的數字。離中間一半超過 1.5 倍四分位距的，另外列成離群值。"""
+    q1, middle, q3 = value.quantile([.25, .5, .75])
+    low, high = q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)
+    inside = value[(value >= low) & (value <= high)]
+    return {"low": q1, "middle": middle, "high": q3, "start": inside.min(), "end": inside.max(), "low_line": low, "high_line": high, "odd": sorted(value[(value < low) | (value > high)].tolist())}
+
+
+def link_of(x, y):
+    """相關係數。資料太少或都一樣就算不出來。"""
+    known = x.notna() & y.notna()
+    return float(np.corrcoef(x[known], y[known])[0, 1]) if known.sum() >= 20 and x[known].nunique() > 1 and y[known].nunique() > 1 else None
+
+
+def overview(df):
+    """市場概況和詳細統計。"""
+    rent = df["rent"]
+    return {**spread(rent), "total": len(df), "mean": rent.mean(), "each_ping": (rent / df["ping"]).mean(), "ping": df["ping"].mean(), "least": rent.min(), "most": rent.max(), "deviation": rent.std(),
+            "by_ping": link_of(df["ping"], rent), "by_walk": link_of(df["walk_m"], rent)}
 
 
 def affordable(rent, budget):
@@ -61,8 +83,13 @@ def districts_table(df, per_ping=False):
     """各區的中間價和中間一半的範圍，便宜的在前。樣本太少的不列。"""
     value = (df["rent"] / df["ping"]) if per_ping else df["rent"]
     groups = df.assign(value=value).dropna(subset=["value"]).groupby(["city", "district"])["value"]
-    out = groups.quantile([.25, .5, .75]).unstack().set_axis(["low", "middle", "high"], axis=1).assign(total=groups.size())
-    return out[out["total"] >= ENOUGH].round({"low": -1, "middle": -1, "high": -1}).sort_values("middle").reset_index()
+    out = pd.DataFrame([{"city": city, "district": name, **spread(x), "total": len(x)} for (city, name), x in groups if len(x) >= ENOUGH], columns=["city", "district", "low", "middle", "high", "start", "end", "odd", "total"])
+    return out.round({"low": -1, "middle": -1, "high": -1}).sort_values("middle", ignore_index=True)
+
+
+def busiest(table):
+    """只留房源最多的幾個，順序不變。"""
+    return table[table["total"].rank(method="first", ascending=False) <= FEW].reset_index(drop=True)
 
 
 def road_of(text):
@@ -71,14 +98,14 @@ def road_of(text):
     return found[0] if found else None
 
 
-def roads_table(df):
-    """各路段的中間價，只列房源最多的幾條。"""
+def roads_table(df, per_ping=False):
+    """各路段的中間價。"""
     road = df["road"].map(road_of)
     name = df["district"] + " " + road if df["district"].nunique() > 1 else road
     here = df.assign(city="", district=name)[road.notna()]
     if here.empty:
-        return pd.DataFrame(columns=["city", "district", "low", "middle", "high", "total"])
-    return districts_table(here).nlargest(ROADS, "total").sort_values("middle").reset_index(drop=True)
+        return districts_table(df.head(0))
+    return districts_table(here, per_ping)
 
 
 def floor_table(df):
@@ -96,15 +123,11 @@ def floor_table(df):
 def floor_words(df):
     """和同一區的中間價比，免得只是反映哪一區貴。"""
     share, top = df["rent"] / df.groupby("district")["rent"].transform("median"), df["is_rooftop_addition"] == 1
-    groups = [share[~top & (df["has_elevator"] == 1)], share[~top & (df["has_elevator"] == 0)], share[top]]
-    if min(len(groups[0]), len(groups[1])) < 20:
-        return "樣本較少，暫時無法比較差異。"
-    lift, stairs, roof = (x.median() for x in groups)
-    gap = lift / stairs - 1
-    text = f"在同一行政區內，有電梯房源的租金約高出 {gap * 100:.0f}%。" if gap >= .03 else "在同一行政區內，有無電梯的房源租金差異不大。"
-    if len(groups[2]) >= 20 and roof / stairs < .97:
-        text += f"頂樓加蓋的租金比一般無電梯房源低約 {(1 - roof / stairs) * 100:.0f}%。"
-    return text
+    lift, stairs = share[~top & (df["has_elevator"] == 1)], share[~top & (df["has_elevator"] == 0)]
+    if min(len(lift), len(stairs)) < 20:
+        return "房源太少，看不出有電梯差多少。"
+    gap = lift.median() / stairs.median() - 1
+    return f"同一區裡，有電梯的租金大約貴 {gap * 100:.0f}%。" if gap >= .03 else f"同一區裡，有電梯的反而便宜約 {-gap * 100:.0f}%。" if gap <= -.03 else "同一區裡，有沒有電梯租金差不多。"
 
 
 def walk_table(df):
@@ -115,8 +138,15 @@ def walk_table(df):
     for low, high, name in BANDS:
         inside = (minutes > low if low else minutes >= 0) & (minutes <= high)
         if inside.sum() >= ENOUGH:
-            rows.append({"name": name, "middle": here.loc[inside, "rent"].median().round(-2), "total": int(inside.sum()), "same": float(share[inside].median())})
-    return pd.DataFrame(rows, columns=["name", "middle", "total", "same"])
+            rows.append({"name": name, "from": low, "to": min(high, FAR), "middle": here.loc[inside, "rent"].median().round(-2), "total": int(inside.sum()), "same": float(share[inside].median())})
+    return pd.DataFrame(rows, columns=["name", "from", "to", "middle", "total", "same"])
+
+
+def walk_dots(df):
+    """散佈圖要畫的點：走得到的距離內，最貴的 2% 不畫。"""
+    here = df.dropna(subset=["walk_m"])
+    here = here.assign(walk=here["walk_m"] / SPEED)
+    return here[(here["walk"] <= FAR) & (here["rent"] <= here["rent"].quantile(.98))]
 
 
 def size_trend(df):
@@ -134,8 +164,7 @@ def kinds_table(df):
     rows = []
     for kind, x in df.groupby("kind"):
         if len(x) >= ENOUGH:
-            yes = lambda c: float((x[c] == 1).mean())
-            rows.append({"kind": kind, **summary(x["rent"]), "ping": round(float(x["ping"].median()), 1), "subsidy": yes("can_subsidy"), "cook": yes("can_cook"), "pet": yes("can_pet"), "lift": yes("has_elevator")})
+            rows.append({"kind": kind, **summary(x["rent"]), "ping": round(float(x["ping"].median()), 1), "share": len(x) / len(df)})
     return sorted(rows, key=lambda r: r["middle"])
 
 
@@ -152,25 +181,23 @@ def rent_index(path):
 
 def walk_words(table):
     if len(table) < 2:
-        return "樣本較少，暫時無法比較差異。"
+        return "房源太少，看不出關係。"
     near, far = table.iloc[0], table.iloc[-1]
     raw, same = 1 - far["middle"] / near["middle"], 1 - far["same"] / near["same"]
     if raw < .03:
-        return f"步行 {far['name']}的房源，租金未低於步行 {near['name']}的房源。"
-    text = f"步行 {far['name']}的房源，租金中位數比步行 {near['name']}的房源低 {raw * 100:.0f}%。"
+        return f"走 {far['name']}的，沒有比走 {near['name']}的便宜。"
+    text = f"走 {far['name']}的，比走 {near['name']}的便宜 {raw * 100:.0f}%。"
     if same < .03:
-        return text + "距捷運站較遠的房源多位於租金較低的區域。若只比較同一行政區，差異就不明顯。"
-    if abs(raw - same) < .005:           # 只看一個區時，兩個數字本來就一樣
-        return text
-    return text + (f"距捷運站較遠的房源也常位於租金較低的區域。若只比較同一行政區，租金僅低約 {same * 100:.0f}%。" if same < raw - .03 else "若只比較同一行政區，租金差距仍與整體結果相近。")
+        return text + "但多半是因為那些區本來就便宜，同一區裡幾乎沒差。"
+    return text + (f"但同一區裡只便宜約 {same * 100:.0f}%，多半是因為那些區本來就便宜。" if same < raw / 2 else f"同一區裡也便宜約 {same * 100:.0f}%。" if abs(raw - same) >= .005 else "")
 
 
 def size_words(trend):
     if not trend:
-        return "樣本較少，暫時無法判斷兩者的關聯。"
+        return "房源太少，看不出關係。"
     if trend["r"] < .3:
-        return "目前資料中，坪數與租金的關聯較弱。建議一併比較地點與設備。"
-    return f"坪數每增加 1 坪，月租金平均高出約 {round(trend['slope'], -1):,.0f} 元。" + ("即使坪數相同，租金仍可能有明顯差距。" if trend["r"] < .7 else "")
+        return "坪數和租金的關係不明顯，地點和設備影響更大。"
+    return f"每多 1 坪，租金大約多 {round(trend['slope'], -1):,.0f} 元。"
 
 
 def season_name(text):
@@ -197,65 +224,99 @@ def rent_chart(rent, kind, budget):
     fig.add_bar(x=[a + step / 2 for a, _, _ in rows], y=[n for *_, n in rows], width=step * .88, marker=dict(color=[MAIN if b and b <= budget else LIGHT for _, b, _ in rows], cornerradius=3),
                 customdata=names, hovertemplate="%{customdata}<br>%{y:,} 間<extra></extra>")
     last = rows[-1][0] + step / 2 if rows[-1][1] is None else None
-    ticks = [t for t in range(0, rows[-1][0] + 1, step * 5) if t >= rows[0][0] and (last is None or last - t > step * 2.5)]
+    wide = step * (10 if len(rows) > 14 else 5)          # 手機很窄，刻度太密會疊在一起
+    ticks = [t for t in range(0, rows[-1][0] + 1, wide) if t >= rows[0][0] and (last is None or last - t > wide * .45)]
     fig.update_xaxes(tickangle=0, tickvals=ticks + ([last] if last else []), ticktext=[f"{t:,}" for t in ticks] + ([f"超過<br>{rows[-1][0]:,}"] if last else []))
-    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=5, title="房源數")
+    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=5, title_text="房源數")
     if rows[0][0] < budget < (rows[-1][0] if last else rows[-1][1]):
         fig.add_vline(x=budget, line=dict(color=INK, width=1.5))
         fig.add_annotation(x=budget, y=1, yref="paper", yanchor="bottom", text=f"預算 {budget:,} 元", showarrow=False, font=dict(size=14, color=INK))
     return fig
 
 
-def district_chart(table, chosen=(), unit="元"):
-    """橫條是中間一半的範圍，圓點是中間價。選到的區用深色。"""
-    rows = table.iloc[::-1]
-    fig = _figure(56 + 26 * len(rows), t=8)
-    on = [not chosen or d in chosen for d in rows["district"]]
-    info = list(zip(rows["low"], rows["high"], rows["middle"], rows["total"]))
-    tip = f"%{{y}}<br>中位數 %{{customdata[2]:,.0f}} {unit}<br>中間 50% 的租金落在 %{{customdata[0]:,.0f}}～%{{customdata[1]:,.0f}} {unit}<br>共 %{{customdata[3]}} 間<extra></extra>"
-    fig.add_bar(orientation="h", y=rows["district"], base=rows["low"], x=rows["high"] - rows["low"], width=.42, marker=dict(color=LIGHT, cornerradius=4), customdata=info, hovertemplate=tip)
-    fig.add_scatter(y=rows["district"], x=rows["middle"], mode="markers", marker=dict(size=11, color=[MAIN if x else "#86a3c2" for x in on], line=dict(color="#fff", width=2)), customdata=info, hovertemplate=tip)
-    fig.update_xaxes(showgrid=True, gridcolor=LINE, tickformat=",", side="top", nticks=6, rangemode="tozero")
+def area_chart(table, unit="元"):
+    """每月租金畫箱型圖，每坪租金畫長條。整列都能點，所以最上面鋪一層透明的長條。"""
+    rows, boxed = table.iloc[::-1], unit == "元"
+    top = float((rows["end"] if boxed else rows["middle"]).max()) * 1.12
+    fig = _figure(50 + 36 * len(rows), t=8, r=16 if boxed else 60)
+    names = rows["district"]
+    if boxed:
+        ends = [v for low, high in zip(rows["start"], rows["end"]) for v in (low, high, None)]
+        fig.add_scatter(x=ends, y=[n for n in names for _ in range(3)], mode="lines+markers", line=dict(color="#8296ab", width=1), marker=dict(symbol="line-ns-open", size=9, color="#8296ab"), hoverinfo="skip")
+        fig.add_bar(orientation="h", y=names, base=rows["low"], x=rows["high"] - rows["low"], width=.5, marker=dict(color=LIGHT, cornerradius=3), hoverinfo="skip")
+        odd = [(v, n) for n, values in zip(names, rows["odd"]) for v in values if v <= top]
+        fig.add_scatter(x=[v for v, _ in odd], y=[n for _, n in odd], mode="markers", marker=dict(size=6, color="#8296ab", opacity=.55), hoverinfo="skip")
+        fig.add_scatter(x=rows["middle"], y=names, mode="markers", marker=dict(symbol="line-ns-open", size=20, color=MAIN, line=dict(width=4)), hoverinfo="skip")
+    else:
+        fig.add_bar(orientation="h", y=names, x=rows["middle"], width=.46, marker=dict(color=MAIN, cornerradius=4), text=[f"{v:,.0f}" for v in rows["middle"]], textposition="outside", textfont=dict(size=14, color=INK), cliponaxis=False, hoverinfo="skip")
+    tips = [f"{r.district}・{r.total:,} 間<br>中位數 {r.middle:,.0f} {unit}<br>中間一半 {r.low:,.0f}～{r.high:,.0f} {unit}" + (f"<br>特別貴或便宜 {len(r.odd)} 間" if boxed and r.odd else "") for r in rows.itertuples()]
+    clear = dict(marker=dict(opacity=1))
+    fig.add_bar(orientation="h", y=names, x=[top] * len(rows), width=.98, marker=dict(color="rgba(255,255,255,0)"), customdata=tips, hovertemplate="%{customdata}<extra></extra>", selected=clear, unselected=clear)
+    fig.update_layout(barmode="overlay", clickmode="event+select", hovermode="closest")
+    fig.update_xaxes(showgrid=True, gridcolor=LINE, tickformat=",", side="top", nticks=4, range=[0, top])
     fig.update_yaxes(tickfont=dict(size=14, color=INK), ticksuffix="  ", dtick=1)
     return fig
 
 
-def walk_chart(table):
-    fig = _figure(240, t=8)
-    rows = table.iloc[::-1]
-    fig.add_bar(orientation="h", y=rows["name"], x=rows["middle"], width=.42, marker=dict(color=MAIN, cornerradius=4), text=[f"{x:,.0f} 元" for x in rows["middle"]], textposition="outside",
-                textfont=dict(size=14, color=INK), cliponaxis=False, customdata=rows["total"], hovertemplate="%{y}<br>中位數 %{x:,.0f} 元<br>共 %{customdata:,} 間<extra></extra>")
-    fig.update_xaxes(visible=False, range=[0, table["middle"].max() * 1.25])
-    fig.update_yaxes(tickfont=dict(size=14, color=INK), ticksuffix="  ")
-    return fig
+def too_dear(table):
+    """超出箱型圖範圍的有幾間。"""
+    top = float(table["end"].max()) * 1.12
+    return sum(v > top for values in table["odd"] for v in values)
 
 
 def floor_chart(table):
     order = [n for *_, n in FLOORS] + [ROOFTOP]
     names = [n for n in order if n in set(table["name"])][::-1]
     fig = _figure(90 + 34 * len(names), t=36)
-    for lift, label, color in ((1, "有電梯", MAIN), (0, "無電梯", OTHER)):
+    both = table.pivot(index="name", columns="lift", values="middle").reindex(columns=[0, 1]).dropna()
+    fig.add_scatter(x=[v for a, b in both.values for v in (a, b, None)], y=[n for n in both.index for _ in range(3)], mode="lines", line=dict(color=LIGHT, width=3), hoverinfo="skip", showlegend=False)
+    for lift, label, color in ((1, "有電梯", MAIN), (0, "沒電梯", OTHER)):
         rows = table[table["lift"] == lift]
         fig.add_scatter(x=rows["middle"], y=rows["name"], mode="markers", name=label, marker=dict(size=13, color=color, symbol="circle" if lift else "diamond", line=dict(color="#fff", width=2)),
                         customdata=rows["total"], hovertemplate="%{y}・" + label + "<br>中位數 %{x:,.0f} 元<br>共 %{customdata:,} 間<extra></extra>")
     fig.update_layout(showlegend=True, legend=dict(orientation="h", x=0, y=1, yanchor="bottom", font=dict(size=14), itemclick=False, itemdoubleclick=False))
-    fig.update_xaxes(showgrid=True, gridcolor=LINE, tickformat=",", nticks=6, rangemode="tozero", title="中位數（元）")
+    fig.update_xaxes(showgrid=True, gridcolor=LINE, tickformat=",", nticks=4, rangemode="tozero", title_text="租金中位數（元）")
     fig.update_yaxes(categoryorder="array", categoryarray=names, showgrid=True, gridcolor=LINE, tickfont=dict(size=14, color=INK), ticksuffix="  ")
     return fig
 
 
-def size_chart(here, trend, name):
+def dots_chart(here, column, unit, title, name):
+    """一個點一間房源，點了可以看是哪一間。"""
     dots = here.sample(min(DOTS, len(here)), random_state=1)
     fig = _figure(360, t=8)
-    fig.add_scatter(x=dots["ping"], y=dots["rent"], mode="markers", marker=dict(size=8, color=MAIN, opacity=.32), customdata=[[int(n), name(t), d] for n, t, d in zip(dots["id"], dots["title"], dots["district"])],
+    fig.add_scatter(x=dots[column], y=dots["rent"], mode="markers", marker=dict(size=8, color=MAIN, opacity=.32), customdata=[[int(n), name(t), d] for n, t, d in zip(dots["id"], dots["title"], dots["district"])],
                     selected=dict(marker=dict(color=ALERT, opacity=1, size=13)), unselected=dict(marker=dict(opacity=.32)),
-                    hovertemplate="%{customdata[1]}<br>%{customdata[2]}・%{x:.4~g} 坪<br>%{y:,} 元<extra></extra>")
-    if trend:
-        ends = np.array([here["ping"].min(), here["ping"].max()])
-        fig.add_scatter(x=ends, y=trend["base"] + trend["slope"] * ends, mode="lines", line=dict(color=INK, width=2), hoverinfo="skip")
+                    hovertemplate="%{customdata[1]}<br>%{customdata[2]}・%{x:.3~g} " + unit + "<br>%{y:,} 元<extra></extra>")
     fig.update_layout(clickmode="event+select", hovermode="closest")
-    fig.update_xaxes(title="坪數", showgrid=True, gridcolor=LINE, nticks=8)
-    fig.update_yaxes(title="每月租金（元）", tickformat=",", showgrid=True, gridcolor=LINE, nticks=6, rangemode="tozero")
+    fig.update_xaxes(title_text=title, showgrid=True, gridcolor=LINE, nticks=8, rangemode="tozero", ticks="outside", ticklen=8, tickcolor="rgba(0,0,0,0)")
+    fig.update_yaxes(title_text="每月租金（元）", tickformat=",", showgrid=True, gridcolor=LINE, nticks=6, rangemode="tozero")
+    return fig
+
+
+def size_chart(here, trend, name):
+    fig = dots_chart(here, "ping", "坪", "坪數", name)
+    if trend and trend["r"] >= .3:
+        ends = np.array([here["ping"].min(), here["ping"].max()])
+        fig.add_scatter(x=ends, y=trend["base"] + trend["slope"] * ends, mode="lines", line=dict(color=INK, width=3), hoverinfo="skip")
+    return fig
+
+
+def walk_chart(here, table, name):
+    """橫線是每一段的租金中位數。"""
+    fig = dots_chart(here, "walk", "分鐘", "走到捷運站（分鐘）", name)
+    for r in table.to_dict("records"):
+        fig.add_scatter(x=[r["from"] + .1, r["to"] - .1], y=[r["middle"]] * 2, mode="lines", line=dict(color=INK, width=4), hoverinfo="skip")
+        fig.add_annotation(x=(r["from"] + r["to"]) / 2, y=r["middle"], yanchor="bottom", yshift=4, text=f"<b>{r['middle']:,.0f}</b>", showarrow=False, font=dict(size=14, color=INK), bgcolor="rgba(255,255,255,.82)", borderpad=1)
+    fig.update_xaxes(range=[0, FAR], tickvals=list(range(0, FAR + 1, 5)))
+    return fig
+
+
+def kinds_chart(rows, chosen):
+    """圓餅圖，選到的房型用深色。"""
+    fig = _figure(270, l=100, r=100, t=30, b=30)
+    fig.add_pie(labels=[r["kind"] for r in rows], values=[r["total"] for r in rows], sort=False, direction="clockwise", rotation=60,        # 占比小的轉到右邊，字才不會疊在上面被切掉
+                marker=dict(colors=[MAIN if r["kind"] == chosen else LIGHT for r in rows], line=dict(color="#fff", width=2)),
+                texttemplate="%{label} %{percent:.0%}", textposition="outside", textfont=dict(size=14, color=INK), hovertemplate="%{label}<br>%{value:,} 間，占 %{percent:.0%}<extra></extra>")
     return fig
 
 
@@ -265,9 +326,9 @@ def index_chart(table):
     fig.add_scatter(x=table.index, y=table["rent_index"], mode="lines", line=dict(color=MAIN, width=2), customdata=names, hovertemplate="%{customdata}<br>指數 %{y:.1f}<extra></extra>")
     ends = [0, len(table) - 1]
     fig.add_scatter(x=ends, y=table["rent_index"].iloc[ends], mode="markers+text", marker=dict(size=9, color=MAIN, line=dict(color="#fff", width=2)), text=[f"{table['rent_index'].iloc[i]:.0f}" for i in ends],
-                    textposition="top center", textfont=dict(size=15, color=INK), hoverinfo="skip", cliponaxis=False)
+                    textposition=["bottom center", "top center"], textfont=dict(size=15, color=INK), hoverinfo="skip", cliponaxis=False)
     firsts = [i for i, s in enumerate(table["season"]) if s.endswith("Q1")]
     fig.update_layout(hovermode="x")
-    fig.update_xaxes(tickvals=firsts, ticktext=[table['season'][i].split('Q')[0] for i in firsts], tickangle=0, title="民國年", showspikes=True, spikemode="across", spikethickness=1, spikecolor="#8a97a5", spikedash="solid")
-    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=5)
+    fig.update_xaxes(tickvals=firsts, ticktext=[table['season'][i].split('Q')[0] for i in firsts], tickangle=0, title_text="民國年", showspikes=True, spikemode="across", spikethickness=1, spikecolor="#8a97a5", spikedash="solid")
+    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=5, range=[table["rent_index"].min() - 4, table["rent_index"].max() + 4])       # 上下留空間給頭尾的數字
     return fig

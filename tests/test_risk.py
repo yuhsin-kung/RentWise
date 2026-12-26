@@ -170,3 +170,13 @@ def test_service_fee_follows_the_591_field(field, text, title, free):
 def test_rent_after_subsidy(text, rent, hit):
     assert bool(risk.after_subsidy(text, rent)) is hit
     assert ("after_subsidy" in {x.key for x in risk.analyze(text, "", {"rent": rent}).findings}) is hit
+
+
+@pytest.mark.parametrize("text,has", [
+    ("垃圾代收", True), ("大樓代收垃圾，不用自己追垃圾車", True), ("♻垃圾集中處理 免追垃圾車", True), ("有代收垃圾 無代收包裹", True),
+    ("代收垃圾無需北市垃圾袋", True), ("垃圾代收 可以選擇自己丟", True),
+    ("【垃圾代收費】需自行追垃圾車", False), ("垃圾代收:無", False), ("垃圾處理：自理", False), ("垃圾需自行處理", False), ("【垃圾】無代收服務", False),
+    ("沒有垃圾代收", False), ("垃圾自行追垃圾車(歡迎使用懶人殿堂專人代收垃圾&包裹)", False), ("近公園", False)])
+def test_trash_pickup(text, has):
+    assert bool(risk.trash_pickup(risk.normalize(text))) == has
+    assert ("有垃圾代收" in dict(risk.analyze(text, "", {}).positives)) == has

@@ -107,12 +107,31 @@ def search(text, pattern, unless=None, deny=True, context=0):
 # 租金補貼：能不能申請。subsidy.py 也用同一套
 NO_SUBSIDY = (BAN + GAP + r"{0,5}(?:租補|租[屋賃]補助|租金補貼|租金補助|租屋補貼|補助)|無租補|(?<!可)(?:租補|租屋補助|租金補貼|補助)\s*[:】]\s*(?:不可|不能|不行|無法|禁止|無|否)"
               r"|不租(?:補|[屋金]補[助貼])|沒有?租[屋金]補[助貼]|沒有租補|不符合租補|沒有?辦法[^\n,。]{0,2}(?:租補|補助)"
-              r"|(?:不希望|未開放|不申請|不適用|沒有?提供|無提供|不提供)[^\n,。可]{0,8}(?:租補|補助|補貼)|無租屋補助|[❌×✖✗🚫]\s*租補|需要?租補[^\n]{0,8}(?:不適合|繞道)|(?:租補|租屋補助)免問")
+              r"|(?:不希望|未開放|不申請|不適用|沒有?提供|無提供|不提供)[^\n,。可]{0,8}(?:租補|補助|補貼)|無租屋補助|[❌×✖✗🚫]\s*租補|需要?租補[^\n]{0,8}(?:不適合|繞道)|(?:租補|租屋補助)免問"
+              r"|(?:租補|補[助貼])[^\n,。?]{0,6}(?:(?<!會)不會過|過不了|不會通過|無法通過|申請不了|申請不到)|(?:租補|租[屋金]補[助貼])[^\n,。可]{0,3}不行")
 NO_SUBSIDY_UNLESS = r"補[助貼]?(?:者(?!不適合)|的好?[租房]客)|不接受短租|若不申請"
 SUBSIDY = (r"(?<!不)可(?!能)[^\n,。不]{0,7}(?:租補|補助|補貼|貼補)|歡迎[^\n,。不]{0,4}(?:租補|租[屋金]補[助貼])|不(?:設限|限制?)[^\n,。]{0,2}租補|(?:租補|補助)不限|雙租補"
            r"|(?:租補|租屋補助|租金補貼)\s*:?\s*(?:可(?!參考)|✅|ok|OK)|(?:代辦|協助)[^\n,。]{0,6}(?:租補|租[屋金]補[助貼])"
            r"|[⭕✅☑✔]\s*租補|租補[/、|+ ]?(?:報?稅|入籍|設籍|戶籍|入戶)|補助入籍|(?:報稅|入籍|設籍|戶籍)[/、|+ ]?租補")
 SUBSIDY_UNLESS = r"(?:不可|無法|不能|禁)[^\n,。可]{0,4}(?:租補|補助|補貼)|(?:修繕|搬家|電費|裝潢|服務費|冷氣|家具|傢俱)[^\n,。可租]{0,6}補[助貼]|承租領補貼|弱勢者可享"      # 後兩種是社宅的說明文字
+
+
+# ---------- 垃圾代收 ----------
+
+TRASH = r"垃圾[^\n,。]{0,3}(?:代收|處理|集中)|代收垃圾"
+# 「免追垃圾車」是有人代收的好處，先拿掉，才不會被當成要自己追
+NO_CHASING = re.compile(r"(?:免|不用|不必|不需要?|無[需須]|毋須|省去|不再)[^\n,。]{0,6}(?:追|倒|丟|等|趕)[^\n,。]{0,3}(?:垃圾車?)?")
+NO_TRASH = re.compile(r"自理|自行|(?<!選擇)自己|自丟|自倒|[需要]追|(?:無(?![需須])|沒有?|不提供|未提供|不含)[^\n,。]{0,4}(?:代收(?!包裹|信)|垃圾(?!袋))"
+                      r"|代收[^\n,。]{0,2}\s*[:】]?\s*(?:無(?![需須代])|沒有|否|❌)|懶人殿堂|歡迎使用")       # 最後兩個是付費外部服務的廣告
+
+
+def trash_pickup(text):
+    """寫明有垃圾代收或集中處理時回傳原文；「【垃圾代收費】需自行追垃圾車」這種不算。"""
+    for m in re.finditer(TRASH, text):
+        quote = clause_at(text, m.start(), m.end())
+        if not DENY.search(text[max(0, m.start() - 8):m.start()]) and not NO_TRASH.search(NO_CHASING.sub("", quote)):
+            return quote
+    return None
 
 
 # ---------- 描述規則 ----------
@@ -190,7 +209,7 @@ POSITIVES = [
     ("可以申請租金補貼", SUBSIDY),
     ("可以報稅或遷戶籍", r"(?<!不)可[^\n,。不]{0,3}(?:報稅|入籍|設籍|戶籍)"),
     ("電費依台電帳單計算", r"台水?電[^\n,。]{0,2}(?:計[價費]|帳單|繳費|費率)|臺電|電費?[^\n,。]{0,6}帳單"),
-    ("有垃圾代收", r"垃圾[^\n,。]{0,3}(?:代收|處理|集中)|代收垃圾"),
+    ("有垃圾代收", TRASH),
     ("免仲介費", r"免(?:收)?(?:仲介|服務)費|不收(?:仲介|服務)費|無仲介費"),
     ("不是頂樓加蓋", r"(?:非|不是|絕非|並非)[^\n,。]{0,2}頂(?:樓|加)"),
     ("不用爬樓梯", r"免爬[樓梯高]*|免步梯|有電梯"),
@@ -340,7 +359,7 @@ def conflicts(text, f, title=""):
         add("metro_conflict", f"房源標示近捷運，步行至最近的{f.get('walk_station')}站約需 {walk / 80:.0f} 分鐘", near,
             "建議多預留通勤時間，也可查看附近的公車站與 YouBike 站點。", LOW)
     elif distance is None and "metro" in f and (near := search(text, r"近捷運|捷運(?:宅|旁|共構)")):
-        add("metro_unknown", "房源標示近捷運，但 591 未列出鄰近的捷運站", near, "先用地圖查最近的捷運站和步行時間。", LOW)
+        add("metro_unknown", "房源標示近捷運，但地圖位置可能標錯，無法確認" if f.get("misplaced") else "房源標示近捷運，但 591 未列出鄰近的捷運站", near, "先用地圖查最近的捷運站和步行時間。", LOW)
     return out
 
 
@@ -460,7 +479,7 @@ def analyze(description, title="", fields=None, price_rating=None):
 
     report = Report(findings=sorted(found, key=lambda x: (-x.severity, x.level != SURE)))
     report.missing = missing_items(text, f, keys)
-    report.positives = [(name, q) for name, p in POSITIVES if (q := search(text, p, SUBSIDY_UNLESS if p is SUBSIDY else r"(?:不可|無法|不能|禁)[^\n,。]{0,4}(?:租補|補助|補貼|報稅|籍)|共用洗", deny=name not in ("可以申請租金補貼", "免仲介費", "不是頂樓加蓋", "不用爬樓梯")))]
+    report.positives = [(name, q) for name, p in POSITIVES if (q := trash_pickup(text) if p is TRASH else search(text, p, SUBSIDY_UNLESS if p is SUBSIDY else r"(?:不可|無法|不能|禁)[^\n,。]{0,4}(?:租補|補助|補貼|報稅|籍)|共用洗", deny=name not in ("可以申請租金補貼", "免仲介費", "不是頂樓加蓋", "不用爬樓梯")))]
     if "no_subsidy" in keys:
         report.positives = [x for x in report.positives if x[0] != "可以申請租金補貼"]
     if known(f, "walk_m"):

@@ -111,15 +111,27 @@ def toggle_compare(number):
         db.execute("UPDATE favorites SET compared = ? WHERE id = ?", (not now[0], number))
 
 
+def add_to_compare(number, rent=None, title=None):
+    """「加入比較」：還沒收藏的一起收藏；已經在比較裡就移出，收藏留著。放滿時回傳提醒文字。"""
+    number, now = int(number), saved().get(int(number))
+    if now is None:
+        with _open() as db:
+            if not _room(db):
+                return FULL
+        toggle(number, rent, title)
+        return None
+    return toggle_compare(number)
+
+
 def act(text, df):
     """處理畫面上按的愛心和比較鈕。text 來自瀏覽器，格式不對就不理。"""
     match = ACTION.fullmatch(str(text))
     if not match:
         return None
     number = int(match[2])
-    if match[1] == "compare":
-        return toggle_compare(number)
     line = df[df["id"] == number]
+    if match[1] == "compare":
+        return add_to_compare(number, int(line.iloc[0]["rent"]), str(line.iloc[0]["title"])) if len(line) else toggle_compare(number)
     if len(line):
         toggle(number, int(line.iloc[0]["rent"]), str(line.iloc[0]["title"]))
     elif number in saved():         # 已經下架，只能取消

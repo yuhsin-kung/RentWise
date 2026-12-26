@@ -1,8 +1,9 @@
-/* 租金地圖。遠看是各區行情，放大到街道後變成每間的租金。資料全部來自 data，文字都用 textContent 放進去。 */
+/* 找房地圖：每一間的租金，加上捷運站和搜尋範圍。資料全部來自 data，文字都用 textContent 放進去。 */
 const TILES = "https://wmts.nlsc.gov.tw/wmts/EMAP01/default/GoogleMapsCompatible/{z}/{y}/{x}";
 const CREDIT = '底圖 <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>，區界 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-const STREET = 14;           // 從這一級開始顯示單間
-const LIST = 12;             // 一群不超過這個數目，點了直接列出來
+const TONES = [["", ""], ["low", "，比行情低"], ["over", "，高於行情"], ["unknown", "，無法比較行情"]];
+const WIDE = 92, HIGH = 30;          // 租金標籤的大小
+const NAMED = 13.25;                 // 放大到幾級才標捷運站；再小就擠到寫不下站名，只剩看不懂的方塊
 const HOME = [25.045, 121.525];
 const format = new Intl.NumberFormat("en-US");
 const live = new WeakMap();
@@ -14,10 +15,10 @@ function icon(className, lines, label) {
 }
 
 function create(root, send) {
-  const map = L.map(root, { minZoom: 9, maxZoom: 18, zoomControl: false, attributionControl: false });
+  const map = L.map(root, { zoomSnap: .25, minZoom: 9, maxZoom: 18, zoomControl: false, attributionControl: false });
   L.control.zoom({ position: "topright", zoomInTitle: "放大", zoomOutTitle: "縮小" }).addTo(map);
   L.control.attribution({ prefix: false }).addAttribution(CREDIT).addTo(map);
-  const tiles = L.tileLayer(TILES, { maxNativeZoom: 18, maxZoom: 18, opacity: .75 }).addTo(map);
+  const tiles = L.tileLayer(TILES, { maxNativeZoom: 18, maxZoom: 18, opacity: .55 }).addTo(map);
   const state = { map, tiles, send, data: null, sign: "", chosen: new Set(), areas: L.layerGroup().addTo(map), marks: L.layerGroup().addTo(map) };
   map.on("moveend", () => { draw(state); remember(state); });
   map.on("click", () => choose(state, []));
@@ -27,8 +28,8 @@ function create(root, send) {
   return state;
 }
 
-function add(state, at, made, act) {
-  const mark = L.marker(at, { icon: made.icon, keyboard: true, riseOnHover: true }).addTo(state.marks);
+function add(state, at, made, act, z = 0) {
+  const mark = L.marker(at, { icon: made.icon, keyboard: true, riseOnHover: true, zIndexOffset: z }).addTo(state.marks);
   const node = mark.getElement();
   node.setAttribute("role", "button");
   node.setAttribute("aria-label", made.label);
@@ -56,71 +57,64 @@ function reveal() {
   }, 150);
 }
 
+/* 決定每個位置寫租金還是畫點：便宜的先占位置。同一個位置、或會被標籤蓋住的，併進那個標籤寫「起」，所以寫的一定是裡面最低的。
+   每個縮放級數只算一次，拖動時才不會跳來跳去。 */
+function layout(state, zoom) {
+  if (state.layouts.has(zoom)) return state.layouts.get(zoom);
+  const { map, data } = state, at = (x) => map.project(x, zoom), taken = [], spots = new Map();
+  const free = (p, w, h) => !taken.some((q) => Math.abs(q.x - p.x) < (q.w + w) / 2 + 3 && Math.abs(q.y - p.y) < (q.h + h) / 2 + 3);
+  const hold = (p, w, h) => taken.push({ x: p.x, y: p.y, w, h });
+  if (data.center) {
+    const p = at(data.center.at);
+    hold({ x: p.x, y: p.y - 40 }, 40 + data.center.name.length * 18, 80);
+    data.center.rings.forEach(([, r]) => hold(at(below(data.center.at, r)), 104, 24));
+  }
+  const stops = zoom < NAMED ? [] : data.stations.map(([name, ...place]) => {
+    const p = at(place), w = name.length * 14 + 20, q = { x: p.x + w / 2 - 8, y: p.y }, named = free(q, w, 20);
+    if (named) hold(q, w, 20);
+    return { at: place, name, named };
+  });
+  for (const x of data.points) {
+    const p = at([x[1], x[2]]), key = `${Math.round(p.x / 12)},${Math.round(p.y / 12)}`;
+    spots.has(key) ? spots.get(key).items.push(x) : spots.set(key, { p, at: [x[1], x[2]], items: [x] });
+  }
+  const all = [...spots.values()], prices = [], made = [];
+  all.forEach((s) => s.items.sort((a, b) => a[3] - b[3]));
+  all.sort((a, b) => a.items[0][3] - b.items[0][3]);
+  for (const s of all) {
+    s.price = free(s.p, WIDE, HIGH);
+    if (s.price) { hold(s.p, WIDE, HIGH); prices.push(s); made.push(s); }
+  }
+  for (const s of all) {
+    if (s.price) continue;
+    const over = prices.find((q) => Math.abs(q.p.x - s.p.x) < WIDE / 2 + 5 && Math.abs(q.p.y - s.p.y) < HIGH / 2 + 7);
+    over ? over.items.push(...s.items) : made.push(s);
+  }
+  state.layouts.set(zoom, { made, stops });
+  return state.layouts.get(zoom);
+}
+
+const below = ([lat, lng], meters) => [lat - meters / 111320, lng];
+
 function draw(state) {
   const { map, data } = state;
   if (!data || !state.ready) return;
-  const street = map.getZoom() >= STREET;
+  const edge = map.getBounds().pad(.1);
   state.marks.clearLayers();
-  state.tiles.setOpacity(street ? .75 : .3);
-  state.areas.eachLayer((x) => x.setStyle({ fillOpacity: street || x.step === null ? 0 : .8, weight: street ? 1.5 : 1, color: street ? "#8a97a5" : "#ffffff" }));
-  map.getContainer().classList.toggle("street", street);
-  street ? drawStreet(state) : drawAreas(state);
-}
-
-/* 區的標籤。會互相蓋住時，房源多的先顯示，其他的放大後再出現。 */
-function drawAreas(state) {
-  const { map, data } = state, taken = [];
-  [...data.areas].filter((a) => a.at && a.count).sort((a, b) => (b.median !== null) - (a.median !== null) || b.count - a.count).forEach((a) => {
-    const p = map.latLngToContainerPoint(a.at), wide = 38, high = 21;
-    if (taken.some((q) => Math.abs(q.x - p.x) < wide * 2 && Math.abs(q.y - p.y) < high * 2)) return;
-    taken.push(p);
-    const price = a.median === null ? "樣本較少" : format.format(a.median);
-    add(state, a.at, icon("area", [["b", price], ["span", a.name]], `${a.name}，中位數 ${price}，${a.count} 間。放大`), () => focus(state, [a]));
-  });
-}
-
-/* 把擠在一起的房源併成一群。每個縮放級數只算一次，拖動時才不會跳來跳去。 */
-function groups(state, zoom) {
-  if (state.groups.has(zoom)) return state.groups.get(zoom);
-  const cells = new Map(), out = [];
-  for (const x of state.data.points) {
-    const p = state.map.project([x[1], x[2]], zoom), key = `${Math.floor(p.x / 60)},${Math.floor(p.y / 44)}`;
-    if (!cells.has(key)) cells.set(key, { x: 0, y: 0, items: [] });
-    const c = cells.get(key), n = c.items.push(x);
-    c.x += (p.x - c.x) / n; c.y += (p.y - c.y) / n;
-  }
-  // 大群先占位置，太近的小群併進去
-  for (const c of [...cells.values()].sort((a, b) => b.items.length - a.items.length)) {
-    const near = out.find((o) => Math.abs(o.x - c.x) < 68 && Math.abs(o.y - c.y) < 50);
-    if (near) near.items.push(...c.items); else out.push(c);
-  }
-  const made = out.map((c) => ({ at: state.map.unproject([c.x, c.y], zoom), items: c.items }));
-  state.groups.set(zoom, made);
-  return made;
-}
-
-function drawStreet(state) {
-  const { map } = state, zoom = map.getZoom(), edge = map.getBounds().pad(.1);
-  for (const { at, items: group } of groups(state, zoom)) {
+  const { made, stops } = layout(state, map.getZoom());
+  for (const { at, items, price } of made) {
     if (!edge.contains(at)) continue;
-    const ids = group.map((x) => x[0]), on = ids.some((x) => state.chosen.has(x)) ? " on" : "";
-    if (group.length === 1) {
-      const [, , , rent, tone] = group[0], text = format.format(rent);
-      add(state, at, icon(`price ${["", "low", "over"][tone]}${on}`, [["b", text]], `${text} 元${["", "，低於行情", "，高於行情"][tone]}`), () => choose(state, ids));
-    } else {
-      const size = group.length > 50 ? " big" : group.length > LIST ? " mid" : "";
-      add(state, at, icon(`group${size}${on}`, [["b", `${group.length} 間`]], `附近有 ${group.length} 間房源`), () => {
-        if (group.length <= LIST || zoom >= 18) choose(state, ids.slice(0, LIST));
-        else map.setView(at, Math.min(18, zoom + 2));
-      });
-    }
+    const ids = items.map((x) => x[0]), on = ids.some((x) => state.chosen.has(x)) ? " on" : "", many = items.length > 1;
+    const [tone, said] = TONES[items[0][4]], text = format.format(items[0][3]);
+    add(state, at, icon(`${price ? "price" : "dot"} ${tone}${on}`, price ? [["span", many ? `${text} 起` : text]] : [], many ? `${items.length} 間，${text} 元起` : `${text} 元${said}`), () => choose(state, ids), price ? 0 : -500);
   }
-}
-
-function focus(state, areas) {
-  const box = L.latLngBounds(areas.flatMap((a) => a.rings.flat()));
-  if (areas.length === 1 && areas[0].at) state.map.setView(areas[0].at, Math.max(STREET, state.map.getBoundsZoom(box)));
-  else state.map.fitBounds(box, { padding: [20, 20] });
+  const still = (at, made, z) => L.marker(at, { icon: made.icon, interactive: false, keyboard: false, zIndexOffset: z }).addTo(state.marks);
+  // 站名擠得下才寫；擠不下的只留方塊，墊在租金下面
+  stops.filter((x) => edge.contains(x.at)).forEach((x) => still(x.at, icon("station", x.named ? [["span", x.name]] : [], x.name), x.named ? 500 : -600));
+  if (data.center) {
+    data.center.rings.forEach(([t, r]) => still(below(data.center.at, r), icon("ring", [["span", t]]), 900));
+    still(data.center.at, icon("place", [["i", ""], ["b", data.center.name]]), 1000);
+  }
 }
 
 /* 從房源頁回來時，停在離開前的位置。條件換了就重新對準。 */
@@ -134,29 +128,33 @@ function recall(place) {
   try { const x = JSON.parse(sessionStorage.getItem(SPOT)); return x && x[0] === place ? x : null; } catch { return null; }
 }
 
+/* 一打開看哪裡：有學校就對準搜尋範圍，沒有就對準選的行政區 */
+function aim(state) {
+  const { map, data } = state;
+  if (data.center) map.fitBounds(L.latLng(data.center.at).toBounds(Math.max(...data.center.rings.map((x) => x[1])) * 2.15));
+  else if (data.areas.length) map.fitBounds(L.latLngBounds(data.areas.flatMap((a) => a.rings.flat())), { padding: [12, 12] });
+  else map.setView(HOME, 12);
+}
+
 export default function ({ data, parentElement, setStateValue }) {
   const root = parentElement.querySelector(".map");
   let state = live.get(root);
   if (!state) { state = create(root, (ids) => setStateValue("picked", ids)); live.set(root, state); }
   state.send = (ids) => setStateValue("picked", ids);
-  const sign = JSON.stringify([data.focus, data.points.length, data.points.slice(0, 40), data.areas.map((a) => [a.median, a.count])]);
+  const place = JSON.stringify([data.center?.name, data.center?.rings, data.areas.map((a) => a.name)]), sign = place + JSON.stringify(data.points);
   if (sign !== state.sign) {
-    const place = JSON.stringify(data.focus), moved = place !== state.place;
-    Object.assign(state, { sign, data, place, chosen: new Set(), groups: new Map() });
+    const moved = place !== state.place;
+    Object.assign(state, { sign, data, place, chosen: new Set(), layouts: new Map() });
     state.areas.clearLayers();
-    data.areas.forEach((a) => {
-      const shape = L.polygon(a.rings, { className: `step step${a.step}`, weight: 1, color: "#ffffff", interactive: false });
-      shape.step = a.step;
-      state.areas.addLayer(shape);
-    });
+    data.areas.forEach((a) => state.areas.addLayer(L.polygon(a.rings, { weight: 2, color: "#2b4f7c", opacity: .6, fill: false, interactive: false })));
+    [...(data.center?.rings ?? [])].reverse().forEach(([, r]) => state.areas.addLayer(L.circle(data.center.at, { radius: r, weight: 1.5, color: "#2b4f7c", opacity: .55, fillColor: "#7fa6d1", fillOpacity: .1, interactive: false })));
     if (moved) {
-      const old = recall(place), areas = data.areas.filter((a) => data.focus.includes(a.name));
-      if (old) state.map.setView([old[1], old[2]], old[3]);
-      else if (areas.length) focus(state, areas);
-      else state.map.setView(HOME, root.clientWidth < 600 ? 11 : 12);
+      const old = recall(place);
+      old ? state.map.setView([old[1], old[2]], old[3]) : aim(state);
     }
     state.ready = true;       // 第一次定位完成前，圖層還沒真正放上去
     draw(state);
+    remember(state);
   }
   return () => { if (!root.isConnected) { state.stop(); live.delete(root); } };
 }

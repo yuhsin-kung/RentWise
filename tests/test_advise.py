@@ -2,6 +2,8 @@ import pytest
 
 from rentwise import advise, risk_ai, ui
 
+NAMES = {k: k for k in advise.WEIGHTS}
+
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
@@ -91,7 +93,7 @@ def test_without_key_program_reasons_remain():
     r = ranked()
     said, note = advise.explain(r, advise.weights_for("近捷運"), 15000)
     assert said is None and "金鑰" in note
-    html = ui.advice(r, None, {}, [(advise.plain_reason(x), advise.plain_watch(x)) for x in r])
+    html = ui.said_box(r, None, {}, [(advise.plain_reason(x), advise.plain_watch(x)) for x in r], NAMES)
     assert "科技大樓" in html and "AI" not in html
 
 
@@ -103,7 +105,7 @@ def test_same_question_is_asked_once():
 
 def test_ai_text_is_escaped_and_codes_become_places():
     r = ranked()
-    html = ui.advice(r, {"opening": "A 好<script>", "homes": {}, "need": [("室友", ["<b>女</b>", "未提供"])], "unknown": True}, {}, [("", "")] * 2)
+    html = ui.said_box(r, {"opening": "A 好<script>", "homes": {}, "need": [("室友", ["<b>女</b>", "未提供"])], "unknown": True}, {}, [("", "")] * 2, NAMES)
     assert "<script>" not in html and "第 1 名好" in html and "&lt;b&gt;女" in html and "看房時再確認" in html
 
 
@@ -133,8 +135,6 @@ def test_extra_needs_are_answered_from_data():
 def test_switch_advice_is_computed():
     assert ("省錢優先", 2) in advise.switches([NEAR, CHEAP], advise.weights_for("近捷運"))
     assert advise.switches([home(1)], advise.WEIGHTS) == []
-    html = ui.advice(ranked(), None, {}, [("", "")] * 2, [("省錢優先", 2), ("空間優先", 2)])
-    assert "若你最重視省錢或空間，也可以考慮第 2 名" in html
 
 
 # ---------- 預算 ----------
@@ -157,14 +157,14 @@ def test_all_over_names_the_cheapest_and_the_gap():
     r = advise.rank([home(1, rent=38000), home(2, rent=22000)], advise.WEIGHTS, 15000)
     place, gap = advise.all_over(r)
     assert place == 1 and gap == r[0]["cost"] - 15000 > 7000
-    html = ui.over_budget(place, gap, "?total=15000")
-    assert "皆超出你的每月預算" in html and "尋找預算內房源" in html and f"{gap:,.0f} 元" in html
+    html = ui.over_budget(gap, "?total=15000")
+    assert "尋找預算內房源" in html and f"{gap:,.0f} 元" in html
     assert advise.all_over(advise.rank([home(1, rent=9000), home(2, rent=22000)], advise.WEIGHTS, 15000)) is None and advise.all_over([]) is None
 
 
 def test_over_budget_is_labelled_and_said_first():
     r = advise.rank([home(1, rent=38000), home(2, rent=16000)], advise.WEIGHTS, 15000)
-    html = ui.advice(r, None, {}, [(advise.plain_reason(x), advise.plain_watch(x)) for x in r])
+    html = "".join(ui.level_mark(x) for x in r)
     assert html.count("不列為優先推薦") == 1 and "超出預算 1" in html
     assert all(advise.plain_watch(x).startswith("每月約") for x in r)
 
@@ -179,7 +179,7 @@ def evenly(opening, need="", homes=None, fit="適合重視空間的租客。"):
     r = advise.rank(homes or [home(1, rent=9000)], EVENLY)
     ai = answer(opening=opening, homes=[dict(code="A", fit=fit)])
     said, _ = advise.explain(r, EVENLY, 15000, need, key="k", call=lambda p, k: (ai, "m"))
-    return said, ui.advice(r, said, {}, [("", "")] * len(r))
+    return said, ui.said_box(r, said, {}, [("", "")] * len(r), NAMES)
 
 
 def test_place_is_written_once():

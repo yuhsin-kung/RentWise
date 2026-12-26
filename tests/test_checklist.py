@@ -71,3 +71,8 @@ def test_does_not_change_the_score():
     score = report.score
     build({}, report)
     assert report.score == score
+
+
+def test_chasing_the_truck_keeps_the_garbage_reminder():
+    assert "garbage" in keys({"description": "【垃圾代收費】需自行追垃圾車"})
+    assert "garbage" not in keys({"description": "垃圾代收"})

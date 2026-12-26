@@ -105,3 +105,16 @@ def test_is_social_housing(service, note, expected):
     ("收取服務費", "", None), ("收取服務費", "成交收取半個月服務費", 10000), ("收取服務費", "免仲介費,省下半個月服務費", None), (None, "", None)])
 def test_service_fee_amount(field, text, expected):
     assert c.parse_service_fee(field, 20000, text) == expected
+
+
+def test_duplicates_survive_missing_description_and_photos():
+    """描述或照片是空的時，pandas 讀出來是 NaN；曾經讓整個每小時更新停住。"""
+    row = dict(description=float("nan"), images=float("nan"))
+    assert c.same_listing(row, row) is False
+    assert c.same_listing({**row, "images": '["a.jpg"]'}, {**row, "images": '["a.jpg"]'}) is True
+
+
+def test_same_photo_on_another_host_counts_as_the_same():
+    a, b = (dict(description=x, images=json.dumps([f"https://img{n}.591.com.tw/house/1.jpg"])) for n, x in ((1, "甲"), (2, "完全不同")))
+    assert c.same_listing(a, b) is True
+    assert c.photo_list('["https://img1.591.com.tw/house/1.jpg", "https://img2.591.com.tw/house/1.jpg"]') == ["https://img1.591.com.tw/house/1.jpg"]

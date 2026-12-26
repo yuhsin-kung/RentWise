@@ -8,6 +8,7 @@ __pycache__/
 *.csv
 *.zip
 *.joblib
+*.pkl*
 租屋資料/
 data/
 crawler.lock

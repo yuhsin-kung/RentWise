@@ -1,11 +1,11 @@
 [theme]
 base = "light"
-primaryColor = "#2a5b93"
+primaryColor = "#2b4f7c"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f1f5f9"
-textColor = "#1f2a36"
-borderColor = "#d9e1e9"
-font = "'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
+secondaryBackgroundColor = "#edf4f9"
+textColor = "#22344a"
+borderColor = "#d8e3ec"
+font = "'Chiron GoRound TC', 'Microsoft JhengHei', sans-serif"
 baseRadius = "10px"
 buttonRadius = "full"
 
