@@ -52,3 +52,32 @@ def test_isolated_path_nearby_does_not_cause_a_detour(tmp_path):
              station_pos=np.array([pos(300, 10)]), station_name=np.array(["中山站"]))
     r = walk.WalkMap(tmp_path / "w.npz").nearest([pos(0, 28)[0]], [pos(0, 28)[1]]).iloc[0]
     assert 300 < r["walk_m"] < 360
+
+
+def draw(path, nodes, ways=(), relations=()):
+    """寫一張很小的地圖檔。"""
+    import osmium
+    small = tmp_file(path)
+    with osmium.SimpleWriter(str(small)) as out:
+        for i, (lat, lon, tags) in nodes.items():
+            out.add_node(osmium.osm.mutable.Node(id=i, location=(lon, lat), tags=tags))
+        for i, (refs, tags) in enumerate(ways, 1):
+            out.add_way(osmium.osm.mutable.Way(id=i, nodes=refs, tags=tags))
+        for i, (members, tags) in enumerate(relations, 1):
+            out.add_relation(osmium.osm.mutable.Relation(id=i, members=members, tags=tags))
+    return small
+
+
+def tmp_file(folder):
+    return folder / "town.osm.pbf"
+
+
+def test_map_file_becomes_a_walkable_network(tmp_path):
+    nodes = {1: (25.030, 121.530, {}), 2: (25.031, 121.530, {}), 3: (25.032, 121.530, {}), 4: (26.5, 121.530, {}),
+             5: (25.0321, 121.530, {"railway": "subway_entrance", "ref": "3"}), 6: (25.0325, 121.530, {"railway": "station", "station": "subway", "name": "捷運測試站"}),
+             7: (25.030, 121.531, {"railway": "station", "name": "火車站"})}
+    ways = [([1, 2, 3], {"highway": "residential"}), ([1, 3], {"highway": "motorway"}), ([3, 4], {"highway": "footway"})]
+    made = tmp_path / "out" / "walk.npz"
+    assert walk.build(draw(tmp_path, nodes, ways), made) == (3, 2, 1, 1)          # 高速公路、範圍外的點和火車站都不算
+    here = walk.WalkMap(made).nearest([25.030], [121.530]).iloc[0]
+    assert here["walk_station"] == "測試" and here["walk_exit"] == "3" and 200 < here["walk_m"] < 270

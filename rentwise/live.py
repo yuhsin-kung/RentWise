@@ -191,10 +191,23 @@ def unpack(content, key, version):
 
 
 def refresh():
-    """有新資料就換上。任何問題都維持目前的資料，不讓網站壞掉。"""
+    """有新資料就換上。第一次要等；之後在背景下載、整理好才換，正在看的人不用等。"""
+    if not os.environ.get(KEY) or time.time() < _state["next"]:
+        return None
+    if _state["version"] is None:
+        return renew()
+    if _lock.locked():          # 已經在換了
+        return None
+    work = threading.Thread(target=renew, daemon=True)
+    work.start()
+    return work
+
+
+def renew():
+    """下載並換上新資料。任何問題都維持目前的資料，不讓網站壞掉。"""
+    from rentwise import store
+
     key = os.environ.get(KEY)
-    if not key:
-        return
     with _lock:
         if time.time() < _state["next"]:
             return
@@ -208,6 +221,8 @@ def refresh():
                 reply.raise_for_status()
                 folder = unpack(reply.content, key, version)
                 old = [x for x in FOLDER.iterdir() if x not in (folder, paths.APP_DB.parent)]
+                if _state["version"] is not None:
+                    store.ready(folder / "app.db")       # 整理兩萬間要一陣子，做完才換
                 use(folder)
                 _state["version"] = version
                 for x in old:

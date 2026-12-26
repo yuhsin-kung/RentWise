@@ -68,6 +68,9 @@
 .chips a { color: var(--main); text-decoration: none; }
 .chips a:not(.clear) { padding: 3px 12px; border-radius: 99px; background: var(--pale); }
 .chips span { margin-left: 8px; }
+.chips .copy, .recent .clear { padding: 3px 0; border: 0; background: none; font: inherit; color: var(--main); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; white-space: nowrap; }
+.hint { margin-top: 10px !important; font-size: 15px; } .hint a { font-weight: 700; color: var(--main); text-underline-offset: 4px; }
+.fold { display: none; }
 .chips .clear { padding: 3px 0; text-decoration: underline; text-underline-offset: 4px; }
 
 /* 收藏頁：四欄對齊，每種資訊固定一行 */
@@ -85,6 +88,7 @@
 .home .rent { font-size: 30px; line-height: 1.3; }
 .home .rent small { font-size: 16px; color: var(--ink); }
 .home:hover .rent { color: var(--main); }
+.home .rent time { float: right; margin-top: 14px; font-size: 14px; font-weight: 400; line-height: 1.4; color: var(--soft); }
 .stApp .home h3 { margin-top: 12px; font-size: 18px; line-height: 1.5; }
 .stApp .home h3, .home .line, .home .hwhere { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stApp .home .line { margin: 4px 0 14px; font-size: 15px; color: var(--soft); }
@@ -148,7 +152,9 @@
 .bill li > :nth-child(2) { color: var(--soft); }
 .bill strong { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
 .bill strong small { display: block; margin: 0; }
-.bill .guess { margin-right: 8px; padding: 1px 7px; border-radius: 6px; background: var(--pale); font-size: 13px; font-weight: 500; color: var(--ink); }
+.bill :is(.sure, .mine) { margin-right: 8px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); font-size: 14px; font-weight: 500; color: var(--soft); }
+.bill .guess { margin-right: 8px; padding: 1px 7px; border-radius: 6px; background: var(--pale); font-size: 14px; font-weight: 500; color: var(--ink); }
+.cost .within { color: var(--low); }
 .cost .meta a { color: var(--main); }
 
 /* 收藏：愛心、右上角入口、並排表格 */
@@ -495,6 +501,43 @@
 .stApp .goods, .stApp .ask-list { margin-top: 12px; padding: 14px 18px; border-radius: var(--round); background: var(--pale); font-size: 15px; }
 .goods b, .ask-list b { margin-right: 12px; }
 .findings ul:last-child li:last-child { border-bottom: 0; padding-bottom: 0; }
+/* 圓餅圖：顏色和比較頁的長條一樣 */
+.pie { --c0: #2b4f7c; --c1: #c9822a; --c2: #2b9d8f; --c3: #9b4f86; display: flex; align-items: center; gap: 32px; margin: 18px 0 12px; }
+.pie > i { flex: none; width: 132px; height: 132px; border-radius: 50%; }
+.pie ul { flex: 1; max-width: 420px; }
+.pie li { display: grid; grid-template-columns: 12px 1fr auto 3em; align-items: center; gap: 10px; padding: 5px 0; font-size: 15px; line-height: 1.5; }
+.pie li i { width: 12px; height: 12px; border-radius: 3px; }
+.pie li small { margin: 0; text-align: right; }
+/* 價格卡片：每月總支出和入住前要準備的 */
+.pay { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--soft) !important; text-decoration: none !important; }
+.pay b { display: block; font-size: 22px; line-height: 1.35; color: var(--ink); white-space: nowrap; }
+.pay:hover b { color: var(--main); }
+.range { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px !important; }
+.range dt { font-size: 14px; font-weight: 400; color: var(--soft); }
+.stApp .range dd { font-size: 14px; color: var(--soft); }
+.stApp .range dd:nth-child(2) { font-size: 20px; font-weight: 700; line-height: 1.4; color: var(--ink); }
+.track s { position: absolute; top: -5px; width: 2px; height: 18px; margin-left: -1px; background: var(--ink); }
+.seen { font-size: 15px; }
+.asks { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 12px 16px; margin-top: 12px; }
+.asks .add { margin-top: 0; padding: 9px 20px; font-size: 15px; justify-self: start; }
+.asks details { padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; font-size: 15px; }
+.asks summary { margin: 0 -16px; padding: 9px 16px; font-weight: 500; color: var(--main); cursor: pointer; }
+.asks details p { padding-bottom: 14px; line-height: 1.8; }
+/* 最近看過 */
+.recent { font-size: 16px; line-height: 1.7; color: var(--ink); }
+.recent:not(:empty) { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
+.recent-top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.stApp .recent h2 { padding: 0; font-size: 22px; line-height: 1.4; color: var(--main); }
+.recent .clear { font-size: 14px; }
+.recent .name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.st-key-recent_seen { position: absolute; height: 0; overflow: hidden; }
+.stLayoutWrapper:has(> .stExpander .st-key-move_box), .stExpander:has(.st-key-move_box) { margin-top: 28px; } .st-key-move_box { padding-top: 6px; } .st-key-move_box .stButton { margin-top: 4px; }
+/* 關於 */
+.about-page { max-width: 760px; padding-bottom: 20px; }
+.about-page section { padding: 26px 0; border-bottom: 1px solid var(--line); }
+.about-page section p { margin-top: 8px; line-height: 1.9; }
+.about-page .go { display: inline-block; margin-top: 22px; padding: 11px 24px; border-radius: 14px; background: var(--main); color: #fff !important; font-weight: 700; text-decoration: none !important; }
+.footer .more-links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 8px; }
 .cost .share { margin-top: 12px; }
 /* 收起來的說明，和 Streamlit 的展開框長得一樣 */
 .stApp .grant details, .cost details, .reasons { margin-top: 12px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; font-size: 15px; }
@@ -560,7 +603,7 @@
   :root { --edge: 16px; }
   .brand { padding: 10px 0 6px; }
   .stApp .brand img { height: 34px; }
-  .stMain:has(.hero) { background: linear-gradient(var(--pale) 222px, #fff 222px) no-repeat local; }
+  .stMain:has(.hero) { background: linear-gradient(var(--pale) 190px, #fff 190px) no-repeat local; }
   .hero { gap: 8px; height: 104px; }
   .stApp .hero h1 { font-size: 22px; white-space: nowrap; }
   .hero div p { font-size: 15px; line-height: 1.5; }
@@ -571,7 +614,31 @@
   .home { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .home .photo { height: 200px; }
   .home .badge { top: 158px; }
-  .stElementContainer:has(.nav) { position: static; width: 100%; }
+  /* 主要功能固定在最下面，拇指按得到 */
+  .stElementContainer:has(.nav) { position: static; width: 100%; height: 0; }
+  .stElementContainer:has(.nav) .nav { position: fixed; inset: auto 0 0; z-index: 90; display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; font-size: 14px; line-height: 1.4; }
+  .stElementContainer:has(.nav) .nav.public { padding-right: 118px; }          /* 公開版右下角是平台的按鈕，讓開才按得到 */
+  .nav a { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 3px 0; }
+  .nav a > span { display: none; }
+  .nav a::before { content: ""; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+  .nav a::after { content: attr(data-short); }
+  .nav a[aria-current] { font-weight: 700; }
+  .nav a:nth-child(1)::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16 16l5 5'/%3E%3C/svg%3E"); }
+  .nav a:nth-child(2)::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.6 5.600 6 .800-4.400 4.200 1.100 6.100L12 16.700 6.700 19.700l1.100-6.100L3.400 9.400l6-.800Z'/%3E%3C/svg%3E"); }
+  .nav a:nth-child(3)::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6ZM9 12l2.200 2.200L15.500 10'/%3E%3C/svg%3E"); }
+  .nav a:nth-child(4)::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h16M7 20v-7M12 20V6M17 20v-10'/%3E%3C/svg%3E"); }
+  .nav a:nth-child(5)::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20.500 4 12.600a5 5 0 0 1 7.100-7.100l.900.900.900-.900a5 5 0 0 1 7.100 7.100z'/%3E%3C/svg%3E"); }
+  .nav b { position: absolute; left: calc(50% + 5px); top: -1px; margin: 0; padding: 0 6px; font-size: 12px; }
+  /* 看地圖時，搜尋條件先收起來 */
+  .fold { display: block; width: 100%; margin: 6px 0; padding: 11px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; font: inherit; font-weight: 700; text-align: left; color: var(--main); }
+  .fold::after { content: "打開"; float: right; font-weight: 400; }
+  .fold[aria-expanded="true"]::after { content: "收起"; }
+  .stMain:has(.fold[aria-expanded="false"]) :is(.st-key-search, .st-key-quick, .stElementContainer:has(.chips)) { display: none; }
+  .home time { font-size: 14px; }
+  .asks { grid-template-columns: 1fr; }
+  .pie { gap: 18px; } .pie > i { width: 96px; height: 96px; }
+  .range { gap: 14px; } .stApp .range dd:nth-child(2) { font-size: 17px; }
+  .recent .near .name { -webkit-line-clamp: 1; }
   .st-key-search { padding: 4px; border-radius: 16px; }
   .st-key-search .stHorizontalBlock { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .st-key-search .stColumn { width: auto; min-width: 0; flex: 1 1 0; }
@@ -585,7 +652,7 @@
   .st-key-quick .stPopover button { padding: 0 11px; }
   .st-key-quick .stPopover button > div > div:last-child { display: none; }
   .st-key-want button { padding-inline: 11px; }
-  .stMainBlockContainer { padding-bottom: 96px; }          /* 公開版右下角有平台的浮動按鈕，捲到底才不會擋到字 */
+  .stMainBlockContainer { padding-bottom: 110px; }         /* 下面的選單不要擋到字 */
   .st-key-bar { margin: 8px 0; gap: 8px; }
   .stApp .count { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; font-size: 16px; }
   .stApp .count small { margin-left: 0; }
@@ -593,7 +660,6 @@
   .st-key-bar > :first-child { flex: 0 0 100% !important; }
   .st-key-bar > .st-key-sort { flex: 0 1 190px !important; margin-left: auto; }
   .st-key-bar .st-key-view button { padding: 4px 10px; }
-  .stElementContainer:has(.nav) .nav { display: flex; justify-content: space-between; margin: 0 0 4px; font-size: 15px; }
   .part-of { display: inline-block; }
   .rows { gap: 28px 14px; }
   .nav a + a { margin-left: 0; }
@@ -632,14 +698,12 @@
   .st-key-market_box .stColumn:first-child { flex-basis: 100%; }
 }
 @media (max-width: 360px) {
-  .nav a > span { display: none; }
-  .nav a::before { content: attr(data-short); }
   .stApp .hero h1 { font-size: 20px; }
   .hero div p { font-size: 14px; white-space: nowrap; }
   .st-key-bar > .st-key-sort { flex-basis: 164px !important; }
   .owl { width: 64px; height: 64px; margin: 0 0 -3.2px auto; }
 }
-@media (max-width: 400px) {
-  .stElementContainer:has(.nav) .nav { font-size: 14px; }
-  .nav b { margin-left: 3px; padding: 0 6px; font-size: 12px; }
-}
+/* 上傳元件的英文換成中文 */
+.st-key-move_box [data-testid="stFileUploaderDropzone"] button p { font-size: 0; }
+.st-key-move_box [data-testid="stFileUploaderDropzone"] button p::after { content: "選擇檔案"; font-size: 14px; }
+.st-key-move_box [data-testid="stFileUploaderDropzoneInstructions"] { display: none; }

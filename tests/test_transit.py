@@ -63,3 +63,32 @@ def test_every_station_is_on_a_line_in_travel_order():
     assert stops == set(transit.places()) - set(transit.SCHOOLS) and len(transit.popular()) == 8
     blue = lines["板南線"]
     assert {blue[0], blue[-1]} == {"捷運南港展覽館站", "捷運頂埔站"} and abs(blue.index("捷運板橋站") - blue.index("捷運府中站")) == 1
+
+
+def draw(path, nodes, ways=(), relations=()):
+    """寫一張很小的地圖檔。"""
+    import osmium
+    small = tmp_file(path)
+    with osmium.SimpleWriter(str(small)) as out:
+        for i, (lat, lon, tags) in nodes.items():
+            out.add_node(osmium.osm.mutable.Node(id=i, location=(lon, lat), tags=tags))
+        for i, (refs, tags) in enumerate(ways, 1):
+            out.add_way(osmium.osm.mutable.Way(id=i, nodes=refs, tags=tags))
+        for i, (members, tags) in enumerate(relations, 1):
+            out.add_relation(osmium.osm.mutable.Relation(id=i, members=members, tags=tags))
+    return small
+
+
+def tmp_file(folder):
+    return folder / "town.osm.pbf"
+
+
+def test_map_file_becomes_metro_lines(tmp_path):
+    import json
+    stop = lambda lat, name: (lat, 121.53, {"name": name})
+    nodes = {1: stop(25.03, "捷運甲站"), 2: stop(25.04, "乙"), 3: stop(25.05, "丙站"), 4: stop(26.5, "範圍外")}
+    route = [([("n", n, "stop") for n in (1, 2, 3, 4)], {"type": "route", "route": "subway", "ref": "R"}), ([("n", 1, "stop")], {"type": "route", "route": "bus", "ref": "9"})]
+    made = tmp_path / "out" / "metro.json"
+    stations, links = transit.build(draw(tmp_path, nodes, (), route), made)
+    data = json.loads(made.read_text(encoding="utf-8"))
+    assert (stations, links) == (3, 2) and {x[0] for x in data["stations"]} == {"甲", "乙", "丙"} and all(x[1] == "R" for x in data["stations"])

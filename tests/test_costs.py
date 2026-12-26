@@ -129,3 +129,26 @@ def test_monthly_uses_what_the_owner_wrote():
     basis = {x["name"]: x["basis"] for x in month["lines"]}
     assert "台水台電住戶均攤" in basis["電費"] and "未提供" not in basis["電費"]
     assert {x["name"]: x["normal"] for x in costs.monthly({"rent": 7000, "kind": "雅房", "description": "水費每人200元"})["lines"]}["水費"] == 200
+
+
+def test_commute_laundry_and_water_are_counted_only_when_filled():
+    f = home()
+    plain, full = costs.monthly(f), costs.monthly(f, days=5, fare=60, wash=4, extra=500, tap=10)
+    names = {x["name"]: x for x in full["lines"]}
+    assert not {"通勤", "洗衣", "其他費用"} & {x["name"] for x in plain["lines"]}
+    assert round(names["通勤"]["normal"]) == 1300 and names["洗衣"]["normal"] == 4 * costs.WASH and names["其他費用"]["normal"] == 500
+    assert (names["通勤"]["kind"], names["洗衣"]["kind"]) == (costs.MINE, costs.GUESS)
+    guess = costs.monthly({"rent": 7000, "kind": "雅房", "description": ""}, tap=10)
+    assert round(line(guess, "水費")["normal"] - costs.WATER, 1) == round(4 * costs.TAP_PRICE, 1)
+    fixed = {"rent": 7000, "kind": "雅房", "description": "水費每人200元"}
+    assert line(costs.monthly(fixed, tap=20), "水費")["normal"] == 200                # 房東寫了固定金額，用水量不影響
+
+
+def test_cost_box_says_where_each_amount_comes_from():
+    from rentwise import ui
+    f = home()
+    month = costs.monthly(f, days=5)
+    html = ui.cost_box(f, month, costs.move_in(f), 10000)
+    assert "conic-gradient" in html and "是刊登寫的" in html and "是你自己填的" in html and "比你的預算 10,000 元多" in html
+    assert all(f">{x}</b>" in html for x in ("刊登", "估算", "自填"))
+    assert "在你的預算 99,000 元以內" in ui.cost_box(f, month, costs.move_in(f), 99000) and "你的預算" not in ui.cost_box(f, month, costs.move_in(f))

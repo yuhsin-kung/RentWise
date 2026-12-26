@@ -421,8 +421,8 @@ def test_costs_follow_the_inputs(db):
     assert "每月花費" in before and "搬進去第一個月" in before and "每月約 16," in before
     app.slider(key="hot").set_value(600).run()
     app.number_input(key="extra").set_value(5000).run()
-    assert "交通及其他費用" in page(app) and "每月約 2" in page(app)
-    assert "交通及其他費用" in page(open_app(id="1", extra="1200"))
+    assert "通勤、洗衣和其他" in page(app) and "每月約 2" in page(app)
+    assert "通勤、洗衣和其他" in page(open_app(id="1", extra="1200"))
 
 
 def test_advice_ranks_saved_homes_and_only_calls_ai_on_click(db, monkeypatch):
@@ -853,3 +853,65 @@ def test_stale_note_appears_after_a_day(monkeypatch):
     assert ui.stale("2026/12/26 12:30", now) == "" and "已經 2 天沒有更新" in ui.stale("2026/12/25 11:00", now)
     monkeypatch.setattr(paths, "FAKE", True)
     assert ui.stale("2026/01/01 00:00", now) == "" and "更新" not in ui.count(3, "", "2026/01/01 00:00")
+
+
+# ---------- 關鍵字、最近看過、關於、分享 ----------
+
+def test_words_narrow_the_list_and_every_count(db):
+    everything = page(open_app())
+    app = open_app(q="測試")
+    html = page(app)
+    total = int(re.search(r"(\d+) 間符合", html)[1])
+    assert total == 4 and "5 間符合" in everything and "「測試」" in html and "q=" not in re.search(r'href="([^"]*)" aria-label="拿掉「「測試」」"', html)[1]
+    assert "1 間符合" in page(open_app(q="金山南路 測試套房9"))                 # 空格分開的每個詞都要有
+    none = page(open_app(q="<b>沒有這條路</b>"))
+    assert "目前沒有符合條件的房源" in none and "<b>沒有這條路" not in none
+    app.text_input(key="q").set_value("測試套房2").run()
+    assert not app.exception and "1 間符合" in page(app)
+
+
+def test_words_accept_both_ways_of_writing_taiwan_and_suggest_the_school(db):
+    app = open_app(q="臺大")
+    assert "改用通勤時間找" in page(app) and "0 間符合" in page(app)
+    assert "改用通勤時間找" not in page(open_app(q="金山南路"))
+
+
+def test_share_button_and_fold(db):
+    assert "data-copy" not in page(open_app()) and "複製搜尋連結" in page(open_app(kind="雅房"))
+    assert "data-fold" in page(open_app(view="地圖", to="台大（國立臺灣大學）")) and "data-fold" not in page(open_app(view="地圖"))
+
+
+def test_detail_shows_totals_dates_and_questions(db):
+    html = page(open_app(id="1", days="5"))
+    assert "每月總支出約" in html and "入住前要準備約" in html and "12/20 刊登" in html and "行情區間" in html and "預估的中間值" in html
+    assert "可以申請租金補貼嗎？" in html and "電費怎麼算" in html and 'data-copy="您好' in html and "你的預算" not in html
+    assert "比你的預算 9,000 元多" in page(open_app(id="1", budget="9000"))
+    bad = page(open_app(id="3"))
+    assert "<img src=x" not in bad and "onerror=alert(1)>" not in bad
+
+
+def test_about_page_is_honest_about_ai_and_data(db, monkeypatch):
+    html = page(open_app(page="about"))
+    assert all(f'id="at-{x}"' in html for x in ("project", "data", "limit", "privacy", "report")) and "這台電腦" in html and "Google Gemini" in html
+    assert "?page=about#at-privacy" in page(open_app())
+    monkeypatch.setattr(paths, "DEMO", True)
+    public = ui.about("今天", 10, ai=False)
+    assert "你的瀏覽器" in public and "沒有開放 AI 功能" in public and "Streamlit" in public
+    monkeypatch.setattr(paths, "FAKE", True)
+    assert "591" not in ui.about("今天", 10, ai=False)
+
+
+def test_saved_page_keeps_what_was_saved(db):
+    from rentwise import favorites
+    favorites.toggle(1, 15000, "x"), favorites.toggle(999, 5000, "下架的")
+    app = open_app(page="saved")
+    html = page(app)
+    assert "收藏後漲了 1,000 元" in html and "收藏時 5,000 元" in html and re.search(r"\d+/\d+ 收藏</span>", html) and app.get("download_button")
+
+
+def test_recommendations_say_what_to_give_up():
+    from rentwise import quiz
+    score = {"預算": 90, "近捷運": 10, "空間": 20, "設備": 80, "安心": 90}
+    assert quiz.misses({"subsidy": None, "monthly_silent": "管理費"}, score, "台大") == ["通勤較久", "空間較小", "沒寫能不能租補", "沒寫管理費"]
+    from rentwise import subsidy
+    assert quiz.misses({"subsidy": subsidy.YES}, dict.fromkeys(score, 90), "") == []

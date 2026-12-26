@@ -9,7 +9,7 @@ import pytest
 import requests
 from cryptography.fernet import Fernet
 
-from rentwise import live, paths, risk_ai, ui
+from rentwise import live, paths, risk_ai, store, ui
 
 
 @pytest.mark.parametrize("text", [
@@ -91,7 +91,38 @@ class Host:
         return self.reply(self.content)
 
 
+def refresh():
+    """網站是在背景換資料，測試等它做完再看。"""
+    if work := live.refresh():
+        work.join(30)
+
+
+def test_new_listings_are_ready_before_visitors_see_them(source, monkeypatch):
+    """之後的更新在背景做，整理好才換；整理失敗就維持原本的。"""
+    key = Fernet.generate_key()
+    host, clock, seen = Host(live.pack(key)[0]), [1000.0], []
+    monkeypatch.setattr(live.requests, "head", host.head)
+    monkeypatch.setattr(live.requests, "get", host.get)
+    monkeypatch.setattr(live.time, "time", lambda: clock[0])
+    monkeypatch.setattr(store, "ready", lambda path: seen.append((path, paths.APP_DB)))
+    monkeypatch.setenv(live.KEY, key.decode())
+    refresh()
+    first = paths.APP_DB
+    assert not seen                                   # 第一次開站沒有舊資料可看，直接換
+    host.version, clock[0] = "v2", clock[0] + live.CHECK + 1
+    refresh()
+    assert [old for _, old in seen] == [first] and paths.APP_DB == seen[0][0] != first
+
+    def broken(path):
+        raise ValueError("整理失敗")
+    monkeypatch.setattr(store, "ready", broken)
+    now, host.version, clock[0] = paths.APP_DB, "v3", clock[0] + live.CHECK + 1
+    refresh()
+    assert paths.APP_DB == now
+
+
 def test_refresh_swaps_in_real_listings(source, monkeypatch):
+    monkeypatch.setattr(store, "ready", lambda path: None)
     key = Fernet.generate_key()
     content, count = live.pack(key)
     assert count == 1 and b"SQLite" not in content
@@ -100,22 +131,22 @@ def test_refresh_swaps_in_real_listings(source, monkeypatch):
     monkeypatch.setattr(live.requests, "get", host.get)
     monkeypatch.setattr(live.time, "time", lambda: clock[0])
     monkeypatch.delenv(live.KEY, raising=False)
-    live.refresh()
+    refresh()
     assert paths.FAKE and not host.gets                          # 沒有金鑰就維持虛構房源
     monkeypatch.setenv(live.KEY, key.decode())
-    live.refresh()
+    refresh()
     first = paths.APP_DB
     assert not paths.FAKE and first != local and len(rows(first)) == 1 and paths.MODEL_FILE.read_bytes() == b"model"
     assert abs(first.stat().st_mtime - local.stat().st_mtime) < 2     # 顯示的是資料時間，不是下載時間
-    live.refresh()
+    refresh()
     clock[0] += live.CHECK + 1
-    live.refresh()
+    refresh()
     assert host.gets == 1                                        # 沒有新版就不重新下載
     host.version, clock[0] = "v2", clock[0] + live.CHECK + 1
-    live.refresh()
+    refresh()
     assert host.gets == 2 and paths.APP_DB != first and first.exists()   # 上一版先留著，給還在看的人
     host.broken, now, clock[0] = True, paths.APP_DB, clock[0] + live.CHECK + 1
-    live.refresh()
+    refresh()
     assert paths.APP_DB == now and not paths.FAKE
 
 

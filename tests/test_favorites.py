@@ -82,3 +82,21 @@ def test_add_to_compare_saves_first_and_respects_the_limit():
         favorites.toggle(n)
     assert favorites.add_to_compare(9) == favorites.FULL and favorites.add_to_compare(20) == favorites.FULL
     assert 20 not in favorites.saved()                           # 放滿時不會偷偷收藏
+
+
+def test_export_then_import_on_another_computer(tmp_path, monkeypatch):
+    for n in range(1, 4):
+        favorites.toggle(n, 9000 + n, f"房{n}")
+    text = favorites.export()
+    monkeypatch.setattr(paths, "FAVORITES_DB", tmp_path / "other.db")
+    favorites.toggle(3, 5000, "本來就有")
+    assert favorites.merge(text) == 2 and favorites.merge(text) == 0
+    kept = favorites.saved()
+    assert set(kept) == {1, 2, 3} and kept[3]["rent"] == 5000 and kept[1]["title"] == "房1"          # 已經有的不蓋掉
+
+
+def test_import_keeps_the_comparison_limit_and_rejects_other_files():
+    import json
+    favorites.merge(json.dumps([[n, "2026-12-01", 1, "x", 1] for n in range(1, 9)]))
+    assert sum(x["compared"] for x in favorites.saved().values()) == favorites.MOST
+    assert all(favorites.merge(x) is None for x in ("", "不是檔案", "{}", '[["1; DROP TABLE favorites"]]'))

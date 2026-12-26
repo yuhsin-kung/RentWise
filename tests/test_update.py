@@ -296,3 +296,33 @@ def test_failed_update_is_not_published(steps, monkeypatch):
     with pytest.raises(SystemExit):
         update.main()
     assert "publish" not in steps
+
+
+def test_model_age_counts_days(tmp_path, monkeypatch):
+    import os
+    import time
+    monkeypatch.setattr(train, "MODEL_FILE", tmp_path / "m.joblib")
+    assert update.model_age_days() == float("inf")
+    (tmp_path / "m.joblib").touch()
+    os.utime(tmp_path / "m.joblib", (time.time() - 3 * 86400,) * 2)
+    assert 2.9 < update.model_age_days() < 3.1
+
+
+def test_runs_without_a_window_and_logs_to_a_file(steps, monkeypatch, tmp_path):
+    """排程用 pythonw 執行，沒有畫面，紀錄要寫進檔案；太大就重開一份。"""
+    log = tmp_path / "data" / "update.log"
+    monkeypatch.setattr(update, "LOG_FILE", log)
+    monkeypatch.setattr(update.sys, "argv", ["update", "--minutes", "5"])
+    errors = update.sys.stderr
+    for before in ("", "舊紀錄" * 700_000):
+        log.parent.mkdir(exist_ok=True)
+        log.write_text(before, encoding="utf-8")
+        monkeypatch.setattr(update.sys, "stdout", None)
+        try:
+            update.main()
+        finally:
+            update.sys.stdout.close()
+            update.sys.stderr = errors
+        text = log.read_text(encoding="utf-8")
+        assert "更新完成" in text and "舊紀錄" not in text
+    monkeypatch.undo()

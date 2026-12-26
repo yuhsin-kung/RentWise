@@ -131,10 +131,11 @@ def ruler(f, rating):
     at = lambda rent: min(98.5, max(1.5, (rent / predicted - 1 + SPAN) / (2 * SPAN) * 100))
     here, a, b = at(f["rent"]), at(low), at(high)
     side = "start" if here < 12 else "end" if here > 88 else "mid"
-    return (f'<div class="ruler {tone}">{verdict_line(f, rating)}<p>條件相近的房源，開價通常介於 {number(low)}～{number(high)} 元。這間的開價{percent_text(f["rent"] / predicted - 1)}。</p>'
+    return (f'<div class="ruler {tone}">{verdict_line(f, rating)}<dl class="range"><div><dt>行情區間</dt><dd>{number(low)}～{number(high)} 元</dd><dd>條件相近的房源，多半開在這個範圍</dd></div>'
+            f'<div><dt>預估的中間值</dt><dd>{number(predicted)} 元</dd><dd>這間的開價{percent_text(f["rent"] / predicted - 1)}</dd></div></dl>'
             f'<div class="track"><b class="{side}" style="left:{here:.1f}%">{number(f["rent"])} 元</b><i class="low" style="left:0;width:{a:.1f}%"></i>'
             f'<i class="mid" style="left:{a:.1f}%;width:{b - a:.1f}%"></i><i class="high" style="left:{b:.1f}%;width:{100 - b:.1f}%"></i>'
-            f'<u style="left:{here:.1f}%"></u><span style="left:{a:.1f}%">{number(low)}</span><span style="left:{b:.1f}%">{number(high)}</span></div>'
+            f'<s style="left:{at(predicted):.1f}%" title="預估的中間值"></s><u style="left:{here:.1f}%"></u><span style="left:{a:.1f}%">{number(low)}</span><span style="left:{b:.1f}%">{number(high)}</span></div>'
             '<p class="ends"><span>低於行情</span><span>高於行情</span></p></div>')
 
 
@@ -213,16 +214,48 @@ def amount(value):
     return number(round(value, -1))
 
 
+KINDS = {costs.SURE: ("sure", "刊登"), costs.GUESS: ("guess", "估算"), costs.MINE: ("mine", "自填")}
+
+
+def came_from(lines):
+    """每月支出裡，多少是刊登寫的、多少是估的。"""
+    total = lambda kind: sum(x["normal"] * 8 + x["summer"] * 4 for x in lines if x["kind"] == kind) / 12
+    parts = [f"{amount(total(kind))} 元{text}" for kind, text in ((costs.SURE, "是刊登寫的"), (costs.GUESS, "是系統估算"), (costs.MINE, "是你自己填的")) if round(total(kind), -1)]
+    return f'<p class="meta">其中 {"，".join(parts)}。</p>'
+
+
 def cost_lines(lines):
     out = ""
     for name, value, basis, kind, hot in lines:
-        tag = '<b class="guess">估</b>' if kind == costs.GUESS else ""
+        tag = f'<b class="{KINDS[kind][0]}">{KINDS[kind][1]}</b>'
         more = f"<small>夏天 {amount(hot)}</small>" if hot is not None and round(hot, -1) != round(value, -1) else ""
         out += f'<li><span>{e(name)}</span><span>{tag}{e(basis)}</span><strong>{amount(value)} 元{more}</strong></li>'
     return f'<ul class="bill">{out}</ul>'
 
 
-def cost_box(f, month, start):
+def budget_note(month, budget):
+    """設定過預算才提醒。budget 是 None 就不寫。"""
+    if budget is None:
+        return ""
+    gap = round(month["average"], -1) - budget
+    return f'<p class="warn">比你的預算 {number(budget)} 元多 {number(gap)} 元。</p>' if gap > 0 else f'<p class="within">在你的預算 {number(budget)} 元以內。</p>'
+
+
+def pie(lines):
+    """每月支出圓餅圖，旁邊寫金額和占比。"""
+    parts = [(i, name, v) for i, (name, v) in enumerate(spending(lines)) if round(v, -1)]
+    total, start, turns, rows = sum(v for *_, v in parts), 0, [], ""
+    if not total:
+        return ""
+    for i, name, v in parts:
+        end = start + v / total * 100
+        turns.append(f"var(--c{i}) {start:.1f}% {end:.1f}%")
+        rows += f'<li><i class="p{i}"></i><span>{e(name)}</span><b>{amount(v)} 元</b><small>{v / total * 100:.0f}%</small></li>'
+        start = end
+    return f'<div class="pie"><i style="background:conic-gradient({",".join(turns)})"></i><ul>{rows}</ul></div>'
+
+
+def cost_box(f, month, start, budget=None):
     each = "每人" if month["people"] > 1 else ""
     after = f'<p class="after">若領取全額租補，每月可少付 {number(month["grant"])} 元，預估支出約為 <b>{amount(month["average"] - month["grant"])} 元</b>。</p>' if month["grant"] else ""
     if month["people"] > 1 and f.get("subsidy") == subsidy.YES:
@@ -230,9 +263,9 @@ def cost_box(f, month, start):
     cut = '<p class="warn">開價已扣除補助。若未取得補助，實際租金會更高。</p>' if f.get("after_subsidy") else ""
     unknown = lambda names: f'<p class="meta">刊登內容未列出{e("、".join(names))}，本次試算尚未計入。建議簽約前確認金額。</p>' if names else ""
     lines = cost_lines([(x["name"], x["normal"], x["basis"], x["kind"], x["summer"]) for x in month["lines"]])
-    return (f'<div class="cost"><p class="total">{each}每月約 {amount(month["average"])} 元</p>'
-            f'<p class="meta">平時每月約 {amount(month["normal"])} 元，夏季（6～9 月）每月約 {amount(month["summer"])} 元，全年約 {amount(month["year"])} 元。</p>{share_bar(month["lines"])}{share_key([month])}{after}{cut}'
-            f'<details><summary>每一筆怎麼算</summary>{lines}{unknown(month["silent"])}<p class="meta">標示「估」的金額依一般用量推算，實際費用以帳單為準。電費依台電 114 年 10 月起的<a href="{costs.SOURCE}">住宅電價</a>試算。</p></details>'
+    return (f'<div class="cost"><p class="total">{each}每月約 {amount(month["average"])} 元</p>{budget_note(month, budget)}'
+            f'<p class="meta">平時每月約 {amount(month["normal"])} 元，夏季（6～9 月）每月約 {amount(month["summer"])} 元，全年約 {amount(month["year"])} 元。</p>{pie(month["lines"])}{came_from(month["lines"])}{after}{cut}'
+            f'<details><summary>每一筆怎麼算</summary>{lines}{unknown(month["silent"])}<p class="meta">「刊登」是刊登內容寫明的，「估算」依一般用量推算，實際費用以帳單為準。電費依台電 114 年 10 月起的<a href="{costs.SOURCE}">住宅電價</a>試算。</p></details>'
             f'<details><summary>搬進去第一個月，{each}要準備約 {amount(start["total"])} 元</summary>{cost_lines([(*x, None) for x in start["lines"]])}{unknown(start["silent"])}</details></div>')
 
 
@@ -252,7 +285,7 @@ def heart(f, saved):
     return f'<button class="heart" type="button" data-act="save:{f["id"]}" aria-pressed="{"true" if saved else "false"}" aria-label="收藏這間"></button>'
 
 
-PARTS = [("租金", ("租金",)), ("管理費", ("管理費",)), ("水電、瓦斯、網路", ("電費", "水費", "瓦斯", "網路")), ("交通及其他費用", ("交通及其他費用",))]
+PARTS = [("租金", ("租金",)), ("管理費", ("管理費",)), ("水電、瓦斯、網路", ("電費", "水費", "瓦斯", "網路")), ("通勤、洗衣和其他", ("通勤", "洗衣", "其他費用"))]
 
 
 PAGES = [("", "房源搜尋", "找房"), ("match", "個人推薦", "推薦"), ("check", "租屋避雷", "避雷"), ("market", "租屋行情", "行情"), ("saved", "我的收藏", "收藏")]          # 最後是很窄的手機用的短名
@@ -262,7 +295,7 @@ def nav(total, here, links):
     """右上角的入口。here 是目前在哪一頁，詳細頁是 None。links：{頁面: 網址}，已經帶著搜尋條件。"""
     current = ' aria-current="page"'
     items = "".join(f'<a href="{e(links[key])}"{current if here == key else ""} data-short="{short}" aria-label="{name}"><span>{name}</span>{f"<b>{total}</b>" if key == "saved" and total else ""}</a>' for key, name, short in PAGES)
-    return f'<nav class="nav" aria-label="主要功能">{items}</nav>'
+    return f'<nav class="nav{" public" if paths.DEMO else ""}" aria-label="主要功能">{items}</nav>'
 
 
 def cost_brief(month):
@@ -280,9 +313,14 @@ def against_market(rent, place, s):
     return lead(f"{place}的開價多半在 {number(s['low'])}～{number(s['high'])} 元，中位數為 {number(s['middle'])} 元。這間的租金{side}。")
 
 
+def spending(lines):
+    """每月平均花在哪幾類。回傳 [(名稱, 金額)]，順序和 PARTS 一樣。"""
+    return [(name, sum(x["normal"] * 8 + x["summer"] * 4 for x in lines if x["name"] in members) / 12) for name, members in PARTS]
+
+
 def share_bar(lines, top=None):
     """每月支出由哪些錢組成。top 是比較時最貴的那間，讓長度可以互相比。"""
-    parts = [(name, sum(x["normal"] * 8 + x["summer"] * 4 for x in lines if x["name"] in members) / 12) for name, members in PARTS]
+    parts = spending(lines)
     total = sum(v for _, v in parts)
     if not total:
         return ""
@@ -418,9 +456,15 @@ def compare_button(f, on):
     return f'<button type="button" class="add" data-act="compare:{f["id"]}" aria-pressed="{"true" if on else "false"}">{"已加入比較" if on else "加入比較"}</button>'
 
 
+def day(text):
+    """日期只寫月和日，例如 12/19；不是日期就空著。"""
+    m = re.match(r"\d{4}-(\d\d)-(\d\d)", str(text or ""))
+    return f"{int(m[1])}/{int(m[2])} " if m else ""
+
+
 def gone(items):
     """已經下架的收藏。items：[(編號, 收藏時的資料)]"""
-    body = "".join(f'<li><span>{e(" ".join(SYMBOLS.sub(" ", risk.mask(x["title"] or "")).split()) or n)}</span>{f"<span>{number(x['rent'])} 元</span>" if x["rent"] else ""}'
+    body = "".join(f'<li><span>{e(" ".join(SYMBOLS.sub(" ", risk.mask(x["title"] or "")).split()) or n)}</span>{f"<span>收藏時 {number(x['rent'])} 元</span>" if x["rent"] else ""}{f"<span>{day(x['saved_at'])}收藏</span>" if day(x["saved_at"]) else ""}'
                    f'<button type="button" class="out" data-act="save:{n}">取消收藏</button></li>' for n, x in items)
     return f'<div class="gone"><ul>{body}</ul></div>'
 
@@ -506,7 +550,7 @@ def card(f, rating, href, saved=False, total=False, mates=False):
     """首頁的一間：照片在左、文字在右，只放挑房時先看的。total、mates：正在用每月總支出或室友找房時，才各多一行。"""
     facts = "".join(f"<span>{e(x)}</span>" for x in (f["kind"], ping_text(f.get("ping")), f.get("layout"), floor_text(f).replace("／共 ", "/").replace(" 樓/", "/")) if x)
     place = f["district"] + re.sub(r"[0-9０-９之\-]+號.*", "", f.get("road") or "")
-    return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small></p>'
+    return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small>{f"<time>{day(f.get('posted_at'))}刊登</time>" if day(f.get("posted_at")) else ""}</p>'
             f'{monthly_line(f) if total else ""}{tags(f, rating)}{too_low(rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
             f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}</div></a></div>')
 
@@ -538,11 +582,16 @@ def stay(params):
     return {k: params[k] for k in ("page", "view") if params.get(k)}
 
 
+def fold():
+    """手機看地圖時，搜尋條件先收起來，按了才打開。寬畫面不顯示這顆按鈕。"""
+    return '<button type="button" class="fold" data-fold aria-expanded="false">搜尋條件</button>'
+
+
 def chips(params, chosen):
     """收在選單裡、從外面看不到的條件，列出來並可以逐一拿掉。chosen：(網址參數, 值, 顯示文字)；值是 None 就整項拿掉。"""
     off = lambda key, value: link(params, **{key: None}) if value is None else without(params, key, value)
     items = "".join(f'<a href="{e(off(key, value))}" aria-label="拿掉「{e(text)}」">{e(text)}<span>×</span></a>' for key, value, text in chosen)
-    return f'<div class="chips">{items}<a class="clear" href="{e(link(stay(params)))}">清除全部條件</a></div>'
+    return f'<div class="chips">{items}<a class="clear" href="{e(link(stay(params)))}">清除全部條件</a><button type="button" class="copy" data-copy="">複製搜尋連結</button></div>'
 
 
 def hero(total, low, href):
@@ -602,7 +651,14 @@ def all_photos(listing):
 
 
 def summary(f):
-    return f'<div class="summary"><h1>{e(title_of(f))}</h1><p>{e(f.get("address") or f["district"])}・{e(walk_text(f, exit_no=True))}</p>{commute_line(f)}{badge(f)}</div>'
+    return f'<div class="summary"><h1>{e(title_of(f))}</h1><p>{e(f.get("address") or f["district"])}・{e(walk_text(f, exit_no=True))}</p>{commute_line(f)}{seen(f)}{badge(f)}</div>'
+
+
+def seen(f):
+    """什麼時候刊登、最近一次在 591 看到的時間。"""
+    last = str(f.get("last_seen_at") or "")
+    parts = [f"{day(f.get('posted_at'))}刊登" if day(f.get("posted_at")) else "", f"{day(last)}{last[11:16]} 確認還在 591 上" if day(last) and not paths.FAKE else ""]
+    return f'<p class="seen">{e("，".join(x for x in parts if x))}</p>' if any(parts) else ""
 
 
 def gone_note(near):
@@ -618,9 +674,17 @@ def fit(x, names, weights, to, budget, change):
             f'<p class="fitnote">{e(basis)}{f"<em>{e(x["over"])}</em>" if x["over"] else ""}</p>')
 
 
-def price_card(f, rating, aid):
+def must_pay(month, start):
+    """價格卡片裡最重要的兩個數字：每個月要付多少、搬進去前要準備多少。"""
+    each = "每人" if month["people"] > 1 else ""
+    more = lambda x: "起" if x["silent"] else ""
+    return (f'<a class="pay" href="#at-cost"><span>{each}每月總支出約<b>{amount(month["average"])}<small>元{more(month)}</small></b></span>'
+            f'<span>{each}入住前要準備約<b>{amount(start["total"])}<small>元{more(start)}</small></b></span></a>')
+
+
+def price_card(f, rating, aid, pay=""):
     changed = f'<p class="old">原本開價 {number(f["previous_rent"])} 元</p>' if f.get("previous_rent") and f["previous_rent"] != f["rent"] else ""
-    return f'<div class="card"><p class="rent">{number(f["rent"])}<small>元／月</small></p>{changed}{verdict_line(f, rating)}{subsidy_brief(f, aid)}</div>'
+    return f'<div class="card"><p class="rent">{number(f["rent"])}<small>元／月</small></p>{changed}{verdict_line(f, rating)}{pay}{subsidy_brief(f, aid)}</div>'
 
 
 def points(f):
@@ -705,17 +769,46 @@ def repeated(report, f):
     return [x for x in report.findings if x.severity <= risk.LOW and (IN_FACTS.get(x.key) in values or same(x)) or (x.source == "AI" and x.severity <= risk.MID and same(x))]
 
 
+def not_said(f, report=None):
+    """刊登沒寫、看房時要問的項目。"""
+    values, out = fact_values(f), []
+    for group, lines in FACTS:
+        names = [n for n, _ in lines]
+        if group == "費用" and "水電費" in values:
+            names[2:4] = ["水電費"]
+        out += [n for n in names if n not in values and "設備" not in n and n not in ("租金已含", "性別")]
+    return out + [x.title.removeprefix("是否有") for x in (report.missing if report else []) if x.key in ("window", "partition")]
+
+
+ASK = {"押金": "押金是幾個月？退租時怎麼退？", "管理費": "有沒有管理費？每個月多少？", "電費": "電費怎麼算？一度多少元？", "水費": "水費怎麼算？", "水電費": "水電費怎麼算？", "服務費": "有沒有仲介服務費？要多少？",
+       "最短租期": "最短要租多久？提前解約怎麼算？", "可遷入": "最快什麼時候可以入住？", "開伙": "可以開伙嗎？", "寵物": "可以養寵物嗎？", "格局": "格局是幾房幾廳幾衛？", "建物": "是公寓、華廈還是電梯大樓？", "屋齡": "屋齡大概幾年？",
+       "電梯": "有沒有電梯？", "對外窗": "房間有沒有對外窗？", "隔間材質": "隔間是水泥、磚牆還是木板？"}
+
+
+def questions(f, report=None):
+    """可以直接貼給房東的問題。只問刊登沒寫清楚的，加上租補。"""
+    asks = ["請問這間還在出租嗎？"] + [ASK.get(x, f"{x}是什麼情況？") for x in not_said(f, report)]
+    if (f.get("subsidy") or subsidy.UNKNOWN) != subsidy.YES:
+        asks.append("可以申請租金補貼嗎？")
+    asks.append("租約可以遷戶籍、報稅嗎？")
+    return f"您好，我想詢問「{title_of(f)}」（每月 {number(f['rent'])} 元）：\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(asks, 1)) + "\n謝謝您！"
+
+
+def ask_button(f, report=None):
+    text = questions(f, report)
+    return (f'<div class="asks"><details><summary>可以直接問房東的 {text.count(chr(10)) - 1} 個問題</summary><p>{"<br>".join(e(x) for x in text.splitlines())}</p></details>'
+            f'<button type="button" class="add" data-copy="{e(text)}">複製看房問題</button></div>')
+
+
 def facts(f, report=None):
     """有寫的才列出來；沒寫的收成一行，方便看房時問。"""
-    values, out, silent = fact_values(f), "", []
+    values, out, silent = fact_values(f), "", not_said(f, report)
     for group, lines in FACTS:
         names = [n for n, _ in lines]
         if group == "費用" and "水電費" in values:
             names[2:4] = ["水電費"]
         rows = "".join(f'<div{" class=wide" if "設備" in n else ""}><dt>{n}</dt><dd>{e(values[n][0])}{"<small>房東在描述裡寫的</small>" if values[n][1] else ""}</dd></div>' for n in names if n in values)
-        silent += [n for n in names if n not in values and "設備" not in n and n not in ("租金已含", "性別")]
         out += f'<h3>{group}</h3><dl class="facts">{rows}</dl>' if rows else ""
-    silent += [x.title.removeprefix("是否有") for x in (report.missing if report else []) if x.key in ("window", "partition")]
     ask = f'<p class="ask-list"><b>刊登沒寫，看房時問</b>{e("、".join(silent))}</p>' if silent else ""
     return f'<div class="fact-groups">{out}</div>{ask}'
 
@@ -738,14 +831,37 @@ def demo_note():
     return ('<p class="demo"><b>示範資料</b>這裡的房源、地址和租金都是虛構的，照片為示意圖，無法實際承租。</p>')
 
 
+ISSUES = "https://github.com/yuhsin-kung/RentWise/issues/new"
+MORE = '<p class="more-links"><a href="?page=about">關於租得懂</a><a href="?page=about#at-data">資料怎麼來</a><a href="?page=about#at-privacy">隱私權說明</a><a href="?page=about#at-report">回報問題</a></p>'
+
+
+def about(updated, total, ai):
+    """關於、資料、隱私和回報。寫的都要和程式實際做的一致；ai：這個網站有沒有開放 AI。"""
+    real, mine = not paths.FAKE, "你的瀏覽器" if paths.DEMO else "這台電腦"
+    parts = [
+        ("project", "租得懂是什麼", ["幫學生在看房前先弄懂三件事：開價合不合理、每個月實際要付多少、哪些地方要先問清楚。",
+                                f"這是學生的期末專案，{'不是 591 官方網站，也' if real else ''}不是仲介，不收費，也不代為聯絡房東。"]),
+        ("data", "資料怎麼來", [f"房源來自 591 租屋網的公開刊登，經授權使用，目前有 {number(total)} 間，更新於 {updated}。房源可能已經租掉，聯絡前請先到 591 確認。" if real else "這個示範版的房源、地址和租金都是虛構的。",
+                             "電話、LINE、屋主姓氏和門牌號碼會先清掉，才放到公開網站。" if real and paths.DEMO else "", "捷運站和步行路網來自 OpenStreetMap，地圖底圖來自內政部國土測繪中心，租金指數來自臺北市政府。"]),
+        ("limit", "預估有哪些限制", ["行情是用雙北房源的「開價」推算，不是實際成交價。行情區間大約涵蓋六成同房型的房源，所以落在區間外不代表一定有問題。", "屋況、採光、噪音和裝潢新舊，模型看不到，還是要實際看房。",
+                               "通勤時間、水電費是估算值。避雷提醒是從房東寫的文字判斷，房東沒寫的就找不到。"]),
+        ("privacy", "隱私權說明", ["不用註冊，也不會要你填姓名、電話或 Email。", f"收藏和比較清單存在{mine}，最近看過的房源存在你的瀏覽器。" + ("我們的主機不會留下來，清除瀏覽資料就會一起刪掉。" if paths.DEMO else ""),
+                               "搜尋條件寫在網址裡。把連結分享出去，對方會看到你選的學校和預算。",
+                               "按下 AI 分析或 AI 推薦的按鈕時，房源描述或條件會傳給 Google Gemini；沒有按就不會傳。貼上的描述會先遮住電話、LINE 和 Email。" if ai else "這個網站目前沒有開放 AI 功能，貼上的描述只由系統規則檢查，不會傳給別人。",
+                               ("照片由 591 提供，" if real else "照片由 Unsplash 提供，") + "字型由 Google 提供，地圖由國土測繪中心提供。開啟頁面時，這些網站會收到你的 IP 位址。" + ("網站放在 Streamlit 的主機上，主機本身可能保留一般的連線紀錄。" if paths.DEMO else "")]),
+        ("report", "回報問題", ["看到錯誤的行情、已經下架的房源，或網站壞掉，都可以告訴我們。請附上房源編號或網址，會比較快找到原因。回報內容是公開的，請不要寫電話、地址等個人資料。"])]
+    out = "".join(f'<section><h2 class="part" id="at-{key}">{title}</h2>{"".join(f"<p>{e(x)}</p>" for x in lines if x)}</section>' for key, title, lines in parts)
+    return f'<h1 class="page">關於租得懂</h1>{jump([(key, title) for key, title, _ in parts])}<div class="about-page">{out}<p><a class="go" href="{ISSUES}" target="_blank" rel="noopener">到 GitHub 回報（需要帳號）</a></p></div>'
+
+
 def footer(updated):
     if paths.DEMO and not paths.FAKE:
-        return (f'<div class="footer"><p>這是學生期末專案，不是 591 官方網站。房源來自 591 租屋網，經授權使用，更新於 {e(updated)}，最新狀況以 591 頁面為準。'
-                '預估行情與注意事項僅供參考，建議看房時逐項確認。你的收藏只會存在這個瀏覽器裡。</p></div>')
+        return (f'<div class="footer"><p>租得懂不是 591 官方網站。房源來自 591 租屋網，經授權使用，更新於 {e(updated)}，最新狀況以 591 頁面為準。'
+                '預估行情與注意事項僅供參考，建議看房時逐項確認。你的收藏只會存在這個瀏覽器裡。</p>{MORE}</div>')
     if paths.FAKE:
         return ('<div class="footer"><p>示範版的房源皆為虛構，預估行情與注意事項僅供參考。你的收藏只會存在這個瀏覽器裡。'
-                '照片來自 <a href="https://unsplash.com">Unsplash</a>，<a href="https://github.com/yuhsin-kung/RentWise/blob/main/demo/photos.txt">查看程式碼與攝影師名單</a>。</p></div>')
-    return (f'<div class="footer"><p>房源來自 591 租屋網，更新於 {e(updated)}。系統提供的預估行情與注意事項僅供參考，建議看房時逐項確認。</p></div>')
+                '照片來自 <a href="https://unsplash.com">Unsplash</a>，<a href="https://github.com/yuhsin-kung/RentWise/blob/main/demo/photos.txt">查看程式碼與攝影師名單</a>。</p>' + MORE + '</div>')
+    return (f'<div class="footer"><p>房源來自 591 租屋網，更新於 {e(updated)}。系統提供的預估行情與注意事項僅供參考，建議看房時逐項確認。</p>{MORE}</div>')
 
 
 def brand():

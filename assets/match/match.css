@@ -53,6 +53,13 @@
 .quiz .again { padding: 8px 0; }
 .quiz .again[hidden] { display: none; }
 .quiz .weight b { font-size: 24px; line-height: 1.2; color: var(--main); font-variant-numeric: tabular-nums; }
+.quiz .modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
+.quiz .modes button { padding: 5px 13px; border: 1px solid #c3d0dc; border-radius: 99px; font-size: 15px; }
+.quiz .modes button[aria-pressed="true"] { border-color: var(--main); background: var(--main); color: #fff; font-weight: 700; }
+.quiz .purse { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.quiz .purse label { display: flex; align-items: baseline; justify-content: space-between; font-weight: 700; }
+.quiz .purse b { font-size: 22px; line-height: 1.2; color: var(--main); font-variant-numeric: tabular-nums; }
+.quiz .miss { margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--soft); }
 .quiz .only { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--line); }
 .quiz .only div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .quiz .only p { flex-basis: 100%; font-weight: 700; }

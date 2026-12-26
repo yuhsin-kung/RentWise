@@ -3,7 +3,7 @@
 import numpy as np
 import streamlit as st
 
-from rentwise import advise, predict, recommend, store, transit, ui
+from rentwise import advise, predict, recommend, store, subsidy, transit, ui
 from rentwise.paths import ROOT
 
 FOLDER = ROOT / "assets" / "match"
@@ -62,12 +62,21 @@ def why(f, place):
     return ui.walk_text(f)
 
 
+def misses(f, score, place):
+    """這間還差哪裡：分數偏低的項目，和刊登沒寫清楚的。條件都符合才會進名單，所以這裡只列要取捨的。"""
+    words = {"近捷運": "通勤較久" if place else "離捷運較遠", "空間": "空間較小", "設備": "列出的設備較少"}
+    out = [text for key, text in words.items() if score[key] < advise.WEAK]
+    status = f.get("subsidy") or subsidy.UNKNOWN
+    out += ["沒寫能不能租補"] if status == subsidy.UNKNOWN else ["租補要再確認"] if status in (subsidy.MIXED, subsidy.ASK) else ["不能租補"] if status != subsidy.YES else []
+    return out + ([f"沒寫{f['monthly_silent']}"] if f.get("monthly_silent") else [])
+
+
 def describe(line, score, place, bands, only=()):
     f = store.record(line)
     rating = predict.rate(f["rent"], f["predicted_rent"], f["kind"], bands, f["social_housing"])
     ping = f"{f['ping']:.0f} 坪" if f["ping"] else "坪數未提供"
     return {"id": int(f["id"]), "rent": int(f["rent"]), "cost": float(score["cost"]), "scores": [int(score[k]) for k in advise.WEIGHTS], "why": why(f, place),
-            "what": "，".join([f"{f['district']}{f['kind']}", ping] + [x for x in only if x in NEEDS and x != AID]), "tags": ui.tags(f, rating, int(score["warnings"])), "photo": store.photos(f, "1000x")[0]}
+            "what": "，".join([f"{f['district']}{f['kind']}", ping] + [x for x in only if x in NEEDS and x != AID]), "miss": "、".join(misses(f, score, place)), "tags": ui.tags(f, rating, int(score["warnings"])), "photo": store.photos(f, "1000x")[0]}
 
 
 def prepare(df, bands, place, budget, only, aid=False, homes=True):

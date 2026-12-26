@@ -1,8 +1,9 @@
 """費用試算：每個月實際要付多少、搬進去第一個月要準備多少。
 
-每一筆都分成三種，畫面上也照這樣標：
+每一筆都分成四種，畫面上也照這樣標：
     寫明：房東或 591 欄位寫的
     估算：沒寫金額，用下面的假設算
+    自填：使用者自己填的
     沒寫：連有沒有都不知道，不算進總額，另外列出來提醒
 """
 
@@ -12,7 +13,7 @@ import unicodedata
 from rentwise import risk, roommates, subsidy
 from rentwise.clean import parse_electric
 
-SURE, GUESS, UNKNOWN = "寫明", "估算", "沒寫"
+SURE, GUESS, MINE, UNKNOWN = "寫明", "估算", "自填", "沒寫"
 
 # 台電住宅累進電價（每月度數上限, 平常每度, 夏月每度），114 年 10 月 1 日起適用。
 # 官方電價表的網頁讀不到，數字取自兩個引用該表的網站並互相核對；調整後要更新。
@@ -24,6 +25,9 @@ SOURCE = "https://powermeow.com.tw/rate/how-much-per-kwh/"
 NORMAL, SUMMER = 100, 250         # 每人每月用電度數
 HOUSEHOLD = 4                     # 雅房、分租套房一戶當作住幾個人，決定累進電價算到哪一級
 WATER = 100                       # 每人每月。約 6 度（每天 200 公升）× 12.14 元，再加基本費和污水費
+TAP, TAP_PRICE = 6, 12.14          # 一人每月用水度數，和每度的水費
+FARE, WASH = 40, 60               # 通勤一天的交通費、自助洗衣一次；沒填天數和次數就不計
+WEEKS = 52 / 12                   # 一個月幾週
 INTERNET = 600                    # 一戶每月
 GAS = 150                         # 每人每月
 DEPOSIT_LIMIT = 2                 # 押金法定上限是 2 個月
@@ -130,7 +134,7 @@ def electricity(f, text, normal, summer, people):
     return *costs, f"房東寫「{quote}」，暫依台電電價估算" if quote else "未提供計費方式，暫依台電電價估算", GUESS
 
 
-def water(f, text, people):
+def water(f, text, people, tap=TAP):
     if "水費" in (f.get("rent_includes") or "") or re.search(r"包含|包括|^含", f.get("water_fee") or "") or (not f.get("water_fee") and included(text)):
         return 0, "已包含在租金或其他費用中", SURE
     if amount := fixed(f.get("water_fee")):
@@ -138,11 +142,11 @@ def water(f, text, people):
     quote = "" if f.get("water_fee") else written(f).get("water_fee")
     if amount := water_amount(quote):
         return amount[0] if amount[1] else amount[0] / people, f"房東寫「{quote}」", SURE
-    return WATER, "依一人用水量估算", GUESS
+    return (WATER, "依一人用水量估算", GUESS) if tap == TAP else (max(0, WATER + (tap - TAP) * TAP_PRICE), f"依每月 {tap} 度估算", GUESS)
 
 
-def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
-    """每個人每月的支出。people：整層住家幾個人一起分，其他房型固定是 1。"""
+def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0, tap=TAP, days=0, fare=FARE, wash=0):
+    """每個人每月的支出。people：整層住家幾個人一起分，其他房型固定是 1。tap：每月用水度數；days、fare：每週通勤幾天、一天多少錢；wash：每月洗幾次衣服。"""
     people = max(1, people) if f.get("kind") == "整層住家" else 1
     text = risk.normalize(f"{f.get('title') or ''}\n{f.get('description') or ''}")
     has = f.get("rent_includes") or ""
@@ -162,7 +166,7 @@ def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
         silent.append("管理費")
     normal_cost, hot_cost, basis, kind = electricity(f, text, normal, summer, people)
     add("電費", normal_cost, basis, kind, hot_cost)
-    add("水費", *water(f, text, people))
+    add("水費", *water(f, text, people, tap))
     if "網路" in has:
         add("網路", 0, "租金已含", SURE)
     elif f.get("has_internet") == 1:
@@ -174,8 +178,12 @@ def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0):
         add("瓦斯", 0, "租金已含", SURE)
     elif f.get("has_gas") == 1:
         add("瓦斯", GAS, "依一人沐浴及簡單開伙的用量估算", GUESS)
+    if days and fare:
+        add("通勤", days * fare * WEEKS, f"每週 {days} 天，每天 {fare} 元", MINE)
+    if wash:
+        add("洗衣", wash * WASH, f"每月 {wash} 次，每次以 {WASH} 元估算", GUESS)
     if extra:
-        add("交通及其他費用", extra, "依你填寫的金額計算", SURE)
+        add("其他費用", extra, "依你填寫的金額計算", MINE)
     low, high = (sum(x[k] for x in lines) for k in ("normal", "summer"))
     average = (low * (12 - HOT_MONTHS) + high * HOT_MONTHS) / 12
     return {"lines": lines, "silent": silent, "normal": low, "summer": high, "average": average, "year": average * 12, "people": people, "grant": grant(f, people)}

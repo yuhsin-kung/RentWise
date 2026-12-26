@@ -55,8 +55,8 @@ def for_browser():
     return json.dumps(st.session_state[MINE], ensure_ascii=False) if MINE in st.session_state else None
 
 
-def restore(text):
-    """收下瀏覽器存的收藏。內容可能被改過，格式不對的整筆略過。"""
+def read(text):
+    """讀瀏覽器或檔案裡的收藏。內容可能被改過，格式不對的整筆略過。回傳 {編號: 一筆}。"""
     try:
         lines = json.loads(text)
     except (TypeError, ValueError):
@@ -66,10 +66,33 @@ def restore(text):
         if (isinstance(x, list) and len(x) == 5 and type(x[0]) is int and 0 < x[0] < 10 ** 15 and isinstance(x[1], str)
                 and (x[2] is None or type(x[2]) is int and 0 <= x[2] < 10 ** 9) and (x[3] is None or isinstance(x[3], str)) and x[4] in (0, 1)):
             kept[x[0]] = [x[0], x[1][:40], x[2], x[3] and x[3][:200], int(x[4])]
-    full = [x for x in kept.values() if x[4]][MOST:]
-    for x in full:
+    return kept
+
+
+def restore(text):
+    """收下瀏覽器存的收藏。"""
+    kept = read(text)
+    for x in [x for x in kept.values() if x[4]][MOST:]:
         x[4] = 0
     st.session_state[MINE] = list(kept.values())
+
+
+def export():
+    """匯出的檔案內容，另一台電腦或瀏覽器可以匯入。"""
+    with _open() as db:
+        return json.dumps([list(x) for x in db.execute("SELECT * FROM favorites ORDER BY saved_at DESC, id DESC")], ensure_ascii=False, indent=1)
+
+
+def merge(text):
+    """匯入收藏：已經有的不動，新的加進來，比較放滿了就只收藏。回傳加了幾間；檔案讀不懂是 None。"""
+    new, mine = read(text), saved()
+    if not new:
+        return None
+    added = [x for n, x in new.items() if n not in mine][:max(0, LIMIT - len(mine))]
+    with _open() as db:
+        for x in added:
+            db.execute("INSERT INTO favorites VALUES (?, ?, ?, ?, ?)", (*x[:4], int(x[4] and _room(db))))
+    return len(added)
 
 
 def saved():

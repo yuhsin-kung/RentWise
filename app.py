@@ -70,6 +70,19 @@ def card_actions(df):
             key="actions", data={"demo": paths.DEMO, "saved": favorites.for_browser()}, on_act_change=done, on_load_change=done)
 
 
+@st.cache_resource(show_spinner=False)
+def recent(changed):
+    return st.components.v2.component("recent_homes", html='<div class="recent"></div>', js=(ROOT / "assets" / "recent" / "recent.js").read_text(encoding="utf-8"), isolate_styles=False)
+
+
+def recent_homes(seen=None, most=5):
+    """最近看過的房源，只存在瀏覽器。seen：正在看的這一間，記下來就好；沒給就畫出清單。"""
+    about = {"id": int(seen["id"]), "title": ui.title_of(seen), "rent": int(seen["rent"]), "about": f"{seen['district']}・{seen['kind']}", "photo": (store.photos(seen, "400x300") or [""])[0]} if seen else None
+    with st.container(key="recent_seen" if seen else "recent_box"):
+        recent((ROOT / "assets" / "recent" / "recent.js").stat().st_mtime)(
+            key="recent_seen_at" if seen else "recent", data={"seen": about, "most": most, "query": ui.link({k: v for k, v in params().items() if k not in ("id", "n")})[1:]})
+
+
 def params():
     return {k: st.query_params.get_all(k) for k in st.query_params}
 
@@ -191,13 +204,47 @@ def in_view(df):
     return df[rent_map.away(df, place) <= map_near()]
 
 
-def filters(df):
-    """搜尋條件。都綁在網址上，換頁和看完詳細頁回來條件還在。"""
+def typed():
+    """搜尋框打的字，太長就截掉。"""
+    return " ".join(str((picked_value("q") or [""])[0] or "").split())[:40]
+
+
+plain_text = lambda x: x.replace("臺", "台").lower()
+
+
+@st.cache_resource(max_entries=30, show_spinner=False)
+def with_words(changed, place, away, words, _df):
+    """標題、地址、捷運站或描述裡有這些字的房源；空格分開的每一個詞都要有。"""
+    keep = _df["rent"].notna()
+    texts = [_df[c].fillna("").str.replace("臺", "台").str.lower() for c in ("title", "address", "road", "metro", "walk_station", "description") if c in _df]
+    for word in plain_text(words).split():
+        has = keep & False
+        for text in texts:
+            has |= text.str.contains(word, regex=False)
+        keep &= has
+    return _df[keep]
+
+
+def meant_place(words):
+    """打的字其實是學校或捷運站時，建議改用通勤時間找。"""
+    name = plain_text(words).removesuffix("站")
+    return next((x for x in transit.places() if name and name in (plain_text(x), plain_text(transit.short(x)), plain_text(x).removeprefix("捷運").removesuffix("站"), *plain_text(x).rstrip("）").split("（"))), None)
+
+
+def place_label(where):
+    """第一格按鈕上的文字：搜尋的字和地區，有設定的才寫。"""
+    area = short(picked("district"), "區") if picked("district") else (where or [ANY])[0]
+    return area if not typed() else f"「{typed()}」" + ("" if area == ANY else f"，{area}")
+
+
+def filters(df, pool):
+    """搜尋條件。都綁在網址上，換頁和看完詳細頁回來條件還在。pool：先用關鍵字篩過的房源，間數從這裡數。"""
     bound = {"bind": "query-params"}
     with st.container(key="search"):
         a, b, c, d = st.columns(4)
         where = [x for x in picked("city") if x != ANY]
-        with a.popover(short(picked("district"), "區") if picked("district") else (where or [ANY])[0], key="place_box", width="stretch"):
+        with a.popover(place_label(where), key="place_box", width="stretch"):
+            st.text_input("路名、社區或學校", key="q", max_chars=40, placeholder="例如 羅斯福路、師大", **bound)
             city = st.segmented_control("縣市", [ANY, *store.CITIES], default=ANY, key="city", required=True, **bound)
             city = None if city == ANY else city
             areas = (df["district"] if city is None else df.loc[df["city"] == city, "district"]).value_counts().index.tolist()
@@ -233,14 +280,14 @@ def filters(df):
             done = st.empty()
     chosen = dict(city=city, districts=districts, kinds=kinds, rent=rent, stations=stations, walk_minutes=WALKS[walk], min_ping=PINGS[ping], floor=None if floor == ANY else floor,
                   wants=wants, avoids=avoids, mates=mates, total=total, within=transit.STEPS.get(within) if to != ANY else None)
-    here = in_view(df)
+    here = in_view(pool)
     left = store.counts(here, chosen)
     bars.html(ui.rent_bars(*store.rent_bars(here, chosen), rent))
     done.button(f"看 {int(store.match(here, **chosen).sum()):,} 間", key="more_done", type="primary", width="stretch", on_click=lambda: st.session_state.update(more_box=False))
     in_order = lambda group, names: [left[group].get(x, 0) for x in names]
     st.html(ui.tallies({"want": in_order("wants", store.WANTS), "avoid": in_order("avoids", store.AVOIDS), "kind": in_order("kinds", store.KINDS),
                         "district": in_order("districts", areas), "mates": in_order("mates", roommates.GROUPS)}))
-    hidden = [("city", city, city)] * bool(city) + [("district", x, x) for x in districts] + [("kind", x, x) for x in kinds]
+    hidden = [("q", None, f"「{typed()}」")] * bool(typed()) + [("city", city, city)] * bool(city) + [("district", x, x) for x in districts] + [("kind", x, x) for x in kinds]
     hidden += [("rent", None, rent_label())] * (rent != (0, store.RENT_MAX))
     hidden += [("total", None, f"每月總支出 {total or 0:,} 元以下")] * (total is not None)
     hidden += [("to", None, f"到{transit.short(to)}{'' if within == ANY else ' ' + within}")] * (to != ANY)
@@ -305,7 +352,13 @@ def search_page(df, bundle, updated):
     on_map = st.query_params.get("view") == MAP
     if not on_map:
         st.html(ui.hero(len(df), int(df["below_market"].sum()), ui.link({}, want="低於行情")))
-    chosen = filters(df)
+    words, everything = typed(), df
+    df = with_words(store.version(APP_DB), tuple(picked("to") or ()), tuple(alive.gone().items()), words, df) if words else df
+    if on_map and picked("to"):
+        st.html(ui.fold())
+    chosen = filters(everything, df)
+    if words and not picked("to") and (guess := meant_place(words)):
+        st.html(f'<p class="hint">想看到{ui.e(transit.short(guess))}要多久？<a href="{ui.e(ui.link(params(), q=None, to=guess))}">改用通勤時間找</a></p>')
     with st.container(key="bar", horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
         total = st.empty()
         view = st.segmented_control("顯示方式", [LIST, MAP], default=LIST, key="view", label_visibility="collapsed", required=True, bind="query-params")
@@ -333,7 +386,7 @@ def search_page(df, bundle, updated):
         st.html(ui.footer(updated))
         return
     by_total = sort == store.CHEAPEST or chosen["total"] is not None
-    count, here, items, kept = shown_count(repr((chosen, sort))), params(), [], favorites.saved()
+    count, here, items, kept = shown_count(repr((chosen, sort, words))), params(), [], favorites.saved()
     for _, line in found.head(count).iterrows():
         f = store.record(line)
         items.append(ui.card(f, rating_of(f, bundle), ui.link(here, id=f["id"]), f["id"] in kept, by_total, bool(chosen["mates"])))
@@ -343,6 +396,7 @@ def search_page(df, bundle, updated):
     if len(found) > count and count < 240 and st.button("瀏覽更多房源", key="more"):
         st.query_params["n"] = str(count + PAGE)
         st.rerun()
+    recent_homes()
     st.html(ui.footer(updated))
 
 
@@ -495,19 +549,30 @@ def cost_inputs(homes):
     a, b, c, d = st.columns(4, gap="medium")
     normal = a.slider("平常每月用電（度）", 0, 500, costs.NORMAL, 10, key="kwh", help="以一人估算，較少開冷氣時，每月約用 50～120 度電。", **bound)
     summer = b.slider("夏天每月用電（度）", 0, 800, costs.SUMMER, 10, key="hot", help="以一人估算，每天開冷氣時，每月約用 200～370 度電。", **bound)
-    extra = c.number_input("每月交通及其他費用", 0, 50_000, 0, 100, key="extra", help="可填入每月通勤、洗衣、停車等費用，系統會一併計入總支出。", **bound)
+    tap = c.slider("每月用水（度）", 0, 30, costs.TAP, 1, key="tap", help="以一人估算，每月約用 5～8 度水。房東有寫固定水費的房源，不受這裡影響。", **bound)
     people = 1
     if any(f["kind"] == "整層住家" for f in homes):
         people = d.number_input("整層合租人數", 1, 10, 1, key="share", help="僅適用於整層住家。租金、押金及其他費用會依人數平均分攤。", **bound)
-    return dict(normal=normal, summer=summer, people=int(people), extra=int(extra))
+    a, b, c, d = st.columns(4, gap="medium")
+    days = a.number_input("每週通勤幾天", 0, 7, 0, 1, key="days", help="填了天數，才會把交通費算進總支出。", **bound)
+    fare = b.number_input("每天交通費（元）", 0, 2000, costs.FARE, 5, key="fare", help="來回合計。有買月票的話，把月票除以每月通勤天數。", **bound)
+    wash = c.number_input("每月自助洗衣幾次", 0, 60, 0, 1, key="wash", help=f"每次以 {costs.WASH} 元估算。房間裡有洗衣機就填 0。", **bound)
+    extra = d.number_input("其他費用（元／月）", 0, 50_000, 0, 100, key="extra", help="例如停車費，會一併計入總支出。", **bound)
+    return dict(normal=normal, summer=summer, people=int(people), tap=int(tap), days=int(days), fare=int(fare), wash=int(wash), extra=int(extra))
+
+
+def own_budget():
+    """使用者設定過的每月預算；沒設定過是 None，不拿預設值來提醒。"""
+    text = (st.query_params.get_all("budget") or [""])[0]
+    return quiz.read_budget(text) if text.replace(".", "", 1).isdecimal() else total_limit()
 
 
 def cost_section(f):
     answer = st.container()
-    with st.expander("改成我的用電量和交通費"), st.container(key="cost_inputs"):
+    with st.expander("改成我的用量：水電、通勤、洗衣"), st.container(key="cost_inputs"):
         settings = cost_inputs([f])
     month = costs.monthly(f, **settings)
-    answer.html(ui.cost_box(f, month, costs.move_in(f, month["people"])))
+    answer.html(ui.cost_box(f, month, costs.move_in(f, month["people"]), own_budget()))
 
 
 def cost_settings(f):
@@ -517,7 +582,7 @@ def cost_settings(f):
             return min(most, max(0, int(float((picked_value(key) or [usual])[0]))))
         except (TypeError, ValueError, OverflowError):
             return usual
-    return dict(normal=now("kwh", costs.NORMAL, 500), summer=now("hot", costs.SUMMER, 800), extra=now("extra", 0, 50_000), people=max(1, now("share", 1, 10)) if f["kind"] == "整層住家" else 1)
+    return dict(normal=now("kwh", costs.NORMAL, 500), summer=now("hot", costs.SUMMER, 800), extra=now("extra", 0, 50_000), tap=now("tap", costs.TAP, 30), days=now("days", 0, 7), fare=now("fare", costs.FARE, 2000), wash=now("wash", 0, 60), people=max(1, now("share", 1, 10)) if f["kind"] == "整層住家" else 1)
 
 
 def fit_of(f, here):
@@ -778,13 +843,39 @@ def saved_page(df, bundle, updated):
     if homes:
         with section("saved", f"可查看房源（{len(homes)}）", "依適合度排列。" if fit else "依收藏時間由新到舊排列。"):
             shown = sorted(homes, key=lambda f: list(fit).index(f["id"])) if fit else homes
-            extra = lambda f: (f'<p class="fit-line">適合度 <b>{fit[f["id"]]}</b></p>' if fit else "") + ui.compare_button(f, f in side)
+            extra = lambda f: ui.changed(f, kept[f["id"]]) + (f'<p class="fit-line">適合度 <b>{fit[f["id"]]}</b></p>' if fit else "") + ui.compare_button(f, f in side)
             st.html(ui.rows([ui.row(f, rating_of(f, bundle), compare.warnings_of(f), ui.link(here, id=f["id"]), True, extra(f)) for f in shown]))
     lost = [(n, x) for n, x in kept.items() if n not in lines]
     if lost:
-        with section("lost", f"暫時無法查看（{len(lost)}）", "這些房源可能已下架，或未收錄在本次更新中。"):
+        with section("lost", f"暫時無法查看（{len(lost)}）", "這些房源可能已下架，或未收錄在本次更新中。保留你收藏時的標題和租金。"):
             st.html(ui.gone(lost))
             st.button("清除失效收藏", key="clear_lost", on_click=favorites.remove, args=([n for n, _ in lost],))
+    recent_homes(most=10)
+    move_favorites(len(kept))
+    st.html(ui.footer(updated))
+
+
+def move_favorites(total):
+    """匯出和匯入收藏，換電腦或換瀏覽器時用。"""
+    def take():
+        file = st.session_state.get("take_in")
+        added = favorites.merge(file.getvalue().decode("utf-8", "ignore")) if file else None
+        st.session_state["took"] = "這不是租得懂匯出的收藏檔，沒有匯入。" if added is None else f"匯入了 {added} 間。" if added else "檔案裡的房源都已經收藏過了。"
+
+    with st.expander("匯出或匯入收藏"), st.container(key="move_box"):
+        a, b = st.columns(2, gap="large")
+        a.html(ui.note("把收藏存成檔案，換電腦或換瀏覽器時可以帶過去。"))
+        a.download_button(f"匯出 {total} 間收藏", favorites.export, "租得懂收藏.json", "application/json", key="take_out", disabled=not total, on_click="ignore")
+        b.html(ui.note("選擇之前匯出的檔案。已經收藏的不會重複。"))
+        with b.form("take_form", clear_on_submit=True, border=False):
+            st.file_uploader("收藏檔案", type="json", key="take_in", max_upload_size=1, label_visibility="collapsed")
+            st.form_submit_button("匯入收藏", on_click=take)
+        if said := st.session_state.pop("took", None):
+            b.caption(said)
+
+
+def about_page(df, bundle, updated):
+    st.html(ui.about(updated, len(df), not ai_closed()))
     st.html(ui.footer(updated))
 
 
@@ -890,6 +981,7 @@ def detail_page(df, bundle, number, updated):
     f = store.record(match.iloc[0])
     rating = rating_of(f, bundle)
     status = st.empty()
+    recent_homes(f)
     with st.container(key="photos"):
         st.html(ui.gallery(f))
         total = len(store.photos(f))
@@ -900,7 +992,8 @@ def detail_page(df, bundle, number, updated):
     st.html(ui.summary(f) + ui.jump([x for x in PARTS if shared or x[0] != "mates"]))
     left, right = st.container(key="body").columns([1.9, 1], gap="large")
     with right, st.container(key="card"):
-        st.html(ui.price_card(f, rating, aid))
+        month = costs.monthly(f, **cost_settings(f))
+        st.html(ui.price_card(f, rating, aid, ui.must_pay(month, costs.move_in(f, month["people"]))))
         st.html(fit_of(f, here))
         st.html(ui.points(f))
         keep_buttons(f, here)
@@ -917,6 +1010,7 @@ def detail_page(df, bundle, number, updated):
             if rating == predict.LABELS[0]:
                 st.caption("開價明顯偏低，可能有額外限制或資料誤植。付訂金前，請先核對出租人身分與房屋權狀。")
             if rating in predict.LABELS:
+                st.caption("行情依刊登開價推算，不是成交價，也看不到屋況和裝潢新舊。")
                 st.html(ui.reasons(*explain.price_reasons(bundle, f)))
         with section("subsidy", TITLES["subsidy"], "政府的租金補貼，符合資格的學生也能領。"):
             st.html(ui.subsidy_box(aid))
@@ -932,7 +1026,7 @@ def detail_page(df, bundle, number, updated):
         with section("risk", TITLES["risk"], ""):
             report = risk_section(f, rating)
         with section("facts", TITLES["facts"], ""):
-            st.html(ui.facts(f, report))
+            st.html(ui.facts(f, report) + ui.ask_button(f, report))
             with st.expander("看房東寫的原文"):
                 st.text(risk.mask(f["description"] or "暫無房源描述"))
         if shared:
@@ -973,7 +1067,7 @@ def data_time(df):
         return datetime.fromtimestamp(APP_DB.stat().st_mtime, ui.TAIPEI).strftime(ui.TIME)
 
 
-PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page}
+PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page, "about": about_page}
 
 
 def main():

@@ -21,6 +21,9 @@ export function share(weights, i, value, set) {
   return out;
 }
 
+/* 一鍵模式：最在意的占 60%，其他照預設比例分 */
+const favor = (i) => share(DEFAULT, i, 60, []);
+
 /* 和 recommend.ranked 同一套：總分四捨五入，同分時便宜的在前 */
 const rank = (homes, weights, all = sum(weights)) => homes
   .map((h) => ({ h, total: Math.floor((2 * sum(h.scores.map((x, k) => x * weights[k])) + all) / (2 * all)) }))
@@ -35,9 +38,10 @@ function build(root) {
 <section class="step" data-step="2" hidden><div class="bird"></div><div class="box"><p class="small">第 2 題，共 3 題</p><h1>每個月最多能花多少？</h1><p class="big"><span></span> <small>元</small></p>
 <input type="range" class="budget" aria-label="每月預算"><p class="small">包含房租、水電和網路</p><p class="many" aria-live="polite"></p>
 <div class="foot"><button type="button" class="plain" data-go="1">上一題</button><button type="button" class="next" data-go="3">下一題</button></div></div></section>
-<section class="result" data-step="3" hidden><div class="panel"><p class="small">第 3 題，共 3 題</p><h2>你最在意什麼？</h2><p class="small state" aria-live="polite"></p>
+<section class="result" data-step="3" hidden><div class="panel"><p class="small">第 3 題，共 3 題</p><h2>你最在意什麼？</h2><div class="modes" role="group" aria-label="快速選擇"></div><p class="small state" aria-live="polite"></p>
 ${NAMES.map((x, i) => `<div class="weight"><label for="weight${i}"><span>${x}</span><i>自動</i><b></b></label><input type="range" id="weight${i}" min="0" max="100" step="${STEP}"></div>`).join("")}
 <button type="button" class="plain again">重新分配</button>
+<div class="purse"><label for="purse"><span>每月預算</span><b></b></label><input type="range" id="purse"></div>
 <div class="only"></div></div>
 <div class="list"><h2></h2><p class="small tally"></p><p><button type="button" class="plain" data-go="2">改預算</button>　<button type="button" class="plain" data-go="1">換地點</button></p><div class="ranks"></div></div></section>`;
 }
@@ -56,6 +60,8 @@ function listen(root, my) {
   const $ = (x) => root.querySelector(x);
   $("[type=search]").addEventListener("input", () => places(root, my));
   $(".budget").addEventListener("input", (e) => { my.budget = +e.target.value; budget(root, my); });
+  $("#purse").addEventListener("input", (e) => { my.budget = +e.target.value; purse(root, my); });
+  $("#purse").addEventListener("change", () => { my.waiting = true; list(root, my); my.send(); });
   root.querySelectorAll(".weight input").forEach((r, i) => {
     r.addEventListener("input", () => { const want = +r.value;
       my.weights = share(my.weights, i, want, my.set); my.full = want > my.weights[i];
@@ -67,6 +73,7 @@ function listen(root, my) {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.classList.contains("again")) { my.weights = [...DEFAULT]; my.set = []; my.full = false; weights(root, my); list(root, my); my.send(); }
+    else if (b.dataset.mode) { const i = +b.dataset.mode; my.weights = i < 0 ? [...DEFAULT] : favor(i); my.set = i < 0 ? [] : [i]; my.full = false; weights(root, my); list(root, my); my.send(); }
     else if (b.dataset.by) { my.by = b.dataset.by; places(root, my); }
     else if (b.dataset.line) { my.line = b.dataset.line; places(root, my); }
     else if (b.dataset.place !== undefined) { my.place = b.dataset.place; places(root, my); }
@@ -94,6 +101,7 @@ function draw(root, my) {
   if (my.step === 2) budget(root, my);
   if (my.step === 3) {
     weights(root, my);
+    purse(root, my);
     root.querySelector(".only").innerHTML = Object.entries(my.data.choices).map(([title, names]) => `<div role="group" aria-label="${safe(title)}"><p>${safe(title)}</p>${names.map((x) => `<button type="button" data-only="${safe(x)}" aria-pressed="${my.only.includes(x)}">${safe(x)}</button>`).join("")}</div>`).join("");
     list(root, my);
   }
@@ -133,7 +141,16 @@ function budget(root, my) {
   root.querySelector(".many").textContent = ready ? `${my.place ? `到${my.data.short} ${my.data.within} 分鐘內，` : ""}有 ${money(n)} 間。` : "正在算有幾間…";
 }
 
+function purse(root, my) {
+  const r = root.querySelector("#purse"), { low, high, step } = my.data.range;
+  Object.assign(r, { min: low, max: high, step, value: my.budget });
+  fill(r);
+  root.querySelector(".purse b").textContent = `${money(my.budget)} 元`;
+}
+
 function weights(root, my) {
+  const now = my.weights.join(), mode = [-1, 0, 1, 2, 3, 4].find((i) => (i < 0 ? DEFAULT : favor(i)).join() === now);
+  root.querySelector(".modes").innerHTML = [["均衡", -1], ["省錢", 0], [my.place ? "通勤近" : "捷運近", 1], ["空間大", 2], ["設備齊", 3], ["少踩雷", 4]].map(([x, i]) => `<button type="button" data-mode="${i}" aria-pressed="${i === mode}">${x}</button>`).join("");
   const left = 100 - sum(my.weights), auto = my.weights.filter((_, k) => !my.set.includes(k)), some = my.set.length > 0;
   root.querySelector(".state").textContent = left ? `還有 ${left}% 沒分配，可以加到任何一項。` : my.full ? "100% 分完了。想再加，先把別項調低。"
     : !some ? "先拉你最在意的那一項，其他的會自動分配。" : auto.length ? `拉過的不會再變，剩下的 ${sum(auto)}% 先自動分配。` : "100% 剛好分完。";
@@ -169,7 +186,7 @@ function item({ h, total }, i, my) {
   const href = `?${my.data.query}&w=${my.weights.join("-")}${my.set.length ? `&set=${my.set.join("-")}` : ""}&id=${h.id}`;
   return `<li data-id="${h.id}"><button class="heart" type="button" data-act="save:${h.id}" aria-pressed="${my.data.saved.includes(h.id)}" aria-label="收藏這間"></button>
 <a class="one" href="${safe(href)}"><div class="pic"><img src="${safe(h.photo)}" alt="" loading="lazy"><i>${i + 1}</i></div><div class="about"><p class="cost"><b>${money(h.rent)}</b> 元／月</p>
-<p class="why">${safe(h.why)}</p><p class="what">${safe(h.what)}</p>${h.tags}</div><p class="score">適合度<b>${total}</b></p></a>
+<p class="why">${safe(h.why)}</p><p class="what">${safe(h.what)}</p>${h.tags}${h.miss ? `<p class="miss">要取捨：${safe(h.miss)}</p>` : ""}</div><p class="score">適合度<b>${total}</b></p></a>
 <button type="button" class="how" data-how="${h.id}" aria-expanded="${on}">${on ? "收起" : "怎麼算"}</button>
 ${on ? `<div class="sum">${names.map((x, k) => `<span>${x}</span><span>${my.weights[k]}%</span><i style="--at:${h.scores[k]}%"></i><b>${h.scores[k]} 分</b>`).join("")}</div>` : ""}</li>`;
 }
