@@ -253,3 +253,46 @@ def test_homes_without_photos_are_fetched_again_only_once(db):
     db.execute("UPDATE listings SET recheck=0")
     c.retry_photos(db)
     assert again() == []
+
+
+@pytest.fixture
+def steps(monkeypatch, tmp_path):
+    """整輪更新，每一步都是假的，只記順序。"""
+    done = []
+    monkeypatch.setattr(update.crawl_591, "main", lambda args: done.append("crawl"))
+    monkeypatch.setattr(update.clean, "main", lambda: done.append("clean"))
+    monkeypatch.setattr(update.train, "main", lambda: done.append("train"))
+    monkeypatch.setattr(update, "fill_predictions", lambda: done.append("fill") or 0)
+    monkeypatch.setattr(update.store, "ready", lambda path, fresh: done.append("ready") or [])
+    monkeypatch.setattr(update.live, "publish", lambda: done.append("publish"))
+    monkeypatch.setattr(update, "model_age_days", lambda: 1)
+    monkeypatch.setattr(update, "ROOT", tmp_path)
+    monkeypatch.delenv(update.AUTO, raising=False)
+    return done
+
+
+def test_update_only_publishes_when_switched_on(steps, monkeypatch, tmp_path):
+    update.run(1)
+    assert steps == ["crawl", "clean", "fill", "ready"]
+    steps.clear()
+    (tmp_path / ".env").write_text(f"{update.AUTO}=1", encoding="utf-8")
+    update.run(1)
+    assert steps[-1] == "publish"
+
+
+def test_old_model_is_trained_again(steps, monkeypatch):
+    monkeypatch.setattr(update, "model_age_days", lambda: 8)
+    update.run(1)
+    assert "train" in steps and "fill" not in steps
+
+
+def test_failed_update_is_not_published(steps, monkeypatch):
+    monkeypatch.setenv(update.AUTO, "1")
+
+    def broken():
+        raise ValueError("清洗失敗")
+    monkeypatch.setattr(update.clean, "main", broken)
+    monkeypatch.setattr(update.sys, "argv", ["update"])
+    with pytest.raises(SystemExit):
+        update.main()
+    assert "publish" not in steps

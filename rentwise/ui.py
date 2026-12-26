@@ -3,6 +3,7 @@
 import math
 import re
 from base64 import b64encode
+from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import urlencode
 
@@ -15,6 +16,9 @@ CSS_FILE = ROOT / "assets" / "style.css"
 LOGO_FILE = ROOT / "assets" / "logo" / "logo-horizontal.svg"
 ICON_FILE = ROOT / "assets" / "logo" / "favicon-64.png"
 MARK_FILE = ROOT / "assets" / "logo" / "mark.svg"
+TAIPEI = timezone(timedelta(hours=8))      # 公開網站的主機在國外，時間要固定用台灣的
+TIME = "%Y/%m/%d %H:%M"
+STALE_HOURS = 24    # 房源多久沒更新就提醒
 SPAN = .45          # 行情尺左右兩端各代表離預估多遠
 SYMBOLS = re.compile("[\u2190-\u21ff\u2300-\u23ff\u2460-\u27bf\u2900-\u297f\u2b00-\u2bff\ufe0e\ufe0f\u200d\U0001f000-\U0001faff]+")
 
@@ -251,13 +255,13 @@ def heart(f, saved):
 PARTS = [("租金", ("租金",)), ("管理費", ("管理費",)), ("水電、瓦斯、網路", ("電費", "水費", "瓦斯", "網路")), ("交通及其他費用", ("交通及其他費用",))]
 
 
-PAGES = [("", "房源搜尋"), ("match", "個人推薦"), ("check", "租屋避雷"), ("market", "租屋行情"), ("saved", "我的收藏")]
+PAGES = [("", "房源搜尋", "找房"), ("match", "個人推薦", "推薦"), ("check", "租屋避雷", "避雷"), ("market", "租屋行情", "行情"), ("saved", "我的收藏", "收藏")]          # 最後是很窄的手機用的短名
 
 
 def nav(total, here, links):
     """右上角的入口。here 是目前在哪一頁，詳細頁是 None。links：{頁面: 網址}，已經帶著搜尋條件。"""
     current = ' aria-current="page"'
-    items = "".join(f'<a href="{e(links[key])}"{current if here == key else ""}>{name}{f"<b>{total}</b>" if key == "saved" and total else ""}</a>' for key, name in PAGES)
+    items = "".join(f'<a href="{e(links[key])}"{current if here == key else ""} data-short="{short}" aria-label="{name}"><span>{name}</span>{f"<b>{total}</b>" if key == "saved" and total else ""}</a>' for key, name, short in PAGES)
     return f'<nav class="nav" aria-label="主要功能">{items}</nav>'
 
 
@@ -493,12 +497,17 @@ def tags(f, rating, warnings=0):
     return f'<p class="tags"><span class="say {tone}">{e(said)}</span>{aid}{f"<span>{warnings} 件事要注意</span>" if warnings else ""}</p>'
 
 
+def too_low(rating):
+    """開價明顯偏低才提醒。一般便宜的不寫，免得好房源也像有問題。"""
+    return '<p class="toolow">開價明顯偏低，請留意額外費用、出租限制及刊登資訊。</p>' if rating == predict.LABELS[0] else ""
+
+
 def card(f, rating, href, saved=False, total=False, mates=False):
     """首頁的一間：照片在左、文字在右，只放挑房時先看的。total、mates：正在用每月總支出或室友找房時，才各多一行。"""
     facts = "".join(f"<span>{e(x)}</span>" for x in (f["kind"], ping_text(f.get("ping")), f.get("layout"), floor_text(f).replace("／共 ", "/").replace(" 樓/", "/")) if x)
     place = f["district"] + re.sub(r"[0-9０-９之\-]+號.*", "", f.get("road") or "")
     return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small></p>'
-            f'{monthly_line(f) if total else ""}{tags(f, rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
+            f'{monthly_line(f) if total else ""}{tags(f, rating)}{too_low(rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
             f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}</div></a></div>')
 
 
@@ -510,9 +519,18 @@ def rows(items):
     return f'<div class="rows">{"".join(items)}</div>'
 
 
-def count(total, near=""):
+def stale(updated, now=None):
+    """太久沒更新時，在搜尋結果上面提醒。updated 是 TIME 的格式。"""
+    if paths.FAKE:
+        return ""
+    hours = ((now or datetime.now(TAIPEI).replace(tzinfo=None)) - datetime.strptime(updated, TIME)).total_seconds() / 3600
+    return f'<p class="old">房源已經 {int(hours // 24)} 天沒有更新，有些可能租掉了。聯絡前先到 591 確認。</p>' if hours >= STALE_HOURS else ""
+
+
+def count(total, near="", updated=""):
     """near：地圖頁用，例如「台大 20 分鐘內」。"""
-    return f'<h2 class="count">{f"{e(near)}，有 {number(total)} 間" if near else f"{number(total)} 間符合"}</h2>'
+    when = f"<small>{e(updated[5:])} 更新</small>" if updated and not paths.FAKE else ""
+    return f'<h2 class="count">{f"{e(near)}，有 {number(total)} 間" if near else f"{number(total)} 間符合"}{when}</h2>{stale(updated) if updated else ""}'
 
 
 def stay(params):

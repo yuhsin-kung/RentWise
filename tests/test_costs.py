@@ -88,9 +88,9 @@ def test_comparison_never_calls_an_incomplete_total_cheapest():
 
 def test_nav_marks_the_current_page_and_counts_favourites():
     from rentwise import ui
-    html = ui.nav(2, "saved", {k: f"?page={k}" for k, _ in ui.PAGES})
-    assert html.count("aria-current") == 1 and 'href="?page=saved" aria-current="page">我的收藏<b>2</b>' in html
-    assert "aria-current" not in ui.nav(0, None, {k: "?" for k, _ in ui.PAGES})
+    html = ui.nav(2, "saved", {k: f"?page={k}" for k, *_ in ui.PAGES})
+    assert html.count("aria-current") == 1 and 'href="?page=saved" aria-current="page" data-short="收藏" aria-label="我的收藏"><span>我的收藏</span><b>2</b>' in html
+    assert "aria-current" not in ui.nav(0, None, {k: "?" for k, *_ in ui.PAGES})
 
 
 def test_shared_flat_says_the_grant_is_separate():

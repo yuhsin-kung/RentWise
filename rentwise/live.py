@@ -28,7 +28,7 @@ from pathlib import Path
 import requests
 from cryptography.fernet import Fernet, InvalidToken
 
-from rentwise import paths
+from rentwise import alive, paths
 from rentwise.crawl_591 import mask
 
 TAG, NAME = "live-data", "live.bin"
@@ -37,6 +37,8 @@ KEY = "RENTWISE_DATA_KEY"
 FOLDER = paths.ROOT / "data" / "live"
 CHECK, RETRY = 1800, 300        # 多久看一次有沒有新資料；失敗時隔多久再試（秒）
 GONE = "[聯絡方式已移除]"
+RESULT = paths.ROOT / "data" / "live.json"
+KEEP = .8                       # 比上次少兩成以上就不自動發布，多半是抓取或清洗出錯
 
 # ---------- 清掉個人資料 ----------
 
@@ -82,6 +84,7 @@ def export(target):
         homes = pd.read_sql("SELECT * FROM listings WHERE listed = 1 AND is_duplicate = 0 AND is_outlier = 0 AND is_commercial = 0", db)
         guesses = pd.read_sql("SELECT * FROM predictions", db)
         index = pd.read_sql("SELECT * FROM rent_index", db)
+    homes = alive.still_here(homes, alive.gone()).copy()          # 在自己的電腦上確認過已下架的也不放
     for column in ("title", "description", "extra"):
         homes[column] = homes[column].astype(object).map(scrub)
     homes["address"] = homes["address"].astype(object).map(lambda s: HOUSE.sub("", s) if isinstance(s, str) else None)
@@ -111,7 +114,8 @@ def pack(key):
 
 
 def upload(content):
-    gh = lambda *a: subprocess.run(["gh", *a], cwd=paths.ROOT, capture_output=True, text=True, encoding="utf-8")
+    # 背景更新沒有視窗，不加這個設定會一直跳出黑色視窗
+    gh = lambda *a: subprocess.run(["gh", *a], cwd=paths.ROOT, capture_output=True, text=True, encoding="utf-8", timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if gh("release", "view", TAG).returncode:
         made = gh("release", "create", TAG, "--title", "公開網站用的房源資料", "--notes", "已加密，只給公開網站讀取。", "--latest=false")
         if made.returncode:
@@ -119,9 +123,49 @@ def upload(content):
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / NAME
         file.write_bytes(content)
-        sent = gh("release", "upload", TAG, str(file), "--clobber")
-    if sent.returncode:
-        raise SystemExit(f"上傳失敗：{sent.stderr.strip()}")
+        for wait in (10, 60, None):         # 覆蓋時會先刪掉舊檔，所以傳到一半斷線要馬上重試
+            sent = gh("release", "upload", TAG, str(file), "--clobber")
+            if not sent.returncode:
+                return
+            if wait:
+                time.sleep(wait)
+    raise SystemExit(f"上傳失敗：{sent.stderr.strip()}")
+
+
+# ---------- 更新後自動發布（在這台電腦） ----------
+
+def last():
+    """上一次發布的結果。"""
+    try:
+        return json.loads(RESULT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def publish():
+    """清理、檢查、上傳。任何問題都不上傳，公開網站維持上一版；結果記在 data/live.json。回傳有沒有成功。"""
+    from dotenv import dotenv_values
+
+    now, before = f"{datetime.now():%Y-%m-%d %H:%M}", last()
+    try:
+        key = dotenv_values(paths.ROOT / ".env").get(KEY)
+        if not key:
+            raise SystemExit(f".env 沒有 {KEY}，先手動執行一次 python -m rentwise.live。")
+        content, count = pack(key)
+        if count < before.get("count", 0) * KEEP:
+            raise SystemExit(f"房源從 {before['count']:,} 間掉到 {count:,} 間，可能是資料有問題，先不發布。確認沒錯再手動執行 python -m rentwise.live。")
+        upload(content)
+    except (Exception, SystemExit) as e:
+        note(before | {"failed": now, "error": f"{type(e).__name__}：{e}"})
+        print(f"公開版沒有更新，維持上一版：{e}", flush=True)
+        return False
+    note({"published": now, "count": count})
+    print(f"公開版已更新：{count:,} 間", flush=True)
+    return True
+
+
+def note(result):
+    RESULT.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
 
 
 # ---------- 下載（在公開網站） ----------
@@ -189,6 +233,7 @@ def main():
     print(f"{count:,} 間，{len(content) / 1e6:.1f} MB，資料時間 {datetime.fromtimestamp(paths.APP_DB.stat().st_mtime):%Y-%m-%d %H:%M}")
     if not args.check:
         upload(content)
+        note({"published": f"{datetime.now():%Y-%m-%d %H:%M}", "count": count})
         print("已上傳，公開網站 30 分鐘內會換上。")
 
 

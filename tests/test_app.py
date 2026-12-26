@@ -380,12 +380,12 @@ def test_save_from_detail_then_compare(db):
     from rentwise import favorites
     app = open_app(id="1")
     app.button(key="keep").click().run()
-    assert "收藏<b>1</b>" in page(app) and app.button(key="keep").label == "已收藏"
+    assert "收藏</span><b>1</b>" in page(app) and app.button(key="keep").label == "已收藏"
     favorites.toggle(3, 28000, "舊標題")
     favorites.toggle(999, 5000, "<b>下架的房</b>")
     html = page(open_app(page="saved"))
     assert "兩間都超出預算，" in html and "超出較少" in html and "2 間房源比較" in html and "最省" in html and "收藏後漲了 2,000 元" in html
-    assert "可查看房源（2）" in html and "暫時無法查看（1）" in html and "收藏<b>3</b>" in html and "<b>下架的房" not in html and "<img src=x" not in html
+    assert "可查看房源（2）" in html and "暫時無法查看（1）" in html and "收藏</span><b>3</b>" in html and "<b>下架的房" not in html and "<img src=x" not in html
     assert 'aria-pressed="true"' in page(open_app()) and "回到收藏" in page(open_app(page="saved", id="1"))
 
 
@@ -583,7 +583,7 @@ def test_sort_follows_the_place_until_you_choose_one(db):
 
 def test_conditions_follow_to_every_page(db):
     query = dict(city="台北市", district="中正區", kind="雅房", total="12000", ping="5 坪以上", want="近捷運", to="台大（國立臺灣大學）", station="東門")
-    links = dict(re.findall(r'<a href="([^"]*)"(?: aria-current="page")?>(房源搜尋|個人推薦|租屋避雷|租屋行情|我的收藏)', page(open_app(**query))))
+    links = dict(re.findall(r'<a href="([^"]*)"[^>]*><span>(房源搜尋|個人推薦|租屋避雷|租屋行情|我的收藏)', page(open_app(**query))))
     from urllib.parse import parse_qs
     where = {name: parse_qs(href.replace("&amp;", "&").lstrip("?")) for href, name in links.items()}
     for name in ("房源搜尋", "個人推薦", "租屋避雷", "租屋行情", "我的收藏"):
@@ -612,7 +612,7 @@ def test_market_opens_on_the_searched_area_and_changes_carry_back(busy):
     html = page(app)
     assert "大安區獨立套房" in html and "你的預算 12,000 元" in html
     app.multiselect(key="areas").set_value(["中正區"]).run()
-    back = re.search(r'<a href="([^"]*)">房源搜尋', page(app))[1]
+    back = re.search(r'<a href="([^"]*)"[^>]*><span>房源搜尋', page(app))[1]
     assert ui.link({}, district="中正區")[1:] in back and "ping=" in back and "areas" not in back
 
 
@@ -803,3 +803,53 @@ def test_wrongly_placed_home_shows_no_walk_and_is_not_recommended(db):
     assert f["misplaced"] and f["walk_m"] is None and f["lat"] is None and not f["near_metro"]
     html = page(open_app(id="1"))
     assert "地圖位置可能標錯" in html and "東門" not in html
+
+
+# ---------- 地圖範圍內的間數、行情提醒、更新時間 ----------
+
+def test_map_counts_only_what_is_inside_the_circle(db):
+    lat, lng = transit.places()["台大（國立臺灣大學）"]
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE listings SET district = '大安區', lat = ?, lng = ?, has_washer = 1 WHERE id IN (1, 9)", (lat, lng))
+        conn.execute("UPDATE listings SET has_washer = 1")
+    conn.close()
+    washer = list(store.WANTS).index("有洗衣機") + 1
+    shown = lambda app: re.search(rf'st-key-want button:nth-of-type\({washer}\)::after{{content:"(\d+)"', page(app))[1]
+    inside, everywhere = open_app(view="地圖", to="台大（國立臺灣大學）", near="0.5"), open_app(to="台大（國立臺灣大學）", near="0.5")
+    assert "有 2 間" in page(inside) and shown(inside) == "2" and inside.button(key="more_done").label == "看 2 間"
+    assert shown(everywhere) == "5"                         # 清單不受地圖半徑影響
+    inside.slider(key="near").set_value(5.0).run()
+    total = re.search(r"5 公里內，有 (\d+) 間", page(inside))[1]
+    assert int(total) > 2 and shown(inside) == total        # 拉半徑，間數跟著變
+
+
+@pytest.mark.parametrize("near", ["abc", "nan", "999", "-3"])
+def test_odd_radius_in_the_address_is_harmless(db, near):
+    assert not open_app(view="地圖", to="台大（國立臺灣大學）", near=near).exception
+
+
+def test_only_a_very_low_price_gets_the_strong_warning(db):
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE listings SET rent = 14300 WHERE id = 1")        # 低一點點；2 號 9,000 元是明顯偏低
+    conn.close()
+    app = open_app(want="低於行情")
+    html = page(app)
+    assert html.count('class="home"') == 2 and html.count('class="toolow"') == 1 and "開價明顯偏低" in html
+    assert any("以下房源的開價低於預估行情" in x.value for x in app.caption) and not any("明顯" in x.value for x in app.caption)
+
+
+def test_update_time_comes_from_the_site_not_the_file(db):
+    with sqlite3.connect(db) as conn:
+        conn.execute("ALTER TABLE listings ADD COLUMN last_seen_at TEXT")
+        conn.execute("UPDATE listings SET last_seen_at = '2026-01-02 03:04:05'")
+    conn.close()
+    html = page(open_app())
+    assert "更新於 2026/01/02 03:04" in html and "01/02 03:04 更新" in html and 'class="old"' in html
+
+
+def test_stale_note_appears_after_a_day(monkeypatch):
+    from datetime import datetime
+    now = datetime(2026, 12, 27, 12)
+    assert ui.stale("2026/12/26 12:30", now) == "" and "已經 2 天沒有更新" in ui.stale("2026/12/25 11:00", now)
+    monkeypatch.setattr(paths, "FAKE", True)
+    assert ui.stale("2026/01/01 00:00", now) == "" and "更新" not in ui.count(3, "", "2026/01/01 00:00")

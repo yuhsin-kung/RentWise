@@ -1,7 +1,7 @@
 """RentWise 租得懂。執行：uv run streamlit run app.py"""
 
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import streamlit as st
 
@@ -9,7 +9,6 @@ from rentwise import advise, alive, board, checklist, compare, costs, explain, f
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
-TAIPEI = timezone(timedelta(hours=8))      # 公開網站的主機在國外，時間要固定用台灣的
 ANY = "不限"
 BACK = {"saved": "回到收藏", "market": "回到行情", "match": "回到推薦結果"}
 WALKS = {ANY: None, "5 分鐘內": 5, "10 分鐘內": 10, "15 分鐘內": 15, "20 分鐘內": 20}
@@ -38,7 +37,7 @@ def with_commute(df, changed):
 @st.cache_resource(max_entries=4, show_spinner=False)
 def on_show(changed, place, away, _df):
     """每次點擊都重新篩兩萬間會拖慢畫面，條件一樣就用上次的。"""
-    return still_here(_df, dict(away))
+    return alive.still_here(_df, dict(away))
 
 
 @st.cache_resource(max_entries=1, show_spinner=False)
@@ -175,6 +174,23 @@ def set_rent(low, high):
     st.session_state["rent"] = (low, high)
 
 
+def map_near():
+    """地圖上拉到幾公里。滑桿排在搜尋條件下面，但條件旁的間數要先知道。"""
+    try:
+        near = float((picked_value("near") or [rent_map.NEAR])[0])
+    except (TypeError, ValueError):
+        return rent_map.NEAR
+    return min(rent_map.FARTHEST, max(rent_map.NEAREST, near)) if near == near else rent_map.NEAR
+
+
+def in_view(df):
+    """間數要從哪些房源裡數：看地圖而且選了地點時，只數範圍內的，才會和下面列的一樣。"""
+    place = (picked("to") or [None])[0]
+    if (picked("view") or [LIST])[0] != MAP or place not in transit.places():
+        return df
+    return df[rent_map.away(df, place) <= map_near()]
+
+
 def filters(df):
     """搜尋條件。都綁在網址上，換頁和看完詳細頁回來條件還在。"""
     bound = {"bind": "query-params"}
@@ -217,9 +233,10 @@ def filters(df):
             done = st.empty()
     chosen = dict(city=city, districts=districts, kinds=kinds, rent=rent, stations=stations, walk_minutes=WALKS[walk], min_ping=PINGS[ping], floor=None if floor == ANY else floor,
                   wants=wants, avoids=avoids, mates=mates, total=total, within=transit.STEPS.get(within) if to != ANY else None)
-    left = store.counts(df, chosen)
-    bars.html(ui.rent_bars(*store.rent_bars(df, chosen), rent))
-    done.button(f"看 {int(store.match(df, **chosen).sum()):,} 間", key="more_done", type="primary", width="stretch", on_click=lambda: st.session_state.update(more_box=False))
+    here = in_view(df)
+    left = store.counts(here, chosen)
+    bars.html(ui.rent_bars(*store.rent_bars(here, chosen), rent))
+    done.button(f"看 {int(store.match(here, **chosen).sum()):,} 間", key="more_done", type="primary", width="stretch", on_click=lambda: st.session_state.update(more_box=False))
     in_order = lambda group, names: [left[group].get(x, 0) for x in names]
     st.html(ui.tallies({"want": in_order("wants", store.WANTS), "avoid": in_order("avoids", store.AVOIDS), "kind": in_order("kinds", store.KINDS),
                         "district": in_order("districts", areas), "mates": in_order("mates", roommates.GROUPS)}))
@@ -296,7 +313,7 @@ def search_page(df, bundle, updated):
     place = (picked("to") or [None])[0]
     place = place if place in transit.places() else None
     if view == MAP and not place and not chosen["districts"]:
-        total.html(ui.count(int(store.match(df, **chosen).sum())))
+        total.html(ui.count(int(store.match(df, **chosen).sum()), updated=updated))
         st.html(ui.map_start(params(), [(x, transit.short(x).removesuffix("外雙溪校區")) for x in transit.popular()]) + ui.footer(updated))
         return
     found, near, where = store.search(df, **chosen, sort=sort), rent_map.NEAR, ""
@@ -305,9 +322,9 @@ def search_page(df, bundle, updated):
         near = radius_input(name)
         found = found[rent_map.away(found, place) <= near]
         where = f"{name} {near:g} 公里內" + (f"、{chosen['within']} 分鐘內" if chosen["within"] else "")
-    total.html(ui.count(len(found), where))
+    total.html(ui.count(len(found), where, updated))
     if sort == store.BELOW or "低於行情" in chosen["wants"]:
-        st.caption("這間房源的開價明顯偏低，可能有額外限制或資料誤植。看房前請先核對出租人身分。")
+        st.caption("以下房源的開價低於預估行情，建議進一步比較屋況與租屋條件。")
     if found.empty:
         st.html(ui.nothing(params(), "把上面的範圍拉大，或" if where else "試試調整租金範圍、增加行政區，或"))
         return
@@ -923,7 +940,7 @@ def detail_page(df, bundle, number, updated):
                 st.html(ui.mates_box(mates, bills=not costs.written(f)))
         with section("walk", TITLES["walk"], "依這間的條件整理，看房時可以逐項打勾。"):
             checklist_section(f, report)
-    others = similar.find_similar(f, still_here(df, away))
+    others = similar.find_similar(f, alive.still_here(df, away))
     if len(others):
         near = [store.record(x) for _, x in others.iterrows()]
         with section("near", "附近的相似房源", similar.compare(f, others)):
@@ -931,6 +948,8 @@ def detail_page(df, bundle, number, updated):
     st.html(ui.footer(updated))
     if not paths.DEMO:
         ask_591(int(f["id"]), status, source, asked, len(others) > 0)
+    elif not paths.FAKE:
+        asked.caption(f"資料更新於 {updated}，之後可能已經租掉。聯絡前先按上面的按鈕，確認還在不在。")
 
 
 def ask_591(number, status, source, asked, near):
@@ -945,12 +964,13 @@ def ask_591(number, status, source, asked, near):
         asked.caption(f"{at[11:16]} 確認過，591 上還有這間。" if state == alive.HERE else "現在沒辦法確認 591 上還有沒有，按上面的按鈕自己看最準。")
 
 
-def still_here(df, away):
-    """拿掉當場確認過已下架的。確認之後掃清單又看到的，代表重新上架，要留著。"""
-    if not away:
-        return df
-    asked = df["id"].map(away)
-    return df[~(asked.notna() & (df["last_seen_at"].fillna("") < asked.fillna("")))] if "last_seen_at" in df else df[asked.isna()]
+def data_time(df):
+    """最近一次真的在 591 看到房源的時間。檔案時間不準：爬蟲被擋住時，檔案一樣會重寫。"""
+    seen = df["last_seen_at"].dropna().max() if "last_seen_at" in df and not paths.FAKE else None
+    try:
+        return datetime.strptime(str(seen)[:16], "%Y-%m-%d %H:%M").strftime(ui.TIME)
+    except ValueError:
+        return datetime.fromtimestamp(APP_DB.stat().st_mtime, ui.TAIPEI).strftime(ui.TIME)
 
 
 PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page}
@@ -967,7 +987,7 @@ def main():
         return
     changed = store.version(APP_DB)
     df, bundle = listings(changed), model(MODEL_FILE.stat().st_mtime)
-    updated = datetime.fromtimestamp(APP_DB.stat().st_mtime, TAIPEI).strftime("%Y/%m/%d %H:%M")
+    updated = data_time(df)
     everything = with_commute(df, changed)
     df = on_show(changed, tuple(picked("to") or ()), tuple(alive.gone().items()), everything)
     card_actions(df)

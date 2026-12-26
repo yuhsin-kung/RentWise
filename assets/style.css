@@ -73,6 +73,9 @@
 /* 收藏頁：四欄對齊，每種資訊固定一行 */
 .st-key-bar { margin: 12px 0 10px; }
 .stApp .count { font-size: 22px; line-height: 1.4; }
+.stApp .count small { margin-left: 12px; font-weight: 400; }
+.old { margin-top: 4px; font-size: 15px; color: var(--alert); }
+.stApp .home .toolow { margin-top: 10px; font-size: 15px; line-height: 1.5; color: var(--alert); }
 /* 首頁：一排兩間，照片在左、文字在右 */
 .homes { --pic: 288px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; padding-bottom: 24px; }
 .homes .cell { border-top: 1px solid var(--line); padding: 26px 0; }
@@ -578,12 +581,17 @@
   .chips a { flex: none; white-space: nowrap; }
   .st-key-search .stPopover button > div > div:last-child { display: none; }
   .st-key-search .stPopover button p { font-size: 15px; }
-  .st-key-quick { margin-top: 8px; }
-  .st-key-bar { margin: 8px 0; gap: 8px; flex-wrap: nowrap; }
-  .stApp .count { font-size: 16px; white-space: nowrap; }
+  .st-key-quick { margin-top: 8px; gap: 6px; }
+  .st-key-quick .stPopover button { padding: 0 11px; }
+  .st-key-quick .stPopover button > div > div:last-child { display: none; }
+  .st-key-want button { padding-inline: 11px; }
+  .stMainBlockContainer { padding-bottom: 96px; }          /* 公開版右下角有平台的浮動按鈕，捲到底才不會擋到字 */
+  .st-key-bar { margin: 8px 0; gap: 8px; }
+  .stApp .count { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; font-size: 16px; }
+  .stApp .count small { margin-left: 0; }
   .st-key-bar > * { flex: none !important; width: auto !important; min-width: 0; }
-  .st-key-bar > .st-key-sort { flex: 0 1 118px !important; }
-  .st-key-bar > .st-key-view { margin-left: auto; }
+  .st-key-bar > :first-child { flex: 0 0 100% !important; }
+  .st-key-bar > .st-key-sort { flex: 0 1 190px !important; margin-left: auto; }
   .st-key-bar .st-key-view button { padding: 4px 10px; }
   .stElementContainer:has(.nav) .nav { display: flex; justify-content: space-between; margin: 0 0 4px; font-size: 15px; }
   .part-of { display: inline-block; }
@@ -622,6 +630,14 @@
   .st-key-market_box .stHorizontalBlock { flex-wrap: wrap; }
   .st-key-market_box .stColumn { flex: 1 1 260px; min-width: 260px; }
   .st-key-market_box .stColumn:first-child { flex-basis: 100%; }
+}
+@media (max-width: 360px) {
+  .nav a > span { display: none; }
+  .nav a::before { content: attr(data-short); }
+  .stApp .hero h1 { font-size: 20px; }
+  .hero div p { font-size: 14px; white-space: nowrap; }
+  .st-key-bar > .st-key-sort { flex-basis: 164px !important; }
+  .owl { width: 64px; height: 64px; margin: 0 0 -3.2px auto; }
 }
 @media (max-width: 400px) {
   .stElementContainer:has(.nav) .nav { font-size: 14px; }

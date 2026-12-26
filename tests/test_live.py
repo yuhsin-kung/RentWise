@@ -146,3 +146,63 @@ def test_wording_follows_the_data(monkeypatch):
 def test_extra_stays_readable():
     text = json.dumps({"租金": "12000元", "特色": "洽林先生 0912345678"}, ensure_ascii=False)
     assert json.loads(live.scrub(text))["租金"] == "12000元"
+
+
+def test_homes_confirmed_gone_are_left_out(source, monkeypatch):
+    monkeypatch.setattr(live.alive, "gone", lambda: {1: "2026-12-27 01:00:00"})
+    assert live.export(source / "out.db") == 0
+
+
+@pytest.fixture
+def ours(source, monkeypatch):
+    """自動發布：假的上傳，記下傳了幾次。"""
+    (source / ".env").write_text(f"{live.KEY}={Fernet.generate_key().decode()}\n", encoding="utf-8")
+    monkeypatch.setattr(paths, "ROOT", source)
+    monkeypatch.setattr(live, "RESULT", source / "live.json")
+    sent = []
+    monkeypatch.setattr(live, "upload", sent.append)
+    return sent
+
+
+def test_publish_uploads_and_remembers(ours):
+    assert live.publish() and len(ours) == 1 and live.last()["count"] == 1 and "error" not in live.last()
+
+
+def test_publish_keeps_the_old_version_when_something_is_wrong(ours, monkeypatch):
+    live.note({"published": "昨天", "count": 100})
+    assert not live.publish() and not ours                       # 房源突然少很多
+    assert live.last()["published"] == "昨天" and live.last()["count"] == 100 and "掉到" in live.last()["error"]
+    live.note({"count": 1})
+    monkeypatch.setattr(live, "scrub", lambda s: s)
+    assert not live.publish() and not ours and "沒有清掉" in live.last()["error"]
+
+
+def test_publish_survives_a_failed_upload(ours, monkeypatch):
+    def fail(content):
+        raise OSError("斷線")
+    monkeypatch.setattr(live, "upload", fail)
+    assert not live.publish() and "斷線" in live.last()["error"]
+
+
+def test_publish_without_a_key_does_nothing(ours, source):
+    (source / ".env").write_text("", encoding="utf-8")
+    assert not live.publish() and not ours
+
+
+@pytest.mark.parametrize("fails,tries", [(0, 1), (1, 2), (9, 3)])
+def test_upload_tries_again(monkeypatch, fails, tries):
+    calls = []
+
+    def gh(command, **more):
+        if "upload" not in command:
+            return SimpleNamespace(returncode=0)
+        calls.append(command)
+        return SimpleNamespace(returncode=int(len(calls) <= fails), stderr="x")
+    monkeypatch.setattr(live.subprocess, "run", gh)
+    monkeypatch.setattr(live.time, "sleep", lambda s: None)
+    if fails == 9:
+        with pytest.raises(SystemExit, match="上傳失敗"):
+            live.upload(b"x")
+    else:
+        live.upload(b"x")
+    assert len(calls) == tries

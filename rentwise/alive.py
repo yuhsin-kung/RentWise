@@ -79,6 +79,14 @@ def check(number, get=requests.get):
         return state, now
 
 
+def still_here(df, away):
+    """拿掉當場確認過已下架的。確認之後掃清單又看到的，代表重新上架，要留著。away：gone() 的結果。"""
+    if not away:
+        return df
+    asked = df["id"].map(away)
+    return df[~(asked.notna() & (df["last_seen_at"].fillna("") < asked.fillna("")))] if "last_seen_at" in df else df[asked.isna()]
+
+
 def gone():
     """確認過已下架的房源：{編號: 確認時間}。"""
     if paths.DEMO or not ALIVE_DB.exists():
