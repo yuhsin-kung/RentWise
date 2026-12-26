@@ -1,0 +1,18 @@
+/* 表情辨識試用頁 */
+.stApp .labtitle { padding: 28px 0 20px; font-size: 30px; line-height: 1.4; color: var(--main); }
+.stApp h2 { margin-top: 14px; font-size: 22px; line-height: 1.5; }
+.stApp h3 { margin-top: 22px; font-size: 17px; }
+.stApp .ask { max-width: 640px; padding-bottom: 20px; font-size: 17px; }
+.stApp .ask ul { margin-top: 10px; padding-left: 1.3em; list-style: disc; }
+.stApp .view { width: 100%; height: min(56vh, 520px); border-radius: 20px; object-fit: cover; }
+.stApp .mood { font-size: 22px; font-weight: 700; }
+.moods { margin-top: 10px !important; }
+.moods div { display: grid; grid-template-columns: 3em 1fr 3em; align-items: center; gap: 10px; height: 32px; color: var(--soft); }
+.moods dt { font-weight: 400; }
+.moods dd:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.moods i { display: block; height: 10px; border-radius: 5px; background: #b9c8d6; transition: width .3s; }
+.moods .top { font-weight: 700; color: var(--ink); } .moods .top dt { font-weight: 700; } .moods .top i { background: var(--main); }
+.seen { width: 100%; margin-top: 6px; border-collapse: collapse; }
+.seen th, .seen td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.seen th { font-size: 14px; font-weight: 400; color: var(--soft); }
+@media (max-width: 640px) { .stApp .view { height: 260px; } }

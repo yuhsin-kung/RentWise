@@ -22,3 +22,6 @@ crawler.lock
 # 公開示範版的虛構資料和模型
 !demo/demo.db
 !demo/rent_model.joblib
+
+# 表情模型，用 python -m rentwise.emotion 下載
+models/face/

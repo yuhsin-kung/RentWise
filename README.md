@@ -127,6 +127,28 @@ uv run streamlit run app.py
 - 打開房源不會把內容傳出去，按下「用 AI 再讀一次描述」才會呼叫 Gemini。
 - 首頁圖片、字體和房源照片都從網路載入，離線時不會顯示。首頁圖片是 3D 示意圖：Collov Home Design，Unsplash。
 
+## 大數據課期末：消費者行為與行銷分析（進行中）
+
+在 `bigdata-marketing` 分支製作，不影響原本的功能，也不會放進公開版。
+
+- [x] 第 1 步：攝影機和表情模型
+- [ ] 第 2 步：`marketing.db` 與模擬資料
+- [ ] 第 3 步：K-Means 分群、RFM
+- [ ] 第 4 步：行銷分析後台
+- [ ] 第 5 步：行為追蹤、喜好評分、看房模式、價格揭露實驗
+- [ ] 第 6 步：真人體驗、推薦實驗、Gemini 行銷策略
+
+```powershell
+uv run python -m rentwise.emotion          # 第一次：下載表情模型（約 5 MB，會核對內容）
+uv run streamlit run emotion_lab.py        # 表情辨識試用頁
+```
+
+- 程式：`rentwise/emotion.py`（找臉、讀表情、累加）、`emotion_lab.py`（試用頁）。
+- 模型：OpenCV 的 [YuNet](https://huggingface.co/opencv/face_detection_yunet)（MIT）和[表情分類](https://huggingface.co/opencv/facial_expression_recognition)（Apache 2.0）。官方公布在 RAF-DB 的準確率是 88.27%，不是我們測的；自己臉上的準度用試用頁的「表情小考」測。
+- 用 CPU 計算。這台電腦（i5-12400）讀一格約 7 毫秒。
+- 隱私：同意後才開攝影機；畫面在本機計算，不存檔、不上傳，只留每種表情的平均比例。連線設定不使用外部伺服器。
+- 表情不等於心情。先記 5 秒平常的表情，看房時只看和平常差多少。
+
 ## 公開版
 
 網站：https://rentwise-tw.streamlit.app
