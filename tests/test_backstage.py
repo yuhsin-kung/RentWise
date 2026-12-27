@@ -90,7 +90,7 @@ def ready(built, tmp_path, monkeypatch):
     for name, file in (("MARKETING_DB", "marketing.db"), ("CLUSTERS_FILE", "clusters.json")):
         (tmp_path / file).write_bytes((built / file).read_bytes())
         monkeypatch.setattr(paths, name, tmp_path / file)
-    monkeypatch.setattr("sys.argv", ["streamlit", "--listings", str(DEMO)])
+    monkeypatch.setattr(paths, "APP_DB", DEMO)
     return tmp_path
 
 
@@ -98,46 +98,54 @@ def text(page):
     return " ".join(h.proto.body for h in page.get("html") if "<style>" not in h.proto.body)
 
 
-def visit(name=None, **state):
-    """打開某一頁。AppTest 不能直接點側邊選單，所以把那一頁設成預設頁。"""
-    source = (paths.ROOT / "backstage.py").read_text(encoding="utf-8")
-    if name:
-        source = source.replace(', "overview", default=True)', ', "overview")').replace(f', "{name}")', f', "{name}", default=True)')
-    page = AppTest.from_string(source, default_timeout=60)
+def visit(name="overview", **state):
+    """打開後台的某一頁。AppTest 不能換頁，所以把那一頁設成預設頁。"""
+    page = AppTest.from_string(f"""
+import streamlit as st
+from rentwise import backstage
+real = st.Page
+st.Page = lambda run, **k: real(run, **{{**k, "default": k["url_path"] == "{name}"}})
+try:
+    home = real(lambda: None, title="找房", url_path="home")
+    pages = backstage.pages(home)
+finally:
+    st.Page = real
+st.navigation([home, *pages], position="hidden").run()
+""", default_timeout=60)
     for k, v in state.items():
-        page.session_state[k] = v
+        page.session_state["bo_" + k] = v
     page.run()
     assert not page.exception, page.exception
     assert not page.get("markdown") and ">None<" not in text(page)
     return page
 
 
-@pytest.mark.parametrize("name, words", [(None, "收藏過房源"), ("behaviour", "最多人找房"), ("groups", "人依看房行為分成"), ("value", "六類顧客"), ("mood", "還沒有資料"), ("strategy", "還沒有接上 Gemini"), ("trial", "還沒有資料")])
+@pytest.mark.parametrize("name, words", [("overview", "收藏過房源"), ("behaviour", "最多人找房"), ("groups", "人依看房行為分成"), ("value", "六類顧客"), ("mood", "還沒有資料"), ("strategy", "還沒有接上 Gemini"), ("trial", "還沒有資料")])
 def test_every_page_opens(ready, name, words):
     page = visit(name)
     assert words in text(page)
-    assert ("模擬資料：" in text(page)) == (name in (None, "behaviour", "groups", "value"))
+    assert ("模擬資料：" in text(page)) == (name in ("overview", "behaviour", "groups", "value"))
 
 
 def test_filters_change_the_numbers(ready):
     page = visit()
     whole = text(page)
-    page.selectbox(key="period").set_value(insights.ALL).run()
+    page.selectbox(key="bo_period").set_value(insights.ALL).run()
     assert "全部期間有 400 人使用" in text(page) and "比前 30 天" in whole and "比前 30 天" not in text(page)
-    page.selectbox(key="group").set_value(1).run()
+    page.selectbox(key="bo_group").set_value(1).run()
     assert not page.exception and "全部期間有 400 人使用" not in text(page)
-    page.selectbox(key="area").set_value("大安區").run()
-    page.selectbox(key="rent").set_value("3 萬以上").run()
+    page.selectbox(key="bo_area").set_value("大安區").run()
+    page.selectbox(key="bo_rent").set_value("3 萬以上").run()
     assert not page.exception
 
 
 def test_nothing_matches(ready, monkeypatch):
     monkeypatch.setattr(insights, "among", lambda events, *a, **k: events.iloc[:0])
-    for name in (None, "behaviour"):
+    for name in ("overview", "behaviour"):
         assert "換個條件試試" in text(visit(name))
 
 
-@pytest.mark.parametrize("name", [None, "behaviour", "groups", "value"])
+@pytest.mark.parametrize("name", ["overview", "behaviour", "groups", "value"])
 def test_real_people_are_kept_apart(ready, name):
     assert "還沒有真人資料" in text(visit(name, source="真人"))
     with marketing.connect() as db:
@@ -148,7 +156,7 @@ def test_real_people_are_kept_apart(ready, name):
     st.cache_data.clear()
     said = text(visit(name, source="真人", group=2))          # 剛才在模擬資料選過族群，真人沒有分群
     assert "真人資料：" in said and "模擬資料：" not in said
-    assert {None: "近 30 天有 1 人使用，0% 收藏過房源", "behaviour": "還算不出可靠的比例", "groups": "要滿 100 位", "value": "--source real"}[name] in said
+    assert {"overview": "近 30 天有 1 人使用，0% 收藏過房源", "behaviour": "還算不出可靠的比例", "groups": "要滿 100 位", "value": "--source real"}[name] in said
 
 
 def test_old_grouping_is_not_mixed_with_new_people(ready):
@@ -161,8 +169,8 @@ def test_old_grouping_is_not_mixed_with_new_people(ready):
 def test_missing_files_say_what_to_do(ready, monkeypatch):
     monkeypatch.setattr(paths, "MARKETING_DB", ready / "空的.db")
     assert "rentwise.simulate" in text(visit())
-    monkeypatch.setattr("sys.argv", ["streamlit", "--listings", str(ready / "沒有.db")])
-    assert "找不到房源資料" in visit().error[0].value
+    monkeypatch.setattr(paths, "APP_DB", ready / "沒有.db")
+    assert "目前尚無房源資料" in visit().error[0].value
 
 
 @pytest.mark.skipif(not emotion.ready(), reason="還沒下載表情模型")
@@ -173,3 +181,17 @@ def test_emotion_page_asks_first(ready, monkeypatch):
     assert [b.label for b in page.button] == ["我同意，開始體驗"]
     page.button[0].click().run()
     assert not page.exception and "先記下你平常的表情" in text(page) and "攝影機還沒開" in text(page)
+
+
+def test_the_two_sides_are_linked(ready):
+    from rentwise import ui
+    links = {k: "?" for k, *_ in ui.PAGES}
+    assert 'href="overview"' in ui.nav(0, "", links)
+    labels = [x.proto.label for x in visit().get("page_link")]
+    assert labels[0] == "總覽" and len(labels) == 9 and labels[-1] == "回到找房"
+
+
+def test_public_site_has_no_back_office(monkeypatch):
+    from rentwise import ui
+    monkeypatch.setattr(paths, "DEMO", True)
+    assert "overview" not in ui.nav(0, "", {k: "?" for k, *_ in ui.PAGES})

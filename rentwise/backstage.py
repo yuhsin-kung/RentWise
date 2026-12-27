@@ -1,11 +1,7 @@
-"""行銷分析後台（大數據課期末），只在自己的電腦用。執行：uv run streamlit run backstage.py
-
-房源資料不在 data/app.db 時：uv run streamlit run backstage.py -- --listings 路徑
-"""
+"""行銷分析後台（大數據課期末）。從找房網站右上角的「行銷後台」進來，公開版沒有。"""
 
 import json
-import sys
-from pathlib import Path
+from functools import partial
 
 import pandas as pd
 import streamlit as st
@@ -25,13 +21,7 @@ ADVICE = {"低預算小坪數": "先推平價雅房和分租套房", "高預算�
           "離捷運遠也看": "先推離捷運遠但租金低的房源", "要離捷運近": "先推離捷運近的房源", "看得仔細": "把費用和條件寫完整", "看得快": "重點放在照片和租金", "常收藏比較": "提醒用比較功能", "少收藏比較": "先推少量、最符合條件的房源"}
 ACTIONS = {"高價值活躍顧客": "優先看到新上架的好房源", "忠誠顧客": "提供比較和費用試算", "潛力顧客": "推薦相近房源，增加收藏", "新進顧客": "帶他設定偏好、認識租補", "流失風險顧客": "告訴他收藏的房源降價了", "沉睡顧客": "先問是否已經租到，再決定要不要聯絡"}
 ANY_AREA, ANY_RENT = "全部地區", "全部租金"
-KEPT = ["source", "period", "area", "rent", "group"]       # 換頁後要記得的選擇
-
-
-def listings_file():
-    """房源資料的位置，可以在指令後面用 --listings 指定。"""
-    given = sys.argv[sys.argv.index("--listings") + 1:] if "--listings" in sys.argv else []
-    return Path(given[0]) if given else paths.APP_DB
+KEPT = ["bo_source", "bo_period", "bo_area", "bo_rent", "bo_group"]       # 換頁後要記得的選擇。找房那邊也有叫 rent 的元件，所以加上 bo_ 分開
 
 
 @st.cache_data(show_spinner="正在讀取房源", max_entries=1)
@@ -64,7 +54,7 @@ def head(title, switch=True):
     left, right = st.container(key="head").columns([4, 1], vertical_alignment="center")
     left.html(f"<h1>{ui.e(title)}</h1>")
     if switch:
-        right.segmented_control("資料來源", list(SOURCES), key="source", required=True, label_visibility="collapsed")
+        right.segmented_control("資料來源", list(SOURCES), key="bo_source", required=True, label_visibility="collapsed")
 
 
 def honest(source):
@@ -113,12 +103,12 @@ def filters(data, places, names):
     """期間、地區、租金、族群。回傳 (這段, 前一段, 期間開始, 結束)。"""
     events, clusters = data["events"], data["customer_clusters"]
     with st.container(horizontal=True, key="filters"):
-        period = st.selectbox("期間", [insights.RECENT, insights.ALL], key="period")
-        area = st.selectbox("地區", [ANY_AREA, *sorted(places["district"].unique())], key="area")
-        rent = st.selectbox("租金", [ANY_RENT, *insights.RENTS], key="rent")
-        if st.session_state.get("group") not in names:          # 換成沒有分群的來源時，原本選的族群不存在
-            st.session_state["group"] = 0
-        group = st.selectbox("族群", [0, *names], format_func=lambda x: names[x][0] if x else "全部族群", key="group")
+        period = st.selectbox("期間", [insights.RECENT, insights.ALL], key="bo_period")
+        area = st.selectbox("地區", [ANY_AREA, *sorted(places["district"].unique())], key="bo_area")
+        rent = st.selectbox("租金", [ANY_RENT, *insights.RENTS], key="bo_rent")
+        if st.session_state.get("bo_group") not in names:          # 換成沒有分群的來源時，原本選的族群不存在
+            st.session_state["bo_group"] = 0
+        group = st.selectbox("族群", [0, *names], format_func=lambda x: names[x][0] if x else "全部族群", key="bo_group")
     end = events["day"].max()
     start = events["day"].min() if period == insights.ALL else end - pd.Timedelta(days=insights.DAYS - 1)
     chosen = insights.among(events, places, None if area == ANY_AREA else area, None if rent == ANY_RENT else rent, clusters.loc[clusters["cluster"] == group, "user_id"] if group else None)
@@ -127,7 +117,7 @@ def filters(data, places, names):
 
 def opened():
     """目前選的來源和它的資料。還沒有資料就說明怎麼產生，回傳 None。"""
-    source = SOURCES[st.session_state["source"]]
+    source = SOURCES[st.session_state["bo_source"]]
     data = records(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime if paths.MARKETING_DB.exists() else 0)
     if not data["events"].empty:
         return source, data
@@ -141,8 +131,7 @@ def opened():
 
 
 def places():
-    path = listings_file()
-    return homes(path, path.stat().st_mtime)
+    return homes(paths.APP_DB, paths.APP_DB.stat().st_mtime)
 
 
 def group_names(source, data):
@@ -197,7 +186,7 @@ def overview():
     top = st.container(key="top")
     now, before, start, end = filters(data, spot, names)
     total = insights.totals(now)
-    period = "近 30 天" if st.session_state["period"] == insights.RECENT else "全部期間"
+    period = "近 30 天" if st.session_state["bo_period"] == insights.RECENT else "全部期間"
     with top:
         head(f"{period}有 {total['people']:,} 人使用" + (f"，{total['rate']:.0f}% 收藏過房源" if total["rate"] is not None else ""))
     honest(source)
@@ -434,22 +423,39 @@ def trial_page():
     waiting("三種推薦方式，哪一種最合心意", ["條件篩選、加上偏好和行為、再加上表情，哪一種評分比較高", "推薦的房源裡，有多少想收藏", "每個人的評分是不是同一個方向"], "要等真人評分後才有結果。每個人三種都評，順序打散，也不會先說是哪一種。")
 
 
-def main():
+def show(run, here, links):
+    """後台的每一頁都先放選單和樣式。here 是這一頁的網址，links 是 (找房的頁面, {選單的段落: [頁面]})。"""
     st.set_page_config("行銷分析後台", page_icon=str(ui.ICON_FILE), layout="wide")
     css = "".join((paths.ROOT / "assets" / name).read_text(encoding="utf-8") for name in ("emotion.css", "backstage.css"))
     st.html(ui.styles() + f"<style>{css}</style>")
     st.logo(str(ui.LOGO_FILE), size="large")
-    st.session_state.setdefault("source", "模擬")
+    home, groups = links
+    with st.sidebar:
+        for name, pages in groups.items():
+            st.html(f'<p class="part">{name}</p>')
+            for page in pages:
+                with st.container(key="here" if page.url_path == here else f"to_{page.url_path}"):
+                    st.page_link(page)
+        with st.container(key="home"):
+            st.page_link(home, label="回到找房")
+    st.session_state.setdefault("bo_source", "模擬")
     for name in KEPT:           # 換到沒有這個選項的頁面時，Streamlit 會把它清掉，重新指定一次就會留著
         if name in st.session_state:
             st.session_state[name] = st.session_state[name]
-    page = lambda run, name, path, **more: st.Page(run, title=name, url_path=path, **more)
-    chosen = st.navigation({"顧客分析": [page(overview, "總覽", "overview", default=True), page(behaviour, "消費者行為", "behaviour"), page(groups_page, "顧客分群", "groups"), page(value_page, "顧客價值", "value")],
-                            "真人體驗": [page(emotion_page, "表情辨識", "emotion"), page(mood_homes_page, "表情與房源", "mood"), page(strategy_page, "行銷策略", "strategy"), page(trial_page, "推薦實驗", "trial")]})
-    if not listings_file().exists():
-        st.error("找不到房源資料。請在指令後面加上 -- --listings 和 app.db 的位置。")
+    if not paths.APP_DB.exists():
+        st.error("目前尚無房源資料。請先執行 `uv run python -m rentwise.update`，再重新整理頁面。")
         return
-    chosen.run()
+    run()
 
 
-main()
+MENU = {"顧客分析": [(overview, "總覽", "overview"), (behaviour, "消費者行為", "behaviour"), (groups_page, "顧客分群", "groups"), (value_page, "顧客價值", "value")],
+        "真人體驗": [(emotion_page, "表情辨識", "emotion"), (mood_homes_page, "表情與房源", "mood"), (strategy_page, "行銷策略", "strategy"), (trial_page, "推薦實驗", "trial")]}
+
+
+def pages(home):
+    """給 app.py 註冊的頁面。home 是找房的頁面。"""
+    groups = {}
+    links = home, groups
+    for part, items in MENU.items():
+        groups[part] = [st.Page(partial(show, run, path, links), title=name, url_path=path) for run, name, path in items]
+    return [page for part in groups.values() for page in part]

@@ -205,7 +205,7 @@ def test_entry_file_starts_the_demo():
     """用另一個程序開 demo/app.py，確認它自己會切到示範模式。"""
     code = ("from streamlit.testing.v1 import AppTest\nat = AppTest.from_file('demo/app.py', default_timeout=90).run()\n"
             "assert not at.exception, at.exception\nfrom rentwise import paths\nassert paths.DEMO and paths.APP_DB.name == 'demo.db'\n"
-            "assert any('虛構' in x.proto.body for x in at.get('html'))\nat.run()\nassert not at.exception, at.exception")
+            "assert any('虛構' in x.proto.body for x in at.get('html'))\nimport sys\nassert not {'cv2', 'av', 'rentwise.backstage'} & set(sys.modules)\nat.run()\nassert not at.exception, at.exception")
     done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], cwd=paths.ROOT, capture_output=True, text=True, encoding="utf-8", timeout=150)
     assert done.returncode == 0, done.stderr[-1500:]
 

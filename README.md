@@ -143,7 +143,6 @@ uv run python -m rentwise.emotion          # 第一次：下載表情模型（�
 uv run streamlit run emotion_lab.py        # 表情辨識試用頁
 uv run python -m rentwise.simulate         # 產生模擬資料，寫進 data/marketing.db
 uv run python -m rentwise.segments         # K-Means 分群和 RFM
-uv run streamlit run backstage.py          # 行銷分析後台
 ```
 
 - 程式：`rentwise/emotion.py`（找臉、讀表情、累加）、`rentwise/camera.py`（攝影機畫面，試用頁和後台共用）、`emotion_lab.py`（試用頁）。
@@ -154,7 +153,7 @@ uv run streamlit run backstage.py          # 行銷分析後台
 
 ### 行銷資料庫與分群
 
-房源資料不在 `data/app.db` 時（例如在 worktree 裡），模擬和分群的指令加 `--listings 路徑`，後台加 `-- --listings 路徑`（前面多一個 `--`）。房源資料庫只讀不寫。
+房源資料不在 `data/app.db` 時（例如在 worktree 裡），模擬和分群的指令加 `--listings 路徑`。房源資料庫只讀不寫。
 
 - **八張表**（`rentwise/marketing.py`）：`users`、`sessions`、`events`、`emotion_logs`、`feedback`、`customer_clusters`、`rfm_scores`、`experiments`。模擬或真人只記在 `users.source`，讀資料一定要指定其中一種。不存姓名、信箱、IP 或照片。
 - **模擬資料**（`rentwise/simulate.py`）：2,000 人、90 天，房源是真的，人和操作是亂數產生的。六類人的偏好寫在 `PERSONAS`，所以**分析結果只反映這些設定，不能當成真實租屋族的結論**，例如「有陽台的收藏率較高」是設定造成的。房源用現在的名單，不管 90 天前是否已刊登。表情和實驗不模擬，兩張表留給真人。重跑只換掉模擬的部分。
@@ -173,7 +172,7 @@ uv run streamlit run backstage.py          # 行銷分析後台
 
 ### 行銷分析後台
 
-`backstage.py` 是畫面，`rentwise/insights.py` 是計算。只在自己的電腦用，不在原網站的選單裡。
+執行 `uv run streamlit run app.py`，按右上角的「行銷後台」進去，左邊選單最下面可以回到找房。公開版沒有這個入口，也開不了後台的網址。`rentwise/backstage.py` 是畫面，`rentwise/insights.py` 是計算。
 
 - **總覽、消費者行為**：可以選期間、地區、租金、族群，數字和標題跟著重算。選了地區或租金時，只算那些房源上的操作。看過不到 30 間的比例不可靠，不列出來。
 - **顧客分群、顧客價值**：讀 `rentwise.segments` 算好的結果。重新產生模擬資料後要再跑一次分群。

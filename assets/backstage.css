@@ -14,11 +14,15 @@
 /* 側邊選單 */
 [data-testid="stSidebar"] { width: 220px !important; min-width: 0; background: var(--pale); }
 [data-testid="stSidebar"][aria-expanded="false"] { width: 0 !important; }
-[data-testid="stSidebarNavLink"] { padding: 8px 12px; border-radius: 12px; }
-[data-testid="stSidebarNavLink"] span { font-size: 16px; color: var(--ink); }
-[data-testid="stSidebarNavLink"][aria-current="page"] { background: #fff; }
-[data-testid="stSidebarNavLink"][aria-current="page"] span { font-weight: 700; color: var(--main); }
-[data-testid="stNavSectionHeader"] { font-size: 14px; color: var(--soft); }
+[data-testid="stSidebarUserContent"] { padding: 0 16px 24px; }
+[data-testid="stSidebarUserContent"] .stVerticalBlock { gap: 2px; }
+.stApp .part { margin: 14px 12px 4px; font-size: 14px; color: var(--soft); }
+.stApp [data-testid="stPageLink-NavLink"] { width: 100%; padding: 8px 12px; border-radius: 12px; }
+.stApp [data-testid="stPageLink-NavLink"] p { font-size: 16px; font-weight: 400; color: var(--ink); }
+.stApp .st-key-here [data-testid="stPageLink-NavLink"] { background: #fff; }
+.stApp .st-key-here [data-testid="stPageLink-NavLink"] p { font-weight: 700; color: var(--main); }
+.st-key-home { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
+.stApp .st-key-home [data-testid="stPageLink-NavLink"] p { color: var(--main); }
 [data-testid="stHeader"] { display: block; background: none; }
 [data-testid="stSidebarLogo"], [data-testid="stHeaderLogo"] { height: 38px; }
 

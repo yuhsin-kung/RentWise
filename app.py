@@ -1115,7 +1115,7 @@ def data_time(df):
 PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page, "about": about_page, "model": model_page}
 
 
-def main():
+def site():
     st.set_page_config("RentWise 租得懂", page_icon=str(ui.ICON_FILE), layout="wide", initial_sidebar_state="collapsed")
     st.html(ui.styles())
     st.html(ui.brand())
@@ -1139,6 +1139,15 @@ def main():
         PAGES[here](df, bundle, updated)
     else:
         search_page(df, bundle, updated)
+
+
+def main():
+    if paths.DEMO:              # 公開版只有找房，也沒有裝攝影機的套件
+        site()
+        return
+    from rentwise import backstage
+    home = st.Page(site, title="找房", default=True)
+    st.navigation([home, *backstage.pages(home)], position="hidden").run()
 
 
 main()

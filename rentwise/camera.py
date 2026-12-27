@@ -1,4 +1,4 @@
-"""攝影機看房：試用頁（emotion_lab.py）和後台（backstage.py）共用。同意之後才開攝影機，畫面不存檔、不上傳。"""
+"""攝影機看房：試用頁（emotion_lab.py）和後台（rentwise/backstage.py）共用。同意之後才開攝影機，畫面不存檔、不上傳。"""
 
 import json
 import sqlite3
