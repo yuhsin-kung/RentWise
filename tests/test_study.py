@@ -224,7 +224,7 @@ def test_a_home_is_clicked_once_and_can_be_rated(db, guest):  # noqa: F811
 
 def test_cost_and_risk_are_logged_when_used(db, guest, monkeypatch):  # noqa: F811
     from rentwise import risk_ai
-    monkeypatch.setattr(risk_ai, "analyze", lambda *a, _real=risk_ai.analyze, **kw: _real(*a, **{**kw, "call": lambda *x, **y: (_ for _ in ()).throw(OSError("不連網"))}))
+    monkeypatch.setattr(risk_ai, "api_key", lambda: None)
     at = open_app(id="1")
     assert [x for (x,) in rows("SELECT action FROM events")] == ["click"]          # 只是打開，不算試算
     next(x for x in at.number_input if x.label == "每週通勤幾天").set_value(3).run()
