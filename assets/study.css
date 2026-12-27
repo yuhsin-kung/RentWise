@@ -1,0 +1,81 @@
+/* 大數據課期末：同意、評分、看房模式、我的紀錄。公開版不載入 */
+.stApp .soft, [role="dialog"] .soft { font-size: 15px; color: var(--soft); }
+[role="dialog"]:has(.pair, .st-key-my_identity) { border-radius: 20px; }
+[role="dialog"] h2 { font-weight: 700; color: var(--main); }
+[role="dialog"] .stHtml h3 { margin: 0 0 4px; padding: 0; font-size: 17px; font-weight: 700; }
+[role="dialog"] .stHtml :is(p, ul) { margin: 0; padding: 0; list-style: none; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin: 18px 0; }
+[role="dialog"] .pair li { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.55; }
+[role="dialog"]:has(.st-key-my_identity) label p { font-size: 16px; font-weight: 700; color: var(--ink); }
+[role="dialog"] :is(.st-key-consent_no, .st-key-consent_yes, .st-key-likes_skip, .st-key-likes_save) button, .st-key-tour_ready .stButton button { border-color: var(--main); color: var(--main); }
+.st-key-forget button, .st-key-forget_yes button { border-color: var(--alert) !important; color: var(--alert) !important; }
+.st-key-dwell_box { position: absolute; height: 0; overflow: hidden; }
+
+/* 五個表情 */
+[class*="st-key-like_"] label p { font-size: 17px !important; font-weight: 700; color: var(--ink) !important; }
+[class*="st-key-like_"] [role="radiogroup"] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 100%; }
+[class*="st-key-like_"] button { display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 5px; width: 100%; height: auto; min-height: 84px; margin: 0; padding: 10px 2px; border: 1px solid transparent !important; border-radius: 12px !important; background: none; }
+[class*="st-key-like_"] button::before { content: ""; flex: none; width: 34px; height: 34px; background: currentColor; -webkit-mask: var(--face) center / contain no-repeat; mask: var(--face) center / contain no-repeat; }
+[class*="st-key-like_"] button p { font-size: 14px; line-height: 1.35; white-space: normal; text-align: center; word-break: keep-all; }
+[class*="st-key-like_"] button:hover { background: var(--pale); }
+[class*="st-key-like_"] button[aria-checked="true"] { border-color: var(--main) !important; background: #eaf1f8 !important; color: var(--main); }
+[class*="st-key-like_"] button[aria-checked="true"] p { font-weight: 700; }
+.st-key-rate { padding-top: 16px; border-top: 1px solid var(--line); }
+
+.invite { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 28px 0 4px; padding: 22px 26px; border-radius: 20px; background: var(--pale); }
+.stApp .invite h2 { font-size: 20px; line-height: 1.5; }
+.invite .go { flex: none; margin: 0; padding: 9px 20px; border: 1px solid var(--main); border-radius: 99px; background: #fff; font-weight: 500; color: var(--main) !important; text-decoration: none !important; }
+.stApp .recording { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 18px; font-size: 15px; color: var(--soft); }
+.recording i { width: 9px; height: 9px; border-radius: 50%; background: #a9b6c3; } .recording.on i { background: var(--low); }
+.recording a { color: var(--main); text-underline-offset: 4px; }
+
+/* 看房模式 */
+.stElementContainer:has(> .st-key-tour_bar), [data-testid="stLayoutWrapper"]:has(> .st-key-tour_bar) { position: absolute; right: 0; top: 10px; z-index: 3; width: auto; }
+.st-key-tour_bar { gap: 24px; } .st-key-tour_bar p { white-space: nowrap; }
+.viewer .big { width: 100%; height: clamp(380px, calc(100vh - 218px), 680px); border-radius: 20px; object-fit: cover; background: var(--pale); }
+.viewer .small { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; }
+.viewer .small button { flex: none; padding: 0; border: 2px solid transparent; border-radius: 12px; background: none; overflow: hidden; cursor: pointer; }
+.viewer .small button[aria-current] { border-color: var(--main); } .viewer .small button:focus-visible { outline: 3px solid var(--main); outline-offset: -3px; }
+.viewer .small img { width: 96px; height: 66px; object-fit: cover; }
+.stApp .stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; }
+.stages li { padding: 6px 0 0; border-top: 4px solid var(--line); font-size: 15px; color: var(--soft); } .stages .on, .stages .was { border-color: var(--main); } .stages .on { font-weight: 700; color: var(--ink); }
+.st-key-tour_ask h2 { font-size: 24px; line-height: 1.4; }
+.stApp .st-key-tour_ask .hidden { margin-top: 16px; padding: 14px 18px; border-radius: 12px; background: var(--pale); }
+.stApp .st-key-tour_ask .rent { margin-top: 12px; font-size: 40px; font-weight: 700; line-height: 1.3; }
+.gap { --tone: var(--main); margin-top: 14px; } .gap.high { --tone: var(--alert); } .gap.low { --tone: var(--low); }
+.gap div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin-top: 8px; } .gap b { font-size: 20px; }
+.gap i { grid-column: 1 / 3; height: 12px; border-radius: 4px; background: var(--tone); } .gap div + div i { background: #8fa9c2; }
+.stApp .gap .more { margin-top: 10px; font-weight: 700; color: var(--tone); }
+.st-key-tour_lens iframe { width: 200px; height: 150px !important; border-radius: 12px; }
+.st-key-tour:has(.st-key-tour_usual) .st-key-tour_lens iframe { width: 100%; height: 300px !important; }
+.st-key-camera_off button { padding: 0; } .st-key-camera_off button p { font-size: 15px; color: var(--main); text-decoration: underline; text-underline-offset: 4px; }
+.st-key-tour_lens { margin-top: 12px; gap: 4px; }
+.st-key-tour_usual { max-width: 560px; padding-top: 40px; gap: 20px; }
+.st-key-tour_ready { max-width: 640px; margin: 48px auto 0; }
+.stApp :is(.st-key-tour_usual, .st-key-tour_ready, .st-key-tour_done) h1 { margin-bottom: 6px; font-size: 30px; line-height: 1.4; color: var(--main); }
+.stApp .dots { margin: 16px 0 8px; padding-left: 1.2em; list-style: disc; } .dots li { padding: 3px 0; }
+.st-key-tour_done { max-width: 1120px; margin: 28px auto 0; }
+.st-key-tour_done .scroll { margin: 14px 0; overflow-x: auto; } .st-key-tour_done table { width: 100%; border-collapse: collapse; }
+.st-key-tour_done :is(th, td) { padding: 12px 12px 12px 0; border: 0; border-top: 1px solid var(--line); text-align: left; vertical-align: middle; } .st-key-tour_done th { padding: 8px 12px 8px 0; border-top: 0; font-size: 15px; font-weight: 400; color: var(--soft); white-space: nowrap; }
+.st-key-tour_done td > div { display: flex; align-items: center; gap: 14px; } .st-key-tour_done td img { width: 96px; height: 66px; border-radius: 12px; object-fit: cover; }
+.st-key-tour_done td small { display: block; margin: 0; } .st-key-tour_done td em { display: block; font-style: normal; font-size: 14px; white-space: nowrap; }
+.face { display: block; width: 34px; height: 34px; background: currentColor; -webkit-mask: var(--face) center / contain no-repeat; mask: var(--face) center / contain no-repeat; }
+
+/* 我的紀錄 */
+.st-key-mine { max-width: 860px; }
+.st-key-mine dl { margin: 18px 0 14px; } .st-key-mine dl div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); } .st-key-mine dt { font-weight: 400; color: var(--soft); }
+.st-key-mine_box { gap: 0; padding: 8px 28px; border-radius: 20px; background: var(--pale); }
+.st-key-mine_box [class*="st-key-mine_"] { flex-wrap: nowrap; padding: 14px 0; } .st-key-mine_box > * + * { border-top: 1px solid var(--line); }
+.st-key-mine_box b { display: block; } .st-key-mine_box .stButton { flex: none; }
+
+@media (max-width: 1000px) {
+  .st-key-tour > .stLayoutWrapper > .stHorizontalBlock, .st-key-tour .stHorizontalBlock:has(> .stColumn .viewer) { flex-direction: column; gap: 16px; }
+  .st-key-tour .stColumn { width: 100%; min-width: 100%; flex: none; }
+  .viewer .big { height: 400px; } .st-key-tour_usual { padding-top: 8px; }
+}
+@media (max-width: 640px) {
+  .pair { grid-template-columns: 1fr; gap: 14px; margin: 12px 0; } .invite { flex-direction: column; align-items: flex-start; padding: 20px; }
+  .viewer .big { height: 230px; } .viewer .small img { width: 72px; height: 50px; } .st-key-tour_bar { gap: 12px; } .st-key-tour_bar p { font-size: 15px; }
+  .stApp :is(.st-key-tour_usual, .st-key-tour_ready, .st-key-tour_done) h1 { font-size: 23px; } .st-key-tour_ready { margin-top: 12px; }
+  .st-key-tour_done td img { display: none; } .st-key-tour_done table { min-width: 560px; } .st-key-mine_box { padding: 4px 18px; }
+}

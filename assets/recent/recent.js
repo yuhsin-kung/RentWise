@@ -1,5 +1,6 @@
 /* 最近看過的房源。只存在這個瀏覽器，不傳回 Python：詳細頁記下這一間（data.seen），其他頁把清單畫出來。 */
-const SHELF = "rentwise-recent", KEEP = 12;
+let SHELF = "rentwise-recent";
+const KEEP = 12;
 const text = (tag, words, css = "") => Object.assign(document.createElement(tag), { textContent: words, className: css });
 
 /* 存的內容可能被改過，格式不對的略過；照片只收 https */
@@ -17,6 +18,7 @@ function write(list) {
 export default function ({ data, parentElement: root }) {
   const box = root.querySelector(".recent");
   if (!box || !data) return;
+  SHELF = `rentwise-recent${data.who ? `-${data.who}` : ""}`;          /* 同一台電腦換人體驗時，各看各的 */
   if (data.seen) return write([data.seen, ...read().filter((x) => x.id !== data.seen.id)].slice(0, KEEP));
   const draw = () => {
     const list = read().slice(0, data.most);

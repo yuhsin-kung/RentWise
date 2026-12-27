@@ -877,6 +877,8 @@ def about(updated, total, ai):
                                "按下 AI 分析或 AI 推薦的按鈕時，房源描述或條件會傳給 Google Gemini；沒有按就不會傳。貼上的描述會先遮住電話、LINE 和 Email。" if ai else "這個網站目前沒有開放 AI 功能，貼上的描述只由系統規則檢查，不會傳給別人。",
                                ("照片由 591 提供，" if real else "照片由 Unsplash 提供，") + "字型由 Google 提供，地圖由國土測繪中心提供。開啟頁面時，這些網站會收到你的 IP 位址。" + ("網站放在 Streamlit 的主機上，主機本身可能保留一般的連線紀錄。" if paths.DEMO else "")]),
         ("report", "回報問題", ["看到錯誤的行情、已經下架的房源，或網站壞掉，都可以告訴我們。請附上房源編號或網址，會比較快找到原因。回報內容是公開的，請不要寫電話、地址等個人資料。"])]
+    if not paths.DEMO:
+        parts[3][2].append("如果你同意參加大數據課的研究，搜尋條件、看過的房源、停留時間、收藏和評分會用代號記在這台電腦。開攝影機前會另外問，畫面不會存下來。在「我的紀錄」可以停止或刪除。")
     more = {"data": '<p><a class="more" href="?page=model">看資料與模型的成果：模型多準、資料怎麼清洗、路程怎麼算</a></p>'}
     out = "".join(f'<section><h2 class="part" id="at-{key}">{title}</h2>{"".join(f"<p>{e(x)}</p>" for x in lines if x)}{more.get(key, "")}</section>' for key, title, lines in parts)
     return f'<h1 class="page">關於租得懂</h1>{jump([(key, title) for key, title, _ in parts])}<div class="about-page">{out}<p><a class="go" href="{ISSUES}" target="_blank" rel="noopener">到 GitHub 回報（需要帳號）</a></p></div>'

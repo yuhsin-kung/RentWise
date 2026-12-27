@@ -12,7 +12,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from rentwise import paths
+from rentwise import paths, visitor
 
 MOST = 4            # 最多並排幾間，再多就看不清楚
 FULL = f"一次最多比較 {MOST} 間房源。若想加入其他房源，請先移出一間。"
@@ -30,8 +30,9 @@ def _open():
     if paths.DEMO:
         db = sqlite3.connect(":memory:")
     else:
-        paths.FAVORITES_DB.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(paths.FAVORITES_DB, timeout=15)
+        file = visitor.favorites_file()
+        file.parent.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(file, timeout=15)
     try:
         # rent、title 是收藏當下的樣子：改價時能比較，下架後還認得出來
         db.execute(TABLE)
@@ -111,10 +112,11 @@ def toggle(number, rent=None, title=None):
     number = int(number)        # 表格裡取出來的是 numpy 整數，SQLite 不收
     rent = None if rent is None or rent != rent else int(rent)
     with _open() as db:
-        if db.execute("DELETE FROM favorites WHERE id = ?", (number,)).rowcount:
-            return False
-        db.execute("INSERT INTO favorites VALUES (?, ?, ?, ?, ?)", (number, datetime.now().isoformat(), rent, title, _room(db)))
-        return True
+        added = not db.execute("DELETE FROM favorites WHERE id = ?", (number,)).rowcount
+        if added:
+            db.execute("INSERT INTO favorites VALUES (?, ?, ?, ?, ?)", (number, datetime.now().isoformat(), rent, title, _room(db)))
+    visitor.log("favorite" if added else "unfavorite", number, rent)
+    return added
 
 
 def remove(numbers):
@@ -126,12 +128,14 @@ def remove(numbers):
 def toggle_compare(number):
     """放進或移出比較。已經放滿時回傳提醒文字。"""
     with _open() as db:
-        now = db.execute("SELECT compared FROM favorites WHERE id = ?", (number,)).fetchone()
+        now = db.execute("SELECT compared, rent FROM favorites WHERE id = ?", (number,)).fetchone()
         if now is None:
             return None
         if not now[0] and not _room(db):
             return FULL
         db.execute("UPDATE favorites SET compared = ? WHERE id = ?", (not now[0], number))
+    if not now[0]:
+        visitor.log("compare", number, now[1])
 
 
 def add_to_compare(number, rent=None, title=None):
@@ -142,6 +146,7 @@ def add_to_compare(number, rent=None, title=None):
             if not _room(db):
                 return FULL
         toggle(number, rent, title)
+        visitor.log("compare", number, rent)
         return None
     return toggle_compare(number)
 

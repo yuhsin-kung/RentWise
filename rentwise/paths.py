@@ -15,6 +15,7 @@ DISTRICTS_FILE = ROOT / "assets" / "map" / "districts.json"
 OPENDATA_DIR = ROOT / "data" / "opendata"          # 臺北市資料大平臺下載的原始檔
 MARKETING_DB = ROOT / "data" / "marketing.db"      # 消費者行為（大數據課期末）；模擬和真人用 users.source 分開
 CLUSTERS_FILE = ROOT / "data" / "clusters.json"    # K-Means 選群數的過程和各群平均
+VISITOR_FILE = ROOT / "data" / "visitor.json"      # 現在的體驗者和同意狀態
 
 # 公開版（demo/app.py）：收藏存在訪客自己的瀏覽器，AI 有次數限制
 DEMO = os.environ.get("RENTWISE_DEMO") == "1"

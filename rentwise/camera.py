@@ -69,7 +69,11 @@ def live_panel(watch, playing):
     shares = watch.live() if playing else None
     said = "攝影機還沒開" if not playing else "沒看到臉，請坐到畫面中間" if shares is None else f"看起來是{emotion.LABELS[int(shares.argmax())]}"
     st.html(f'<p class="mood">{said}</p>{bars(shares)}')
-    # 計時到了就停，並重畫整頁換下一步
+    countdown(watch, playing)
+
+
+def countdown(watch, playing):
+    """計時到了就停，並重畫整頁換下一步。"""
     until = st.session_state.get("until")
     if until and playing:
         kept = watch.result(watch.part) if watch.part else None
@@ -124,14 +128,19 @@ def agreed(start):
     return False
 
 
-def camera():
-    """攝影機畫面和即時表情。回傳 (累加的表情, 是不是正在拍)。"""
-    watch = st.session_state.setdefault("watch", emotion.Watch())
-    stream = streamlit_webrtc.webrtc_streamer("camera", mode=streamlit_webrtc.WebRtcMode.SENDRECV, video_frame_callback=watcher(reader(), watch), rtc_configuration={"iceServers": []},      # 只在本機連線，不問外面的伺服器
-                                              media_stream_constraints={"video": {"width": 640, "height": 480}, "audio": False}, translations=WORDS, async_processing=True)
-    playing = stream.state.playing
+def stream(watch, on=None):
+    """開攝影機，回傳是不是正在拍。on 是 True 或 False 時由程式決定開關，沒給就由畫面上的按鈕決定。"""
+    playing = streamlit_webrtc.webrtc_streamer("camera", mode=streamlit_webrtc.WebRtcMode.SENDRECV, video_frame_callback=watcher(reader(), watch), rtc_configuration={"iceServers": []},      # 只在本機連線，不問外面的伺服器
+                                               media_stream_constraints={"video": {"width": 640, "height": 480}, "audio": False}, translations=WORDS, async_processing=True, desired_playing_state=on, media_toggle_controls=on is None).state.playing
     if not playing:             # 中途關掉攝影機，這一段就不記了
         watch.stop()
         st.session_state.pop("until", None)
+    return playing
+
+
+def camera():
+    """攝影機畫面和即時表情。回傳 (累加的表情, 是不是正在拍)。"""
+    watch = st.session_state.setdefault("watch", emotion.Watch())
+    playing = stream(watch)
     live_panel(watch, playing)
     return watch, playing

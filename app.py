@@ -5,7 +5,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui
+from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui, visitor
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
@@ -80,7 +80,7 @@ def recent_homes(seen=None, most=5):
     about = {"id": int(seen["id"]), "title": ui.title_of(seen), "rent": int(seen["rent"]), "about": f"{seen['district']}・{seen['kind']}", "photo": (store.photos(seen, "400x300") or [""])[0]} if seen else None
     with st.container(key="recent_seen" if seen else "recent_box"):
         recent((ROOT / "assets" / "recent" / "recent.js").stat().st_mtime)(
-            key="recent_seen_at" if seen else "recent", data={"seen": about, "most": most, "query": ui.link({k: v for k, v in params().items() if k not in ("id", "n")})[1:]})
+            key="recent_seen_at" if seen else "recent", data={"who": visitor.who(), "seen": about, "most": most, "query": ui.link({k: v for k, v in params().items() if k not in ("id", "n")})[1:]})
 
 
 def params():
@@ -365,6 +365,8 @@ def search_page(df, bundle, updated):
         sort = store.NEWEST if on_map else st.selectbox("排序", sorts(), index=len(sorts()) - 1 if store.CLOSEST in sorts() else 0, key="sort", label_visibility="collapsed", width=210, bind="query-params")
     place = (picked("to") or [None])[0]
     place = place if place in transit.places() else None
+    if study := research():
+        study.searched(chosen, place, words)
     if view == MAP and not place and not chosen["districts"]:
         total.html(ui.count(int(store.match(df, **chosen).sum()), updated=updated))
         st.html(ui.map_start(params(), [(x, transit.short(x).removesuffix("外雙溪校區")) for x in transit.popular()]) + ui.footer(updated))
@@ -571,6 +573,8 @@ def cost_section(f):
     answer = st.container()
     with st.expander("改成我的用量：水電、通勤、洗衣"), st.container(key="cost_inputs"):
         settings = cost_inputs([f])
+    if study := research():
+        study.tried(f, settings)
     month = costs.monthly(f, **settings)
     answer.html(ui.cost_box(f, month, costs.move_in(f, month["people"]), own_budget()))
 
@@ -802,6 +806,7 @@ def check_page(df, bundle, updated):
             fields = {} if kind == UNSET else {"kind": kind}
             with st.spinner("正在分析房源描述，約需 5～20 秒"):
                 report, message = risk_ai.analyze(text, "", fields)
+            visitor.log("risk")
             st.session_state["checked"] = given, report, "" if ai_closed() else message
     if not st.session_state.get("checked"):
         return st.html(ui.footer(updated))
@@ -954,6 +959,7 @@ def risk_section(f, rating):
     if st.session_state.get(asked) and not has_ai:
         with st.spinner("AI 正在分析房源描述，約需 5～20 秒"):
             report, message = risk_ai.analyze(*args)
+        visitor.log("risk", f["id"], f["rent"])
         has_ai = report.engine != "規則分析"
         st.session_state[asked] = False
         if not has_ai:
@@ -1025,7 +1031,9 @@ def detail_page(df, bundle, number, updated):
         return
     f = store.record(match.iloc[0])
     rating = rating_of(f, bundle)
-    status = st.empty()
+    status, study = st.empty(), research()
+    if study:
+        study.opened(f)
     recent_homes(f)
     with st.container(key="photos"):
         st.html(ui.gallery(f))
@@ -1042,9 +1050,11 @@ def detail_page(df, bundle, number, updated):
         st.html(fit_of(f, here))
         st.html(ui.points(f))
         keep_buttons(f, here)
+        if study:
+            study.rating(f)
         source = st.empty()
         if not paths.FAKE:
-            source.link_button("前往 591 查看原始刊登", f["url"], key="source", type="primary", width="stretch")
+            source.link_button("前往 591 查看原始刊登", f["url"], key="source", type="primary", width="stretch", on_click=visitor.log, args=("open_591", f["id"], f["rent"]))
         asked = st.empty()
     with left:
         notice = social_housing.notice(f["social_housing"], f["city"])
@@ -1057,6 +1067,8 @@ def detail_page(df, bundle, number, updated):
             if rating in predict.LABELS:
                 st.caption("行情依刊登開價推算，不是成交價，也看不到屋況和裝潢新舊。")
                 st.html(ui.reasons(*explain.price_reasons(bundle, f)))
+        if study:
+            study.invite(f)
         with section("subsidy", TITLES["subsidy"], "政府的租金補貼，符合資格的學生也能領。"):
             st.html(ui.subsidy_box(aid))
         with section("place", TITLES["place"], ""):
@@ -1115,9 +1127,20 @@ def data_time(df):
 PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page, "about": about_page, "model": model_page}
 
 
+def research():
+    """大數據課的研究只放在自己的電腦，公開版回傳 None。"""
+    if paths.DEMO:
+        return None
+    from rentwise import study
+    return study
+
+
 def site():
     st.set_page_config("RentWise 租得懂", page_icon=str(ui.ICON_FILE), layout="wide", initial_sidebar_state="collapsed")
     st.html(ui.styles())
+    study = research()
+    if study:
+        st.html(study.styles())
     st.html(ui.brand())
     if paths.FAKE:
         st.html(ui.demo_note())
@@ -1129,16 +1152,26 @@ def site():
     updated = data_time(df)
     everything = with_commute(df, changed)
     df = on_show(changed, tuple(picked("to") or ()), tuple(alive.gone().items()), everything)
+    if study:
+        study.ask(df)
+        if st.query_params.get("page") == "see" and "id" not in st.query_params:
+            from rentwise import tour
+            tour.page(df, everything)
+            return
     card_actions(df)
     here, links = None if "id" in st.query_params else st.query_params.get("page", ""), page_links()
     st.html(ui.nav(len(favorites.saved()), here, links))
     if "id" in st.query_params:
         text = st.query_params["id"]
         detail_page(everything, bundle, int(text) if text.isdecimal() and len(text) < 16 else None, updated)
+    elif study and here == "mine":
+        study.mine()
     elif here in PAGES:
         PAGES[here](df, bundle, updated)
     else:
         search_page(df, bundle, updated)
+    if study:
+        study.line()
 
 
 def main():

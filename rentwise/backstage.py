@@ -400,7 +400,7 @@ def emotion_page():
     left, right = st.columns([1.75, 1], gap="large")
     with right:
         watch, playing = camera.camera()
-        st.html('<p class="note">畫面只在這台電腦計算，不存照片。目前的結果也還不會存進資料庫。</p>')
+        st.html('<p class="note">畫面只在這台電腦計算，不存照片。這一頁只是示範，結果不會存；要留下紀錄，請從房源頁進看房模式。</p>')
     with left:
         camera.trial(watch, playing)
 
