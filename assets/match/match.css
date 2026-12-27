@@ -1,5 +1,5 @@
 .stMain:has(.quiz) { background: var(--pale); }
-.quiz { padding: 10px 0 30px; font-size: 16px; line-height: 1.6; color: var(--ink); }
+.quiz { padding: 10px 0 30px; font-size: var(--body, 16px); line-height: 1.6; color: var(--ink); }
 .quiz [hidden] { display: none !important; }
 .quiz p, .quiz h1, .quiz h2, .quiz ol { margin: 0; padding: 0; }
 .quiz button, .quiz input { font: inherit; color: inherit; }

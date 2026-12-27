@@ -118,8 +118,8 @@ def verdict_line(f, rating):
 
 
 def percent_text(gap):
-    """和預估中間值差幾 %。"""
-    return "和預估的中間值相同" if abs(gap) < .005 else f"較預估租金中位數{'高' if gap > 0 else '低'} {abs(gap) * 100:.0f}%"
+    """和預估租金差幾 %。"""
+    return "與預估租金相近" if abs(gap) < .005 else f"較預估租金{'高' if gap > 0 else '低'} {abs(gap) * 100:.0f}%"
 
 
 def ruler(f, rating):
@@ -132,10 +132,10 @@ def ruler(f, rating):
     here, a, b = at(f["rent"]), at(low), at(high)
     side = "start" if here < 12 else "end" if here > 88 else "mid"
     return (f'<div class="ruler {tone}">{verdict_line(f, rating)}<dl class="range"><div><dt>行情區間</dt><dd>{number(low)}～{number(high)} 元</dd><dd>條件相近的房源，多半開在這個範圍</dd></div>'
-            f'<div><dt>預估的中間值</dt><dd>{number(predicted)} 元</dd><dd>這間的開價{percent_text(f["rent"] / predicted - 1)}</dd></div></dl>'
+            f'<div><dt>預估租金</dt><dd>{number(predicted)} 元</dd><dd>這間的開價{percent_text(f["rent"] / predicted - 1)}</dd></div></dl>'
             f'<div class="track"><b class="{side}" style="left:{here:.1f}%">{number(f["rent"])} 元</b><i class="low" style="left:0;width:{a:.1f}%"></i>'
             f'<i class="mid" style="left:{a:.1f}%;width:{b - a:.1f}%"></i><i class="high" style="left:{b:.1f}%;width:{100 - b:.1f}%"></i>'
-            f'<s style="left:{at(predicted):.1f}%" title="預估的中間值"></s><u style="left:{here:.1f}%"></u><span style="left:{a:.1f}%">{number(low)}</span><span style="left:{b:.1f}%">{number(high)}</span></div>'
+            f'<s style="left:{at(predicted):.1f}%" title="預估租金"></s><u style="left:{here:.1f}%"></u><span style="left:{a:.1f}%">{number(low)}</span><span style="left:{b:.1f}%">{number(high)}</span></div>'
             '<p class="ends"><span>低於行情</span><span>高於行情</span></p></div>')
 
 

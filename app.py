@@ -600,7 +600,7 @@ def cost_inputs(homes):
     if any(f["kind"] == "整層住家" for f in homes):
         people = d.number_input("整層合租人數", 1, 10, 1, key="share", help="僅適用於整層住家。租金、押金及其他費用會依人數平均分攤。", **bound)
     a, b, c, d = st.columns(4, gap="medium")
-    days = a.number_input("每週通勤幾天", 0, 7, 0, 1, key="days", help="填寫每週通勤天數後，交通費才會計入每月總支出。", **bound)
+    days = a.number_input("每週通勤天數", 0, 7, 0, 1, key="days", help="填寫每週通勤天數後，交通費才會計入每月總支出。", **bound)
     fare = b.number_input("每天交通費（元）", 0, 2000, costs.FARE, 5, key="fare", help="請填寫每日往返費用。使用月票者，請以月票金額除以每月通勤天數。", **bound)
     wash = c.number_input("每月自助洗衣幾次", 0, 60, 0, 1, key="wash", help=f"每次以 {costs.WASH} 元估算。若使用房內洗衣機且無須另付費，請填 0。", **bound)
     extra = d.number_input("其他費用（元／月）", 0, 50_000, 0, 100, key="extra", help="例如停車費，會一併計入總支出。", **bound)

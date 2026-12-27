@@ -887,7 +887,7 @@ def test_share_button_and_fold(db):
 
 def test_detail_shows_totals_dates_and_questions(db):
     html = page(open_app(id="1", days="5"))
-    assert "預估每月總支出" in html and "入住前需準備" in html and "房源分析摘要" in html and "12/20 刊登" in html and "行情區間" in html and "預估的中間值" in html
+    assert "預估每月總支出" in html and "入住前需準備" in html and "房源分析摘要" in html and "12/20 刊登" in html and "行情區間" in html and "<dt>預估租金</dt>" in html and "預估的中間值" not in html and "預估租金中位數" not in html
     assert "可以申請租金補貼嗎？" in html and "電費如何計算？" in html and 'data-copy="您好' in html and "每月預算為" not in html
     assert "每月預算為 9,000 元，預估支出超出" in page(open_app(id="1", budget="9000"))
     bad = page(open_app(id="3"))
