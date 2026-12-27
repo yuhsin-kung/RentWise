@@ -1,0 +1,73 @@
+/* 行銷分析後台 */
+.stMainBlockContainer { max-width: 1320px; padding: 26px 40px 56px; }
+.stMainBlockContainer > .stVerticalBlock { gap: 14px; }
+.stApp .stColumn .stVerticalBlock { gap: 4px; }
+.stApp h1 { font-size: 28px; line-height: 1.4; color: var(--main); }
+.stApp h2 { margin: 14px 0 0; font-size: 18px; line-height: 1.5; }
+.stApp .note { font-size: 14px; line-height: 1.6; color: var(--soft); }
+.stApp .sim { font-size: 15px; color: var(--soft); }
+.stApp .quiet { padding: 14px 0; color: var(--soft); }
+.st-key-head .stColumn:last-child .stVerticalBlock { align-items: flex-end; }
+.st-key-filters { gap: 8px; }
+.st-key-filters > div { flex: 0 0 168px; width: 168px !important; min-width: 0; }
+
+/* 側邊選單 */
+[data-testid="stSidebar"] { width: 220px !important; min-width: 0; background: var(--pale); }
+[data-testid="stSidebar"][aria-expanded="false"] { width: 0 !important; }
+[data-testid="stSidebarNavLink"] { padding: 8px 12px; border-radius: 12px; }
+[data-testid="stSidebarNavLink"] span { font-size: 16px; color: var(--ink); }
+[data-testid="stSidebarNavLink"][aria-current="page"] { background: #fff; }
+[data-testid="stSidebarNavLink"][aria-current="page"] span { font-weight: 700; color: var(--main); }
+[data-testid="stNavSectionHeader"] { font-size: 14px; color: var(--soft); }
+[data-testid="stHeader"] { display: block; background: none; }
+[data-testid="stSidebarLogo"], [data-testid="stHeaderLogo"] { height: 38px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--line); }
+.kpis div { padding: 14px 24px; }
+.kpis div + div { border-left: 1px solid var(--line); }
+.kpis dt { font-size: 15px; font-weight: 400; color: var(--soft); }
+.kpis dd b { font-size: 34px; line-height: 1.3; }
+.stApp .kpis p { font-size: 14px; color: var(--soft); }
+.ring li { display: flex; align-items: center; font-size: 15px; line-height: 1.9; }
+.ring b { margin-left: auto; }
+.ring i, .key i, .groups h3 i { flex: none; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; }
+.key span { margin-right: 18px; font-size: 14px; color: var(--soft); white-space: nowrap; }
+.stApp .funnel { margin: 12px 0 0; padding: 0; list-style: none; }
+.stApp .funnel li { display: grid; grid-template-columns: 1fr auto 44px; gap: 0 8px; margin: 0 0 13px; font-size: 15px; }
+.funnel i { grid-column: 1 / -1; height: 12px; border-radius: 4px; background: var(--main); }
+.funnel em { font-style: normal; text-align: right; color: var(--soft); }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 6px; }
+.groups > div { padding: 16px 20px; border-radius: 16px; background: var(--pale); font-size: 15px; }
+.stApp .groups h3 { margin: 0; font-size: 17px; }
+.groups .big b { font-size: 28px; line-height: 1.4; }
+.groups .big span { margin-left: 10px; color: var(--soft); }
+.stApp .sub { margin-top: 6px; font-size: 15px; font-weight: 500; }
+.seg { width: 100%; margin-top: 4px; border-collapse: collapse; }
+.seg th { padding: 6px 16px 6px 0; font-size: 14px; font-weight: 400; text-align: left; color: var(--soft); white-space: nowrap; }
+.seg td { padding: 9px 16px 9px 0; border-top: 1px solid var(--line); }
+.seg .n { font-variant-numeric: tabular-nums; }
+.seg .b { width: 26%; }
+.seg .b i { display: block; height: 12px; border-radius: 4px; background: var(--main); }
+.empty { max-width: 640px; margin-top: 8px; padding: 22px 30px 26px; border-radius: 20px; background: var(--pale); }
+.stApp .empty h2 { margin: 0; font-size: 22px; }
+.stApp .empty h3 { margin-top: 18px; font-size: 16px; }
+.stApp .empty ul { padding-left: 1.3em; list-style: disc; }
+
+@media (max-width: 767px) {
+  .stMainBlockContainer { padding: 60px 20px 40px; }
+  [data-testid="stHeader"] { background: #fff; }      /* 往下捲時內容不要從 Logo 後面透出來 */
+  .stApp h1 { font-size: 24px; }
+  .st-key-head .stColumn:last-child .stVerticalBlock { align-items: flex-start; }
+  .st-key-filters > div { flex: 0 0 calc(50% - 4px); }
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpis div { padding: 12px 14px; }
+  .kpis div:nth-child(3) { border-left: 0; }
+  .kpis dd b { font-size: 28px; }
+  .seg .b { display: none; }
+  .seg td, .seg th { padding-right: 10px; font-size: 15px; }
+  .groups { grid-template-columns: 1fr; }
+  /* 格子圖在手機上左右捲 */
+  [class*="st-key-wide_"] { overflow-x: auto; }
+  [class*="st-key-wide_"] .stElementContainer { min-width: 470px; }
+  .st-key-wide_profile .stElementContainer { min-width: 660px; }
+}

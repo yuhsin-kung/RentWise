@@ -134,7 +134,7 @@ uv run streamlit run app.py
 - [x] 第 1 步：攝影機和表情模型
 - [x] 第 2 步：`marketing.db` 與模擬資料
 - [x] 第 3 步：K-Means 分群、RFM
-- [ ] 第 4 步：行銷分析後台
+- [x] 第 4 步：行銷分析後台
 - [ ] 第 5 步：行為追蹤、喜好評分、看房模式、價格揭露實驗
 - [ ] 第 6 步：真人體驗、推薦實驗、Gemini 行銷策略
 
@@ -143,9 +143,10 @@ uv run python -m rentwise.emotion          # 第一次：下載表情模型（�
 uv run streamlit run emotion_lab.py        # 表情辨識試用頁
 uv run python -m rentwise.simulate         # 產生模擬資料，寫進 data/marketing.db
 uv run python -m rentwise.segments         # K-Means 分群和 RFM
+uv run streamlit run backstage.py          # 行銷分析後台
 ```
 
-- 程式：`rentwise/emotion.py`（找臉、讀表情、累加）、`emotion_lab.py`（試用頁）。
+- 程式：`rentwise/emotion.py`（找臉、讀表情、累加）、`rentwise/camera.py`（攝影機畫面，試用頁和後台共用）、`emotion_lab.py`（試用頁）。
 - 模型：OpenCV 的 [YuNet](https://huggingface.co/opencv/face_detection_yunet)（MIT）和[表情分類](https://huggingface.co/opencv/facial_expression_recognition)（Apache 2.0）。官方公布在 RAF-DB 的準確率是 88.27%，不是我們測的；自己臉上的準度用試用頁的「表情小考」測。
 - 用 CPU 計算。這台電腦（i5-12400）讀一格約 7 毫秒。
 - 隱私：同意後才開攝影機；畫面在本機計算，不存檔、不上傳，只留每種表情的平均比例。連線設定不使用外部伺服器。
@@ -153,7 +154,7 @@ uv run python -m rentwise.segments         # K-Means 分群和 RFM
 
 ### 行銷資料庫與分群
 
-房源資料不在 `data/app.db` 時（例如在 worktree 裡），後兩個指令加 `--listings 路徑`。房源資料庫只讀不寫。
+房源資料不在 `data/app.db` 時（例如在 worktree 裡），模擬和分群的指令加 `--listings 路徑`，後台加 `-- --listings 路徑`（前面多一個 `--`）。房源資料庫只讀不寫。
 
 - **八張表**（`rentwise/marketing.py`）：`users`、`sessions`、`events`、`emotion_logs`、`feedback`、`customer_clusters`、`rfm_scores`、`experiments`。模擬或真人只記在 `users.source`，讀資料一定要指定其中一種。不存姓名、信箱、IP 或照片。
 - **模擬資料**（`rentwise/simulate.py`）：2,000 人、90 天，房源是真的，人和操作是亂數產生的。六類人的偏好寫在 `PERSONAS`，所以**分析結果只反映這些設定，不能當成真實租屋族的結論**，例如「有陽台的收藏率較高」是設定造成的。房源用現在的名單，不管 90 天前是否已刊登。表情和實驗不模擬，兩張表留給真人。重跑只換掉模擬的部分。
@@ -169,6 +170,16 @@ uv run python -m rentwise.segments         # K-Means 分群和 RFM
 | 1 | 30 以上 | 0 | 未滿 10,000 |
 
 顧客類型由上往下，先符合的算：沉睡（R 1 分）、流失風險（R 2 分）、新進（第一次造訪在 14 天內）、高價值活躍（F、M 都 4 分以上）、忠誠（F 4 分以上）、其餘是潛力。M 用預算代替消費金額，因為網站沒有成交紀錄；沒填預算的用看過的租金中位數。久沒來的人也可能是已經租到房子，不一定是流失。
+
+### 行銷分析後台
+
+`backstage.py` 是畫面，`rentwise/insights.py` 是計算。只在自己的電腦用，不在原網站的選單裡。
+
+- **總覽、消費者行為**：可以選期間、地區、租金、族群，數字和標題跟著重算。選了地區或租金時，只算那些房源上的操作。看過不到 30 間的比例不可靠，不列出來。
+- **顧客分群、顧客價值**：讀 `rentwise.segments` 算好的結果。重新產生模擬資料後要再跑一次分群。
+- **表情辨識**：同意後才開攝影機，離開這一頁就關掉。目前的結果還不會存進資料庫。
+- **表情與房源、行銷策略、推薦實驗**：顯示還沒有資料，第 5、6 步才會有內容。
+- 前四頁右上角可以切換模擬和真人，兩種不會一起算。
 
 ## 公開版
 
