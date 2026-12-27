@@ -613,6 +613,8 @@
   .stHorizontalBlock:has(> .stColumn .st-key-side) > .stColumn { width: 100%; min-width: 100%; flex: none; }
   .stColumn .st-key-side, .stColumn *:has(> .st-key-side) { height: auto !important; max-height: none !important; overflow: visible !important; }
 }
+@media (max-width: 760px) { .nav .office { display: none; } }          /* 後台給自己用，視窗窄就收起來，不要壓到 Logo */
+@media (min-width: 641px) and (max-width: 760px) { .nav a + a { margin-left: 14px; } }
 @media (max-width: 640px) {
   :root { --edge: 16px; }
   .brand { padding: 10px 0 6px; }
@@ -633,7 +635,6 @@
   .stElementContainer:has(.nav) .nav { position: fixed; inset: auto 0 0; z-index: 90; display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; font-size: 14px; line-height: 1.4; }
   .stElementContainer:has(.nav) .nav.public { padding-inline: 2px 140px; }          /* 公開版右下角是平台的按鈕，讓開才按得到 */
   .nav a { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 3px 0; }
-  .nav .office { display: none; }          /* 後台給自己用，手機下方的選單只放找房的五頁 */
   .nav a > span { display: none; }
   .nav a::before { content: ""; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
   .nav a::after { content: attr(data-short); }
