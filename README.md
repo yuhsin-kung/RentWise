@@ -132,8 +132,8 @@ uv run streamlit run app.py
 在 `bigdata-marketing` 分支製作，不影響原本的功能，也不會放進公開版。
 
 - [x] 第 1 步：攝影機和表情模型
-- [ ] 第 2 步：`marketing.db` 與模擬資料
-- [ ] 第 3 步：K-Means 分群、RFM
+- [x] 第 2 步：`marketing.db` 與模擬資料
+- [x] 第 3 步：K-Means 分群、RFM
 - [ ] 第 4 步：行銷分析後台
 - [ ] 第 5 步：行為追蹤、喜好評分、看房模式、價格揭露實驗
 - [ ] 第 6 步：真人體驗、推薦實驗、Gemini 行銷策略
@@ -141,6 +141,8 @@ uv run streamlit run app.py
 ```powershell
 uv run python -m rentwise.emotion          # 第一次：下載表情模型（約 5 MB，會核對內容）
 uv run streamlit run emotion_lab.py        # 表情辨識試用頁
+uv run python -m rentwise.simulate         # 產生模擬資料，寫進 data/marketing.db
+uv run python -m rentwise.segments         # K-Means 分群和 RFM
 ```
 
 - 程式：`rentwise/emotion.py`（找臉、讀表情、累加）、`emotion_lab.py`（試用頁）。
@@ -148,6 +150,25 @@ uv run streamlit run emotion_lab.py        # 表情辨識試用頁
 - 用 CPU 計算。這台電腦（i5-12400）讀一格約 7 毫秒。
 - 隱私：同意後才開攝影機；畫面在本機計算，不存檔、不上傳，只留每種表情的平均比例。連線設定不使用外部伺服器。
 - 表情不等於心情。先記 5 秒平常的表情，看房時只看和平常差多少。
+
+### 行銷資料庫與分群
+
+房源資料不在 `data/app.db` 時（例如在 worktree 裡），後兩個指令加 `--listings 路徑`。房源資料庫只讀不寫。
+
+- **八張表**（`rentwise/marketing.py`）：`users`、`sessions`、`events`、`emotion_logs`、`feedback`、`customer_clusters`、`rfm_scores`、`experiments`。模擬或真人只記在 `users.source`，讀資料一定要指定其中一種。不存姓名、信箱、IP 或照片。
+- **模擬資料**（`rentwise/simulate.py`）：2,000 人、90 天，房源是真的，人和操作是亂數產生的。六類人的偏好寫在 `PERSONAS`，所以**分析結果只反映這些設定，不能當成真實租屋族的結論**，例如「有陽台的收藏率較高」是設定造成的。房源用現在的名單，不管 90 天前是否已刊登。表情和實驗不模擬，兩張表留給真人。重跑只換掉模擬的部分。
+- **K-Means**（`rentwise/segments.py`）：看過至少 5 間的人才分群。先去掉連點、把超過 10 分鐘的瀏覽當作沒記到，再取十個特徵標準化。群數先用手肘法找範圍，再從前後各一群裡挑輪廓係數最高的；兩種方法的數字和 PCA 權重都存在 `data/clusters.json`。族群名稱由和平均差最多的特點組成。
+- **RFM**：每項用固定門檻給 1 到 5 分，門檻是我們自己訂的。
+
+| 分數 | R 幾天沒來 | F 近 30 天來幾天 | M 每月預算 |
+|---|---|---|---|
+| 5 | 0–2 | 8 以上 | 30,000 以上 |
+| 4 | 3–6 | 5–7 | 20,000–29,999 |
+| 3 | 7–13 | 3–4 | 15,000–19,999 |
+| 2 | 14–29 | 1–2 | 10,000–14,999 |
+| 1 | 30 以上 | 0 | 未滿 10,000 |
+
+顧客類型由上往下，先符合的算：沉睡（R 1 分）、流失風險（R 2 分）、新進（第一次造訪在 14 天內）、高價值活躍（F、M 都 4 分以上）、忠誠（F 4 分以上）、其餘是潛力。M 用預算代替消費金額，因為網站沒有成交紀錄；沒填預算的用看過的租金中位數。久沒來的人也可能是已經租到房子，不一定是流失。
 
 ## 公開版
 
