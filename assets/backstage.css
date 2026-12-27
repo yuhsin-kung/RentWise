@@ -1,13 +1,14 @@
 /* 行銷分析後台 */
-.stMainBlockContainer { max-width: 1320px; padding: 26px 40px 56px; }
+.stMainBlockContainer { max-width: 1320px; padding: 26px 40px 56px; container-type: inline-size; }
 .stMainBlockContainer > .stVerticalBlock { gap: 14px; }
 .stApp .stColumn .stVerticalBlock { gap: 4px; }
-.stApp h1 { font-size: 28px; line-height: 1.4; color: var(--main); }
+.stApp h1 { font-size: 28px; line-height: 1.4; color: var(--main); text-wrap: balance; }
 .stApp h2 { margin: 14px 0 0; font-size: 18px; line-height: 1.5; }
 .stApp .note { font-size: 14px; line-height: 1.6; color: var(--soft); }
 .stApp .sim { font-size: 15px; color: var(--soft); }
 .stApp .quiet { padding: 14px 0; color: var(--soft); }
 .st-key-head .stColumn:last-child .stVerticalBlock { align-items: flex-end; }
+.st-key-head .stColumn:last-child { flex: none; width: auto; min-width: 136px; }
 .st-key-filters { gap: 8px; }
 .st-key-filters > div { flex: 0 0 168px; width: 168px !important; min-width: 0; }
 
@@ -49,6 +50,7 @@
 .seg { width: 100%; margin-top: 4px; border-collapse: collapse; }
 .seg th { padding: 6px 16px 6px 0; font-size: 14px; font-weight: 400; text-align: left; color: var(--soft); white-space: nowrap; }
 .seg td { padding: 9px 16px 9px 0; border-top: 1px solid var(--line); }
+.seg b { white-space: nowrap; }
 .seg .n { font-variant-numeric: tabular-nums; }
 .seg .b { width: 26%; }
 .seg .b i { display: block; height: 12px; border-radius: 4px; background: var(--main); }
@@ -62,16 +64,26 @@
   [data-testid="stHeader"] { background: #fff; }      /* 往下捲時內容不要從 Logo 後面透出來 */
   .stApp h1 { font-size: 24px; }
   .st-key-head .stColumn:last-child .stVerticalBlock { align-items: flex-start; }
-  .st-key-filters > div { flex: 0 0 calc(50% - 4px); }
-  .kpis { grid-template-columns: 1fr 1fr; }
   .kpis div { padding: 12px 14px; }
-  .kpis div:nth-child(3) { border-left: 0; }
   .kpis dd b { font-size: 28px; }
   .seg .b { display: none; }
   .seg td, .seg th { padding-right: 10px; font-size: 15px; }
   .groups { grid-template-columns: 1fr; }
-  /* 格子圖在手機上左右捲 */
+}
+
+/* 看內容區有多寬，不看視窗：左邊選單打開時，同樣的視窗少 220px */
+@container (max-width: 900px) {
+  .stHorizontalBlock:has(> .stColumn):not(.st-key-head *) { flex-direction: column; }
+  .stHorizontalBlock:not(.st-key-head *) > .stColumn { width: 100%; min-width: 100%; flex: none; }
+}
+@container (max-width: 700px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpis div:nth-child(3) { border-left: 0; }
+  .kpis div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .st-key-filters > div { flex: 0 0 calc(50% - 4px); }
+}
+/* 格子圖再窄就左右捲，字不擠在一起 */
+@container (max-width: 520px) {
   [class*="st-key-wide_"] { overflow-x: auto; }
-  [class*="st-key-wide_"] .stElementContainer { min-width: 470px; }
-  .st-key-wide_profile .stElementContainer { min-width: 660px; }
+  [class*="st-key-wide_"] .stElementContainer { min-width: 520px; }
 }

@@ -169,14 +169,6 @@ def ring_chart(count, names):
     return fig
 
 
-def budget_chart(count):
-    fig = _figure(232, l=4, r=4, t=26, b=4)
-    fig.add_bar(x=list(count.index), y=count, width=.6, marker=dict(color=MAIN, cornerradius=4), text=[f"{v:,}" for v in count], textposition="outside", cliponaxis=False, hovertemplate="%{x}：%{y} 人<extra></extra>")
-    fig.update_xaxes(tickangle=0)
-    fig.update_yaxes(visible=False)
-    return fig
-
-
 def overview():
     got = opened()
     if not got:
@@ -220,7 +212,8 @@ def overview():
     with two:
         told = data["users"].loc[data["users"]["user_id"].isin(users), "budget"].dropna()
         title("租金預算", "幾人" + (f"，另有 {len(users) - len(told):,} 人沒填" if len(told) < len(users) else ""))
-        chart(budget_chart(insights.in_bands(told, insights.BUDGETS)), "budget")
+        count = insights.in_bands(told, insights.BUDGETS)
+        chart(bars(count.index, count, [f"{v:,}" for v in count], [True] * len(count), "人數："), "budget")
     with three:
         title("從看房到前往 591", "百分比是占看過房源的人")
         steps = insights.funnel(now)
