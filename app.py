@@ -5,15 +5,13 @@ from datetime import datetime
 
 import streamlit as st
 
-from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui, visitor
+from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, relax, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui, visitor
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
-ANY = "不限"
+ANY, WALKS, PINGS = relax.ANY, relax.WALKS, relax.PINGS
 BACK = {"saved": "回到收藏", "market": "回到行情", "match": "回到推薦結果"}
-WALKS = {ANY: None, "5 分鐘內": 5, "10 分鐘內": 10, "15 分鐘內": 15, "20 分鐘內": 20}
 PRICES = [(0, 8000), (8000, 12_000), (12_000, 18_000), (18_000, 30_000)]     # 租金常用價位
-PINGS = {ANY: 0, "5 坪以上": 5, "8 坪以上": 8, "10 坪以上": 10, "15 坪以上": 15, "20 坪以上": 20, "30 坪以上": 30}
 
 
 @st.cache_resource(max_entries=1, show_spinner="正在載入房源")
@@ -38,6 +36,12 @@ def with_commute(df, changed):
 def on_show(changed, place, away, _df):
     """每次點擊都重新篩兩萬間會拖慢畫面，條件一樣就用上次的。"""
     return alive.still_here(_df, dict(away))
+
+
+@st.cache_resource(max_entries=4, show_spinner=False)
+def same_homes(changed, away, _df):
+    """疑似同一間的刊登。整份算一次約一秒，之後直接用。"""
+    return relax.alike(_df)
 
 
 @st.cache_resource(max_entries=1, show_spinner=False)
@@ -380,6 +384,14 @@ def search_page(df, bundle, updated):
     total.html(ui.count(len(found), where, updated))
     if sort == store.BELOW or "低於行情" in chosen["wants"]:
         st.caption("以下房源的開價低於預估行情，建議進一步比較屋況與租屋條件。")
+    here = params()
+    then = relax.before(here)
+    if then is not None and (changes := relax.differences(here, then)):
+        st.html(ui.relaxed(changes, ui.link(then)))
+    if len(found) < relax.ENOUGH and not where and len(relax.said(here)) > 1:         # 地圖有自己的範圍，那邊拉大範圍就好
+        st.html(ui.ask_relax(ui.link(here, id=None, n=None, page="fix"), few=len(found)))
+        if found.empty:
+            return
     if found.empty:
         st.html(ui.nothing(params(), "把上面的範圍拉大，或" if where else "試試調整租金範圍、增加行政區，或"))
         return
@@ -388,10 +400,21 @@ def search_page(df, bundle, updated):
         st.html(ui.footer(updated))
         return
     by_total = sort == store.CHEAPEST or chosen["total"] is not None
+    others = {}
+    if then is not None:            # 從找房健檢過來的，疑似同一間的合併成一張卡片，間數才會和剛才看到的一樣
+        same = same_homes(store.version(APP_DB), tuple(alive.gone().items()), everything).reindex(found.index)
+        first = ~same.duplicated()
+        for number, (_, line) in zip(same[~first], found[~first].iterrows()):
+            others.setdefault(number, []).append(store.record(line))
+        found, same = found[first], same[first]
+        total.html(ui.count(len(found), where, updated))
+        if others:
+            st.html(ui.note(f"另有 {sum(map(len, others.values()))} 則刊登疑似是同一間，已經合併，可以在卡片下方打開來看。"))
     count, here, items, kept = shown_count(repr((chosen, sort, words))), params(), [], favorites.saved()
-    for _, line in found.head(count).iterrows():
+    for index, line in found.head(count).iterrows():
         f = store.record(line)
-        items.append(ui.card(f, rating_of(f, bundle), ui.link(here, id=f["id"]), f["id"] in kept, by_total, bool(chosen["mates"])))
+        more = ui.other_posts([(x, ui.link(here, id=x["id"])) for x in others.get(same[index], [])]) if others else ""
+        items.append(ui.card(f, rating_of(f, bundle), ui.link(here, id=f["id"]), f["id"] in kept, by_total, bool(chosen["mates"]), more))
     st.html(ui.homes(items))
     if by_total:
         st.caption("每月總支出含租金、管理費、水電、瓦斯和網路，以一人的平均用量估算。標示「起」的房源有費用未列出。開價已扣除補助的房源無法估算，設定總支出條件時不會列出。")
@@ -399,6 +422,48 @@ def search_page(df, bundle, updated):
         st.query_params["n"] = str(count + PAGE)
         st.rerun()
     recent_homes()
+    st.html(ui.footer(updated))
+
+
+def relaxing(df):
+    """找房健檢兩頁共用：目前的條件、每一項有多重要、疑似同一間的分組。"""
+    words, now = typed(), (store.version(APP_DB), tuple(alive.gone().items()))
+    mask = df.index.isin(with_words(now[0], tuple(picked("to") or ()), now[1], words, df).index) if words else None
+    found = relax.conditions(df, params(), mask)
+    return found, relax.importance(found, (st.query_params.get("pick") or "")), same_homes(*now, df)
+
+
+def fix_page(df, bundle, updated):
+    """找房健檢第一步：哪些條件不能改。"""
+    found, marks, same = relaxing(df)
+    here = params()
+    st.html(ui.health_top("哪些條件對你最重要？", ui.link(here, page=None, pick=None)))
+    if not found:
+        st.html('<p>你還沒有設定條件。先回到搜尋結果，選好想要的地點、租金或設備。</p>')
+        return st.html(ui.footer(updated))
+    say = st.empty()
+    with st.container(key="conds"):
+        for i, c in enumerate(found):
+            with st.container(key=f"cond_{i}"):
+                st.html(f'<p class="cond"><span>{ui.e(c.name)}</span><b>{ui.e(c.levels[0].text)}</b></p>')
+                marks[i] = st.segmented_control(f"{c.name}：{c.levels[0].text}", list(relax.IMPORTANCE), default=marks[i], format_func=relax.IMPORTANCE.get, key=f"mark_{c.key}", required=True, label_visibility="collapsed", width="stretch")
+    most = relax.alone(df, found, marks, same)
+    say.html("<p>" + ("這些條件都選「不能改」，就沒有可以調整的了。" if all(m == relax.LOCK for m in marks) else f"只放寬其中一項，最多有 {most:,} 間。" + ("所以要幾項一起調整。" if most < relax.ENOUGH else "")) + "選「盡量保留」的，會優先留住。</p>")
+    st.html(f'<p class="go"><a class="btn main" href="{ui.e(ui.link(here, page="plans", pick="".join(map(str, marks))))}">查看建議方案</a></p>' + ui.footer(updated))
+
+
+def plans_page(df, bundle, updated):
+    """找房健檢第二步：比較幾種改法。每一種都連到套用自己條件的搜尋結果。"""
+    found, marks, same = relaxing(df)
+    here, was = params(), relax.pack(params())
+    again, back = ui.link(here, page="fix"), ui.link(here, page=None, pick=None)
+    plans, now = relax.plans(df, found, marks, same) if found else ([], 0)
+    if plans:
+        st.html(ui.health_top(f"有 {len(plans)} 種方法，可以多一些選擇" if len(plans) > 1 else "這樣調整，可以多一些選擇", back)
+                + ui.plans(plans, found, marks, now, [ui.link(relax.applied(here, found, x.combo), was=was) for x in plans], again))
+    else:
+        loose = [(found[j], n, ui.link(here, pick="".join(str(relax.FREE if i == j else m) for i, m in enumerate(marks)))) for j, n in relax.unlock(df, found, marks, same) if n > now]
+        st.html(ui.health_top("這些條件加起來，找不到更多房源", back) + ui.locks(loose, now, again))
     st.html(ui.footer(updated))
 
 
@@ -992,7 +1057,7 @@ def plain(text):
 
 def carried(changed_page):
     """換頁時要帶著的條件。找房和行情頁的地點、房型用不同的網址參數，在這裡互相換算。"""
-    here = {k: v for k, v in params().items() if k not in ("id", "page", "n")}
+    here = {k: v for k, v in params().items() if k not in ("id", "page", "n", "pick")}
     if changed_page == "market":        # 在行情頁改過的地點和房型，回到找房時也要跟著改
         area, where, look = picked("areas"), (picked("where") or ["雙北"])[0], (picked("look") or [""])[0]
         here["district"], here["city"] = area, [where] if where in store.CITIES else []
@@ -1124,7 +1189,7 @@ def data_time(df):
         return datetime.fromtimestamp(APP_DB.stat().st_mtime, ui.TAIPEI).strftime(ui.TIME)
 
 
-PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page, "about": about_page, "model": model_page}
+PAGES = {"saved": saved_page, "market": market_page, "match": match_page, "check": check_page, "about": about_page, "model": model_page, "fix": fix_page, "plans": plans_page}
 
 
 def research():

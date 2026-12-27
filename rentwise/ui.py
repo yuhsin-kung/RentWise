@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import urlencode
 
-from rentwise import costs, explain, location, paths, predict, risk, roommates, store, subsidy
+from rentwise import costs, explain, location, paths, predict, relax, risk, roommates, store, subsidy
 from rentwise.paths import ROOT
 from rentwise.social_housing import CONFIRMED, POSSIBLE
 from rentwise.walk import SPEED
@@ -547,13 +547,13 @@ def too_low(rating):
     return '<p class="toolow">開價明顯偏低，請留意額外費用、出租限制及刊登資訊。</p>' if rating == predict.LABELS[0] else ""
 
 
-def card(f, rating, href, saved=False, total=False, mates=False):
-    """首頁的一間：照片在左、文字在右，只放挑房時先看的。total、mates：正在用每月總支出或室友找房時，才各多一行。"""
+def card(f, rating, href, saved=False, total=False, mates=False, extra=""):
+    """首頁的一間：照片在左、文字在右，只放挑房時先看的。total、mates：正在用每月總支出或室友找房時，才各多一行。extra：卡片下面再接的內容。"""
     facts = "".join(f"<span>{e(x)}</span>" for x in (f["kind"], ping_text(f.get("ping")), f.get("layout"), floor_text(f).replace("／共 ", "/").replace(" 樓/", "/")) if x)
     place = f["district"] + re.sub(r"[0-9０-９之\-]+號.*", "", f.get("road") or "")
     return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small>{f"<time>{day(f.get('posted_at'))}刊登</time>" if day(f.get("posted_at")) else ""}</p>'
             f'{monthly_line(f) if total else ""}{tags(f, rating)}{too_low(rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
-            f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}</div></a></div>')
+            f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}</div></a>{extra}</div>')
 
 
 def homes(items):
@@ -627,6 +627,69 @@ def nothing(params, hint="試試調整租金範圍、增加行政區，或"):
     mark = b64encode(MARK_FILE.read_bytes()).decode()
     return (f'<div class="nothing"><img src="data:image/svg+xml;base64,{mark}" alt=""><div><h2>目前沒有符合條件的房源</h2>'
             f'<p>{e(hint)}<a href="{e(link(stay(params)))}">清除所有條件</a>。</p></div></div>')
+
+
+# ---------- 找房健檢 ----------
+
+def ask_relax(href, few=0):
+    """條件太多時，問要不要幫忙找更多選擇。few：現在有幾間，0 間才用大的。"""
+    if few:
+        return f'<div class="mini"><i></i><p>符合的不多。<a href="{e(href)}">幫我找更多選擇</a></p></div>'
+    return (f'<div class="ask"><i></i><div><h2>暫時找不到完全符合的房子</h2><p>告訴我哪些條件最重要，我幫你找調整最少的方法。</p></div>'
+            f'<a class="btn main" href="{e(href)}">幫我找更多選擇</a></div>')
+
+
+def relaxed(changes, back):
+    """套用建議方案後，寫出和原本差在哪裡，按一下就能還原。changes：[(名稱, 原本, 現在)]。"""
+    said = "".join(f"<span>{e(name)} <s>{e(old)}</s> <b>{e(new)}</b></span>" for name, old, new in changes)
+    return f'<div class="undo"><p>已調整條件{said}</p><a href="{e(back)}">還原搜尋條件</a></div>'
+
+
+def other_posts(posts):
+    """疑似同一間的其他刊登，收在卡片下面。posts：[(房源, 網址)]。"""
+    if not posts:
+        return ""
+    items = "".join(f'<li><a href="{e(href)}">{number(f["rent"])} 元，{e(ping_text(f.get("ping")))}，{e(f.get("poster_type") or "刊登者未提供")}</a></li>' for f, href in posts)
+    return f'<details class="others"><summary>查看其他 {len(posts)} 則刊登</summary><p>地址、樓層、坪數和租金都很接近，可能是同一間，也可能是同一層的不同房間。</p><ul>{items}</ul></details>'
+
+
+def health_top(title, back):
+    return f'<a class="back" href="{e(back)}">回到搜尋結果</a><p class="kicker">找房健檢</p><h1 class="page">{e(title)}</h1>'
+
+
+PLAN_NAMES = {"least": "最少調整", "fit": "最符合偏好", "most": "最多選擇"}
+
+
+def plans(found_plans, found, marks, now, links, again):
+    """幾種改法並排比較。最符合偏好的那一種用底色標出來；沒有標「盡量保留」就沒有這一種。"""
+    star = next((i for i, x in enumerate(found_plans) if "fit" in (x.kind, x.also)), None)
+    on = lambda i: " star" if i == star else ""
+    cells = lambda name, items: f'<div class="lab">{e(name)}</div>' + "".join(f'<div class="val{on(i)}" data-p="{i}"><span class="name">{e(name)}</span><span>{x}</span></div>' for i, x in enumerate(items))
+    out = '<div class="lab top"></div>'
+    for i, (x, href) in enumerate(zip(found_plans, links)):
+        n, title = len(x.homes), PLAN_NAMES[x.kind] + (f"，也{PLAN_NAMES[x.also]}" if x.also else "")
+        out += (f'<div class="top{on(i)}" data-p="{i}"><h2>{e(title)}</h2><p class="n">{number(n)}<small> 間</small></p><p class="tagline">{e(relax.headline(x, found, marks))}</p>'
+                f'<a class="btn{" main" if i == star else ""}" href="{e(href)}">看這 {number(n)} 間</a></div>')
+    out += cells("要注意", ["；".join(map(e, relax.price_paid(x, found))) or "沒有特別要注意的" for x in found_plans])
+    for j, c in enumerate(found):
+        first = e(c.levels[0].text)
+        out += cells(c.name, [f'<s>{first}</s> <b>{e(c.levels[x.combo[j]].text)}</b>' if x.combo[j] else f'<span class="same">{first}</span>' for x in found_plans])
+    out += cells("可申請租補", [f'<b>{number(int(x.homes["can_subsidy"].sum()))} 間</b>' for x in found_plans])
+    out += '<div class="lab pics"></div>'
+    for i, x in enumerate(found_plans):
+        urls = [y[0] for _, line in x.homes.head(12).iterrows() if (y := store.photos(line.to_dict(), "400x300"))][:3]
+        out += f'<div class="pics{on(i)}" data-p="{i}">' + "".join(f'<img src="{e(u)}" alt="" loading="lazy">' for u in urls) + "</div>"
+    return (f'<p>原本有 {number(now)} 間。粗體是有調整的條件。<a class="again" href="{e(again)}">重選重要的條件</a></p><div class="plans" style="--plans:{len(found_plans)}">{out}</div>'
+            + note("間數已經把疑似同一間的刊登合併。寫「不限」的條件，有沒有都會列出來。"))
+
+
+def locks(loose, now, again):
+    """不能改的條件太多時，列出放寬哪一項會有幾間。loose：[(條件, 幾間, 網址)]。"""
+    back = f'<p class="go"><a class="again" href="{e(again)}">重選重要的條件</a></p>'
+    if not loose:
+        return f"<p>其他條件全部放寬，還是只有 {number(now)} 間。至少要有兩項條件可以調整，再試一次。</p>{back}"
+    rows = "".join(f'<div><span>{e(c.name)}<b>{e(c.levels[0].text)}</b></span><strong>{number(n)} 間</strong><a class="btn" href="{e(href)}">放寬這項條件</a></div>' for c, n, href in loose)
+    return f'<p>可以調整的條件全部放寬，還是只有 {number(now)} 間。如果「不能改」的條件再放寬一項，最多會有：</p><div class="locks">{rows}</div>{back}'
 
 
 def section(title, text, key):
