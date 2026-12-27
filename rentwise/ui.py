@@ -462,10 +462,10 @@ def day(text):
     return f"{int(m[1])}/{int(m[2])} " if m else ""
 
 
-def gone(items):
-    """已經下架的收藏。items：[(編號, 收藏時的資料)]"""
+def gone(items, alike=None):
+    """已經下架的收藏。items：[(編號, 收藏時的資料)]；alike：{編號: 找相似房源的連結}"""
     body = "".join(f'<li><span>{e(" ".join(SYMBOLS.sub(" ", risk.mask(x["title"] or "")).split()) or n)}</span>{f"<span>收藏時 {number(x['rent'])} 元</span>" if x["rent"] else ""}{f"<span>{day(x['saved_at'])}收藏</span>" if day(x["saved_at"]) else ""}'
-                   f'<button type="button" class="out" data-act="save:{n}">取消收藏</button></li>' for n, x in items)
+                   f'{f"""<a href="{e(alike[n])}">找相似房源</a>""" if alike and n in alike else ""}<button type="button" class="out" data-act="save:{n}">取消收藏</button></li>' for n, x in items)
     return f'<div class="gone"><ul>{body}</ul></div>'
 
 
@@ -546,13 +546,39 @@ def too_low(rating):
     return '<p class="toolow">開價明顯偏低，請留意額外費用、出租限制及刊登資訊。</p>' if rating == predict.LABELS[0] else ""
 
 
+def ago(text, now=None):
+    """多久以前，例如「35 分鐘前」。看不懂或在未來就空著。"""
+    try:
+        minutes = ((now or datetime.now(TAIPEI).replace(tzinfo=None)) - datetime.strptime(str(text)[:16], "%Y-%m-%d %H:%M")).total_seconds() / 60
+    except ValueError:
+        return ""
+    return "" if minutes < -5 else f"{max(1, int(minutes))} 分鐘前" if minutes < 60 else f"{int(minutes // 60)} 小時前" if minutes < 48 * 60 else f"{int(minutes // 1440)} 天前"
+
+
+def fresh(f, now=None):
+    """這一間多久以前確認過還在刊登。待確認的提醒先問。"""
+    when = "" if paths.FAKE else ago(f.get("last_seen_at"), now)
+    if not when:
+        return ""
+    return (f'<p class="fresh wait">上次看到是 {when}，建議先確認是否還在</p>' if store.state(f) == store.UNCONFIRMED else f'<p class="fresh">{when}確認仍在刊登</p>')
+
+
+def moves(f):
+    """卡片右上角：近期降價、今日新上架，都不是就寫刊登日期。放在同一格，卡片才不會變高。"""
+    if f.get("price_drop"):
+        return f'<time class="cut">近期降 {number(f["previous_rent"] - f["rent"])} 元</time>'
+    if f.get("new_today"):
+        return '<time class="new">今日新上架</time>'
+    return f"<time>{day(f.get('posted_at'))}刊登</time>" if day(f.get("posted_at")) else ""
+
+
 def card(f, rating, href, saved=False, total=False, mates=False):
     """首頁的一間：照片在左、文字在右，只放挑房時先看的。total、mates：正在用每月總支出或室友找房時，才各多一行。"""
     facts = "".join(f"<span>{e(x)}</span>" for x in (f["kind"], ping_text(f.get("ping")), f.get("layout"), floor_text(f).replace("／共 ", "/").replace(" 樓/", "/")) if x)
     place = f["district"] + re.sub(r"[0-9０-９之\-]+號.*", "", f.get("road") or "")
-    return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small>{f"<time>{day(f.get('posted_at'))}刊登</time>" if day(f.get("posted_at")) else ""}</p>'
+    return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small>{moves(f)}</p>'
             f'{monthly_line(f) if total else ""}{tags(f, rating)}{too_low(rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
-            f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}</div></a></div>')
+            f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}{fresh(f)}</div></a></div>')
 
 
 def homes(items):
@@ -657,8 +683,36 @@ def summary(f):
 def seen(f):
     """什麼時候刊登、最近一次在 591 看到的時間。"""
     last = str(f.get("last_seen_at") or "")
-    parts = [f"{day(f.get('posted_at'))}刊登" if day(f.get("posted_at")) else "", f"{day(last)}{last[11:16]} 確認還在 591 上" if day(last) and not paths.FAKE else ""]
-    return f'<p class="seen">{e("，".join(x for x in parts if x))}</p>' if any(parts) else ""
+    first, posted = day(f.get("found_at")), day(f.get("posted_at"))
+    how = "詳細頁" if last[:16] and last[:16] <= str(f.get("crawled_at") or "")[:16] else "刊登清單"
+    parts = [f"{posted}刊登" if posted else "", f"本站 {first}首次看到" if first and first != posted and not paths.FAKE else "", f"{day(last)}{last[11:16]} 從{how}確認還在 591 上" if day(last) and not paths.FAKE else ""]
+    wait = '<p class="fresh wait">最近一次核對清單時沒有看到這間，可能已經租出去，建議先確認。</p>' if store.state(f) == store.UNCONFIRMED else ""
+    return (f'<p class="seen">{e("，".join(x for x in parts if x))}</p>' if any(parts) else "") + wait
+
+
+def happened(x):
+    """一筆異動寫成一句話。"""
+    if x["event"] == "price" and x["rent"] and x["old_rent"]:
+        return f'{"降" if x["rent"] < x["old_rent"] else "漲"}價 {number(abs(x["rent"] - x["old_rent"]))} 元'
+    return {"new": "本站首次看到", "gone": "下架", "back": "重新上架", "terms": f'出租條件有變：{x["note"]}'}.get(x["event"], "")
+
+
+def history(events, rent):
+    """租金和上下架紀錄。只有首次看到、之後沒變過的不列。"""
+    told = [(x, happened(x)) for x in events if happened(x)]
+    if not any(x["event"] != "new" for x, _ in told):
+        return ""
+    start = next((x["rent"] for x in events if x["rent"] and x["at"] >= str(datetime.now(TAIPEI).replace(tzinfo=None) - timedelta(days=30))), None)
+    gap = rent - start if start else 0
+    top = f'<p class="lead">近 30 天{"降" if gap < 0 else "漲"}了 {number(abs(gap))} 元，{"降" if gap < 0 else "漲"}幅 {abs(gap) / start * 100:.1f}%。</p>' if gap else ""
+    rows = "".join(f'<li><time>{day(x["at"])}</time><b>{number(x["rent"]) + " 元" if x["rent"] and x["event"] != "gone" else "—"}</b><span>{e(words)}</span></li>' for x, words in told)
+    return f'<div class="history"><h3>租金和上下架紀錄</h3>{top}<ol>{rows}</ol></div>'
+
+
+def news(items):
+    """收藏的變動。items：[(標題, 連結或空白, 發生什麼)]"""
+    rows = "".join(f'<li>{f"""<a href="{e(href)}">{e(title)}</a>""" if href else f"<span>{e(title)}</span>"}<b>{e(what)}</b></li>' for title, href, what in items)
+    return f'<div class="news"><h2>收藏有 {len(items)} 則變動</h2><ul>{rows}</ul></div>' if items else ""
 
 
 def gone_note(near):

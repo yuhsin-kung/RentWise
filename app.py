@@ -5,7 +5,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui
+from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, pulse, quiz, recommend, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
@@ -531,6 +531,7 @@ def market_page(df, bundle, updated):
         with a:
             chart(market.kinds_chart(rows, kind), "kinds_chart")
         b.html(ui.kinds(rows, kind))
+    moves_section(df, updated)
     index = market.rent_index(APP_DB)
     if len(index) > 4:
         with section("index", "租金這幾年漲了多少？", ""):
@@ -741,6 +742,7 @@ def match_page(df, bundle, updated):
             else:
                 st.query_params.pop(key, None)
 
+    df = df[~df["unconfirmed"]]         # 待確認的不主動推薦
     data, scores = quiz_data((store.version(APP_DB), len(df)), place, budget, tuple(only), aid, weights is not None, df, bundle["bands"])
     quiz.show({**data, "start": 3 if weights else 1, "place": place, "short": transit.short(place).removesuffix("外雙溪校區"), "budget": budget, "weights": weights or list(advise.WEIGHTS.values()), "set": quiz.read_set(first("set")) if weights else [],
                "only": only, "aid": aid, "saved": list(favorites.saved()), "query": ui.link({k: v for k, v in here.items() if k not in ("id", "w", "set", "n")})[1:]}, done)
@@ -833,6 +835,8 @@ def saved_page(df, bundle, updated):
         st.html(f'<h1 class="page">我的收藏{f"（{len(kept)}）" if kept else ""}</h1>')
     if not kept:
         st.html('<p class="quiet">目前還沒有收藏的房源。找到喜歡的房源時，點選照片右上角的愛心，就能在這裡查看。<a href="?">去找房</a></p>')
+    lost, told = [(n, x) for n, x in kept.items() if n not in lines], store.history(APP_DB, kept)
+    st.html(ui.news(changes(kept, lines, told, here)) or "<span hidden></span>")
     if len(side) >= 2:
         weights, budget, aid, settings = compare_section(side, bundle, kept, here)
         fit = {x["home"]["id"]: x["total"] for x in advise.rank(homes, weights, budget, aid, settings)}
@@ -845,14 +849,61 @@ def saved_page(df, bundle, updated):
             shown = sorted(homes, key=lambda f: list(fit).index(f["id"])) if fit else homes
             extra = lambda f: ui.changed(f, kept[f["id"]]) + (f'<p class="fit-line">適合度 <b>{fit[f["id"]]}</b></p>' if fit else "") + ui.compare_button(f, f in side)
             st.html(ui.rows([ui.row(f, rating_of(f, bundle), compare.warnings_of(f), ui.link(here, id=f["id"]), True, extra(f)) for f in shown]))
-    lost = [(n, x) for n, x in kept.items() if n not in lines]
     if lost:
         with section("lost", f"暫時無法查看（{len(lost)}）", "這些房源可能已下架，或未收錄在本次更新中。保留你收藏時的標題和租金。"):
-            st.html(ui.gone(lost))
+            st.html(ui.gone(lost, alike(lost)))
             st.button("清除失效收藏", key="clear_lost", on_click=favorites.remove, args=([n for n, _ in lost],))
     recent_homes(most=10)
     move_favorites(len(kept))
     st.html(ui.footer(updated))
+
+
+def changes(kept, lines, told, here):
+    """收藏之後發生的事：漲跌、重新上架、條件改了、下架。"""
+    out = []
+    for n, x in kept.items():
+        since, f = x["saved_at"].replace("T", " ")[:19], lines.get(n)
+        title, href = ui.title_of(f) if f else risk.mask(x["title"] or str(n)), ui.link(here, id=n) if f else ""
+        if not f:
+            out.append((title, href, "已下架"))
+            continue
+        later = [e for e in told.get(n, []) if e["at"] > since]
+        gap = f["rent"] - x["rent"] if x["rent"] else 0
+        what = [f"收藏後{'漲' if gap > 0 else '降'}了 {abs(gap):,.0f} 元"] * bool(gap) + ["重新上架"] * any(e["event"] == "back" for e in later)
+        what += [ui.happened(e) for e in later if e["event"] == "terms"][-1:] + ["清單上沒看到，建議先確認"] * (store.state(f) == store.UNCONFIRMED)
+        if what:
+            out.append((title, href, "，".join(what)))
+    return out
+
+
+def alike(lost):
+    """下架的收藏改找條件接近的：租金上下 15%，知道行政區和房型的話一起帶。"""
+    about = store.past(APP_DB, [n for n, _ in lost])
+    near = lambda rent: [int(rent * .85) // 500 * 500, min(store.RENT_MAX, -(-int(rent * 1.15) // 500) * 500)]
+    return {n: ui.link({"rent": near(x["rent"]) if x["rent"] else [], "district": [about[n]["district"]] if n in about else []}, kind=about[n]["kind"] if n in about else None)
+            for n, x in lost if (x["rent"] and x["rent"] < store.RENT_MAX) or n in about}
+
+
+def moves_section(df, updated):
+    """租屋行情最下面的市場動態。"""
+    table = pulse.read(APP_DB)
+    if table is None or paths.FAKE:
+        return
+    today, clock = updated[:10].replace("/", "-"), updated[11:]
+    with section("moves", "這幾天市場有什麼變化？", "雙北全部房型一起算，不受上面的條件影響。"):
+        st.html(pulse.figures(table, today, clock, len(df)))
+        st.html('<h3 class="place">每天刊登幾間</h3>')
+        chart(pulse.days_chart(table, today), "days_chart")
+        a, b = st.columns(2, gap="large")
+        top, cuts = pulse.areas(table, today), pulse.cut_share(df)
+        a.html('<h3 class="place">這一週刊登最多的行政區</h3>')
+        with a:
+            chart(showcase.bars(top.index, top, [f"{v:,} 間" for v in top], [i == 0 for i in range(len(top))], "刊登"), "new_areas")
+        b.html(f'<h3 class="place">哪個價位最常降價</h3>')
+        with b:
+            most = max((x[1] for x in cuts), default=0)
+            chart(showcase.bars([x[0] for x in cuts], [x[1] for x in cuts], [f"{x[1]:.1f}%" for x in cuts], [x[1] == most for x in cuts], "近期降價"), "cut_chart")
+        st.caption(f"降價是最近 {store.CUT_DAYS} 天內降過價的比例，依降價前的租金分組。下架只算最近 {pulse.FRESH} 天還看得到、之後消失的，不代表已經租出去。")
 
 
 def move_favorites(total):
@@ -1057,6 +1108,7 @@ def detail_page(df, bundle, number, updated):
             if rating in predict.LABELS:
                 st.caption("行情依刊登開價推算，不是成交價，也看不到屋況和裝潢新舊。")
                 st.html(ui.reasons(*explain.price_reasons(bundle, f)))
+            st.html(ui.history(store.history(APP_DB, [f["id"]]).get(f["id"], []), f["rent"]) or "<span hidden></span>")
         with section("subsidy", TITLES["subsidy"], "政府的租金補貼，符合資格的學生也能領。"):
             st.html(ui.subsidy_box(aid))
         with section("place", TITLES["place"], ""):
@@ -1079,7 +1131,7 @@ def detail_page(df, bundle, number, updated):
                 st.html(ui.mates_box(mates, bills=not costs.written(f)))
         with section("walk", TITLES["walk"], "依這間的條件整理，看房時可以逐項打勾。"):
             checklist_section(f, report)
-    others = similar.find_similar(f, alive.still_here(df, away))
+    others = similar.find_similar(f, alive.still_here(df[~df["unconfirmed"]], away))
     if len(others):
         near = [store.record(x) for _, x in others.iterrows()]
         with section("near", "附近的相似房源", similar.compare(f, others)):

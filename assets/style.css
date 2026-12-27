@@ -532,6 +532,15 @@
 .recent .name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .st-key-recent_seen { position: absolute; height: 0; overflow: hidden; }
 .stLayoutWrapper:has(> .stExpander .st-key-move_box), .stExpander:has(.st-key-move_box) { margin-top: 28px; } .st-key-move_box { padding-top: 6px; } .st-key-move_box .stButton { margin-top: 4px; }
+/* 房源狀態、異動紀錄、收藏變動 */
+.stApp .fresh { margin-top: 6px; font-size: 14px; color: var(--soft); } .fresh::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--low); vertical-align: 1px; }
+.stApp .fresh.wait { color: var(--alert); } .fresh.wait::before { background: var(--alert); }
+.home .rent time.new { font-weight: 700; color: var(--main); } .home .rent time.cut { font-weight: 700; color: var(--low); }
+.stApp .history h3 { margin-top: 22px; padding: 0; font-size: 17px; font-weight: 700; }
+.stApp .history ol { margin: 6px 0 0; padding: 0; list-style: none; }
+.stApp .history li { display: grid; grid-template-columns: 4em 7em 1fr; gap: 12px; margin: 0; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.6; } .history li:last-child { border-bottom: 0; } .history time { color: var(--soft); }
+.news { margin: 6px 0 22px; padding: 16px 20px; border-radius: var(--round); background: var(--pale); } .stApp .news h2 { margin: 0 0 4px; padding: 0; font-size: 18px; line-height: 1.6; }
+.stApp .news ul { margin: 0; padding: 0; list-style: none; } .stApp .news li { display: flex; flex-wrap: wrap; gap: 2px 16px; justify-content: space-between; margin: 0; padding: 7px 0; font-size: 15px; line-height: 1.6; } .news a { color: var(--main); text-decoration: underline; text-underline-offset: 4px; }
 /* 避雷：最要緊的提醒、電費 */
 .urgent { margin: 4px 0 18px; padding: 16px 20px; border: 1px solid var(--alert); border-radius: var(--round); background: #fdf1ec; }
 .stApp .urgent h3 { margin: 0 0 4px; padding: 0; font-size: 18px; font-weight: 700; line-height: 1.6; color: var(--alert); }

@@ -47,6 +47,7 @@ def project(tmp_path, monkeypatch):
             z.writestr(f"{prefix}_lvr_land_c.csv", text)
     monkeypatch.setattr(clean, "add_walk", lambda df, add=clean.add_walk: add(df, tmp_path / "none.npz"))
     monkeypatch.setattr(clean, "load_crawl", lambda load=clean.load_crawl: load(crawl))
+    monkeypatch.setattr(clean, "load_events", lambda load=clean.load_events: load(crawl))
     monkeypatch.setattr(clean, "load_moi", lambda load=clean.load_moi: load(moi))
     return tmp_path, app
 
@@ -56,6 +57,7 @@ def test_crawl_to_prediction(project):
     clean.main()
     with sqlite3.connect(app) as db:
         listings, moi = pd.read_sql("SELECT * FROM listings", db), pd.read_sql("SELECT * FROM moi_rentals", db)
+        assert {"events", "pulse"} <= {x[0] for x in db.execute("SELECT name FROM sqlite_master")}
     assert len(listings) == 160                       # 待抓取的不會混進來
     assert listings["can_pet"].isna().all()           # 可議 = 未知
     assert listings["electric_per_kwh"].isna().all()  # 沒寫 ≠ 0
