@@ -40,7 +40,7 @@
 .stApp .funnel li { display: grid; grid-template-columns: 1fr auto 44px; gap: 0 8px; margin: 0 0 13px; font-size: 15px; }
 .funnel i { grid-column: 1 / -1; height: 12px; border-radius: 4px; background: var(--main); }
 .funnel em { font-style: normal; text-align: right; color: var(--soft); }
-.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 6px; }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-top: 6px; }
 .groups > div { padding: 16px 20px; border-radius: 16px; background: var(--pale); font-size: 15px; }
 .stApp .groups h3 { margin: 0; font-size: 17px; }
 .groups .big b { font-size: 28px; line-height: 1.4; }
