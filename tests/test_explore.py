@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from rentwise import emotion, explore, explore_page, marketing, paths, relax, suggest, visitor
+from rentwise import emotion, explore, explore_page, marketing, paths, relax, store, suggest, visitor
 from tests.test_app import db, open_app, page  # noqa: F401
 from tests.test_study import guest, rows  # noqa: F401
 
@@ -92,14 +92,14 @@ def test_paying_more_inside_the_budget_leads_to_the_limit_question(pool, homes):
     S = played(pool, homes, random.Random(2), choose=lambda p: p["wins"].index("rent") if p["over"] else prefer("walk", "rent")(p))
     assert S["pairs"][-1]["over"] and S["pairs"][-1]["type"] == ["rent", "walk"]
     r = explore.report(S, homes)
-    assert r["title"] == "預算內願意多付，超出預算就不要" and "在這以內可以多付一點，換離捷運比較近的房子" in r["first"]
-    assert next(x for x in r["chosen"] if x["name"] == "租金便宜")["won"] == sum(p["win"] == "rent" for p in S["picks"] if not p["over"])       # 超出預算的不混進來
+    assert r["title"] == "你願意在月租上限內多付一些，換取更近的捷運站" and "超過 15,000 元時，你選了租金較低的房源" in r["why"]
+    assert next(x for x in r["chosen"] if x["name"] == "租金")["won"] == sum(p["win"] == "rent" for p in S["picks"] if not p["over"])       # 超出預算的不混進來
 
 
 def test_going_over_the_budget_is_reported_with_the_amount(pool, homes):
     S = played(pool, homes, random.Random(2), choose=prefer("walk", "rent"))
     r = explore.report(S, homes)
-    assert r["title"] == "超出預算，你還是選了離捷運比較近的" and "真的找不到，再看到" in r["first"]
+    assert r["title"] == "有一題超出月租上限，你仍選了離捷運站較近的房源" and "月租上限仍維持 15,000 元" in r["why"] and r["rows"][0]["value"] == "15,000 元以下"
 
 
 def test_a_stated_need_that_loses_is_asked_again(pool, homes):
@@ -139,7 +139,7 @@ def pick(win, lose, over=False, home=1, homes=(1, 2)):
 def test_one_answer_is_only_a_record():
     t = explore.tally([pick("walk", "rent")])
     assert not any(explore.leaning(x) for x in t.values()) and explore.maybe(NEEDS, t) == []
-    assert explore.headline(NEEDS, t, None, True)[0] == "你會看情況取捨"
+    assert explore.headline(NEEDS, t, None, True)[0] == "你會依情況取捨不同條件"
 
 
 def test_repeated_answers_become_a_question_not_a_conclusion(pool, homes):
@@ -159,13 +159,13 @@ def test_random_answers_never_set_a_condition(pool, homes):
 def test_nothing_chosen_still_makes_a_report(pool, homes):
     S = played(pool, homes, random.Random(1), choose=lambda p: None, want=0)
     r = explore.report(S, homes)
-    assert r["title"] == "這幾題你都沒有選" and next(x for x in r["rows"] if x["key"] == "walk")["value"] == "10 分鐘內" and not r["maybe"]
+    assert r["title"] == "這次還看不出你的租屋偏好" and next(x for x in r["rows"] if x["key"] == "walk")["value"] == "步行 10 分鐘內" and not r["maybe"]
 
 
 def test_balcony_is_explained_instead_of_counted(pool, homes):
     S = played(pool, homes, random.Random(1), NEEDS | {"says": ["rent", "balc"]})
     r = explore.report(S, homes)
-    assert "不代表沒有" in next(x for x in r["chosen"] if x["name"] == "有陽台")["text"] and r["rows"][-1]["mark"] == relax.KEEP
+    assert "不代表沒有" in next(x for x in r["chosen"] if x["name"] == "陽台")["text"] and r["rows"][-1]["mark"] == relax.KEEP
 
 
 def test_numbers_say_where_they_come_from(homes):
@@ -173,23 +173,56 @@ def test_numbers_say_where_they_come_from(homes):
     known = homes.copy()
     known.loc[ids, ["ping", "walk"]] = [[6, 4], [9, 7], [12, 12]]
     got = {r["key"]: r for r in explore.settings(NEEDS, [pick("walk", "rent", home=n) for n in ids], [], known)}
-    assert (got["ping"]["value"], got["walk"]["value"]) == ("8 坪以上", "10 分鐘內") and "中間是 9 坪" in got["ping"]["why"] and "你選過的 3 間" in got["walk"]["why"]
+    assert (got["ping"]["value"], got["walk"]["value"]) == ("8 坪以上", "步行 10 分鐘內") and "坪數中位數為 9 坪" in got["ping"]["why"] and "你選擇的 3 間" in got["walk"]["why"]
 
 
 def test_guessing_words():
     homes = [{"rent": 10000}] * 6
     say = lambda *guesses: explore.gut(homes, [{"guess": g, "like": 2, "want": 0} for g in guesses])
-    assert say(*[10000] * 6)["title"] == "你猜得很準" and say(*[7000] * 6)["title"] == "你大多猜得太低" and say(*[13000] * 6)["title"] == "你大多猜得太高"
+    assert [say(*[g] * 6)["title"] for g in (10000, 7000, 13000)] == ["你的猜價和多數開價相近", "多數房源的開價高於你的預期", "多數房源的開價低於你的預期"]
     mixed = say(10000, 7000, 13000, 7000, 13000, 10000)
-    assert mixed["title"] == "你猜得有高有低" and "猜得很準 2 間、低估 2 間、高估 2 間，平均差 2,000 元" in mixed["say"] and "有 6 間你喜歡，知道價格後就不考慮了" in mixed["minds"]
+    assert mixed["title"] == "你的猜價和開價互有高低" and [x for _, x in mixed["rows"]] == ["2 間", "2 間", "2 間", "約 2,000 元"] and "有 6 間房源的照片你原本喜歡" in mixed["minds"][0]
+    assert not any("預算" in x for x in json.dumps(mixed, ensure_ascii=False).split())             # 猜不準和付得起多少無關
+
+
+def test_the_title_matches_what_was_said_and_chosen():
+    t = explore.tally([pick("walk", "ping"), pick("walk", "rent"), pick("rent", "lift"), pick("ping", "lift"), pick("rent", "ping")])
+    title, why = explore.headline(NEEDS, t, None, True)
+    assert title == "你在找房時，特別重視交通便利性" and why.startswith("你一開始最重視租金和捷運距離。") and "有 2 題" in why
+    assert explore.headline(NEEDS | {"says": ["rent", "ping"]}, t, None, True)[0] == "這次你優先考慮捷運距離"
+    assert [explore.compared(k, t[k]) for k in ("walk", "rent", "lift")] == ["2 次比較中，都優先選擇離捷運站較近的房源。", "3 次比較中，有 2 次選擇租金較低的房源，另 1 次優先考慮了捷運距離。", "2 次比較中，分別優先考慮了租金和室內空間。"]
+
+
+def test_results_are_only_sorted_by_what_was_said():
+    """沒說坪數重要，就不會自己從大坪數排起。"""
+    sort = lambda *says: explore.order({"says": list(says)})[0]
+    assert (sort("rent", "walk"), sort("ping", "lift"), sort("walk", "lift")) == ("租金由低到高", "坪數由大到小", store.FULLEST) and set(explore.SORTS) <= set(store.SORTS)
 
 
 def test_recall_takes_the_biggest_change_and_a_random_one():
     S = {"answers": [0] * 6}
     for seed in range(20):
-        got = explore.moments(S, {0: .1, 3: .9, 5: .2}, random.Random(seed))
+        got = explore.moments(S, {0: 11, 3: 40, 5: 20}, random.Random(seed))
         assert {"at": 3, "why": "change"} in got and len({x["at"] for x in got}) == 2 and sorted(x["why"] for x in got) == ["change", "random"]
-    assert [x["why"] for x in explore.moments(S, {}, random.Random(1))] == ["random", "random"]
+    for nothing in ({}, {0: 1.0, 3: 9.9}):                  # 沒讀到，或沒有明顯變化
+        assert [x["why"] for x in explore.moments(S, nothing, random.Random(1))] == ["random", "random"]
+
+
+def node(name, *args):
+    """跑 explore.js 裡的一個函式。"""
+    code = f"import {{ {name} }} from {json.dumps((paths.ROOT / 'assets/explore/explore.js').as_uri())}; console.log({name}(...{json.dumps(args)}))"
+    return subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="沒有 node")
+def test_the_advice_only_names_conditions_that_are_on(homes):
+    rows = explore.settings(NEEDS | {"districts": ["信義區", "大安區"]}, [pick("walk", "rent")], [], homes)
+    said, mark = node("advice", rows), {x["key"]: x for x in rows}
+    assert said.startswith("建議先在信義區、大安區找月租 15,000 元以下、步行 ") and said.endswith("可抵達捷運站的獨立套房。") and "電梯" not in said
+    assert mark["lift"]["mark"] == 0 and mark["lift"]["off"] == "目前不限制是否有電梯。" and "want" not in node("link", rows, "租金由低到高")
+    mark["lift"]["mark"], mark["rent"]["mark"] = 2, 0
+    assert "有電梯的獨立套房" in node("advice", rows) and "15,000" not in node("advice", rows) and "want=" in node("link", rows, "租金由低到高") and "rent=" not in node("link", rows, "x")
+    assert node("advice", [x | {"mark": 0} for x in rows]) == "目前沒有設定條件，會列出全部房源。"
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="沒有 node")
@@ -199,13 +232,12 @@ def test_the_link_matches_the_health_check(pool, homes):
     r = explore.report(S, homes)
     for row in r["rows"]:
         row["mark"] = row["mark"] or 1
-    code = f"import {{ link }} from {json.dumps((paths.ROOT / 'assets/explore/explore.js').as_uri())}; console.log(link({json.dumps(r['rows'])}, {json.dumps(r['sort'])}))"
-    out = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8")
+    out = node("link", r["rows"], r["sort"])
     from urllib.parse import parse_qs
-    params = parse_qs(out.stdout.strip().removeprefix("?"))
+    params = parse_qs(out.removeprefix("?"))
     df = raw().assign(**{c: None for c in ("only_for", "road", "roommates", "monthly", "walk_station", "can_cook", "has_washer", "has_window", "below_market", "near_metro", "above_market", "commute")})
     found = relax.conditions(df, params)
-    assert [c.name for c in found] == [x["name"] for x in r["rows"]] and [c.levels[0].text for c in found][:2] == ["15,000 元以下", "獨立套房"]
+    assert [c.name for c in found] == [{"月租上限": "每月租金", "搜尋地區": "地點", "最低坪數": "坪數", "捷運距離": "走到捷運"}.get(x["name"], x["name"]) for x in r["rows"]] and [c.levels[0].text for c in found][:2] == ["15,000 元以下", "獨立套房"]
     assert relax.importance(found, params["pick"][0]) == [x["mark"] for x in r["rows"]] and params["sort"] == [r["sort"]]
 
 
@@ -314,7 +346,11 @@ def test_camera_keeps_each_part_and_never_changes_the_report(pool, homes, guest,
     assert p.S["stage"] == "recall" and {"at": 4, "why": "change"} in p.S["recall"]
     shown = explore_page.view(p.S, homes, pool)
     assert "why" not in shown and not any(x in json.dumps(shown, ensure_ascii=False) for x in emotion.LABELS)          # 不說為什麼抽到，也不貼表情標籤
-    p.send("覺得很意外"), p.send(None)
+    for _ in range(2):
+        last = p.send("覺得很意外" if p.S["recall"][p.S["at"]]["why"] == "change" else None)
+    f = homes.loc[p.S["homes"][4]]
+    assert last["camera"] == {"kind": "change", "count": 6, "stopped": False, "photo": last["camera"]["photo"], "where": f"{f['district']}獨立套房", "guess": 12000, "rent": f["rent"], "feel": "覺得很意外"} and last["camera"]["photo"]
+    assert not any(x in json.dumps(last["camera"], ensure_ascii=False) for x in emotion.LABELS)
     assert sorted(rows("SELECT recall, recall_why FROM explore_homes WHERE recall_why IS NOT NULL"), key=str)[0][1] in ("change", "random") and rows("SELECT COUNT(*) FROM explore_homes WHERE recall_why = 'change' AND position = 5") == [(1,)]
     assert explore.report(p.S | {"moods": {}}, homes) == p.S["report"]
 
@@ -328,6 +364,16 @@ def test_turning_the_camera_off_midway_keeps_the_game(pool, homes, guest, state,
     assert p.S["stage"] == "look" and state["watch"].part is None
     p.six()
     assert p.S["stage"] == "duel"
+    while p.S["stage"] == "duel":
+        p.send(0)
+    p.send(None)
+    assert p.send(None)["camera"] == {"kind": "none", "count": 0, "stopped": True}
+
+
+def test_a_steady_face_is_reported_as_no_clear_change(pool, homes):
+    S = played(pool, homes, random.Random(1)) | {"asked_camera": True}
+    S["recall"] = explore.moments(S, {i: 4 for i in range(6)}, random.Random(1))
+    assert explore.camera(S, homes, {0: 4, 2: 1}) == {"kind": "flat", "count": 2, "stopped": False} and explore.camera(S | {"asked_camera": False}, homes, {}) is None
 
 
 # ---------- 推薦 ----------

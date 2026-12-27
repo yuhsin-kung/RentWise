@@ -180,7 +180,7 @@ def target_input():
 
 
 def budget_input(box):
-    return box.number_input("每月預算（元）", 3000, 200_000, advise.BUDGET, 500, key="budget", help="預算包含水電等費用。若與他人合租整層，請填寫你個人的每月預算。", bind="query-params")
+    return box.number_input("每月住房總預算（元）", 3000, 200_000, advise.BUDGET, 500, key="budget", help="包含房租、管理費、水電、瓦斯和網路。若與他人合租整層，請填寫你個人的預算。", bind="query-params")
 
 
 def aid_input(box):
@@ -257,11 +257,11 @@ def filters(df, pool):
             kinds = st.pills("房型，可以選好幾種", store.KINDS, selection_mode="multi", key="kind", **bound)
         with c.popover(money_label(), key="rent_box", width="stretch"):
             bars = st.empty()
-            rent = st.slider("每月租金", 0, store.RENT_MAX, (0, store.RENT_MAX), store.RENT_STEP, format="localized", key="rent", help="滑到最右側即可取消租金上限", **bound)
+            rent = st.slider("月租", 0, store.RENT_MAX, (0, store.RENT_MAX), store.RENT_STEP, format="localized", key="rent", help="只計算房租，不含其他費用。滑到最右側即可取消月租上限。", **bound)
             with st.container(key="prices", horizontal=True):
                 for low, high in PRICES:
                     st.button(f"{low:,}～{high:,}" if low else f"{high:,} 以下", key=f"price_{high}", on_click=set_rent, args=(low, high))
-            limit = st.slider("每月總支出上限", store.TOTAL_MIN, store.RENT_MAX, store.RENT_MAX, store.TOTAL_STEP, format="localized", key="total",
+            limit = st.slider("每月住房總預算", store.TOTAL_MIN, store.RENT_MAX, store.RENT_MAX, store.TOTAL_STEP, format="localized", key="total",
                               help="總支出包含租金、管理費、水電、瓦斯和網路，以一人的平均用量估算。滑到最右側即可取消上限。", **bound)
             total = limit if limit < store.RENT_MAX else None
         with d.popover(target_label(), key="target_box", width="stretch"):
@@ -472,13 +472,12 @@ def chart(figure, key, **more):
 
 
 def rent_budget():
-    """搜尋時設定過的租金或總支出上限，行情頁拿來當預算。"""
+    """搜尋時設定過的月租上限，行情頁直接沿用。每月住房總預算含水電等費用，不能當成月租。"""
     try:
         high = int(float(st.query_params.get_all("rent")[1]))
-    except (IndexError, ValueError):
-        high = store.RENT_MAX
-    limits = [x for x in (high, total_limit()) if x and x < store.RENT_MAX]
-    return max(3000, min(limits)) // 500 * 500 if limits else None
+    except (IndexError, ValueError, OverflowError):
+        return None
+    return max(3000, high) // 500 * 500 if 0 < high < store.RENT_MAX else None
 
 
 def pick_area(key):
@@ -569,7 +568,7 @@ def market_page(df, bundle, updated):
         chosen = c.multiselect("行政區", areas, key="areas", placeholder=ANY, **bound)
         big = kind == "整層住家"
         most = 100_000 if big else 40_000
-        budget = d.slider("每月租金預算（元）", 3000, most, min(most, rent_budget() or (30_000 if big else advise.BUDGET)), 500, format="localized", key=f"can_pay_{kind}")
+        budget = d.slider("月租上限（元）", 3000, most, min(most, rent_budget() or (30_000 if big else advise.BUDGET)), 500, format="localized", key=f"can_pay_{kind}")
     whole = market.fair(df, kind, city)
     found = market.fair(df, kind, city, chosen)
     place = "、".join(chosen) or city or "雙北"
@@ -583,7 +582,7 @@ def market_page(df, bundle, updated):
     query = ui.link({"to": params().get("to", []), "district": chosen, "rent": [0, min(budget, store.RENT_MAX)]}, kind=kind, city=city)
     with st.container(key="part_rent"):
         share = market.affordable(found["rent"], budget)
-        st.html(ui.lead(f"你的預算 {budget:,} 元，有 {int((found['rent'] <= budget).sum()):,} 間可以挑，占 {share * 100:.0f}%。", f' <a href="{ui.e(query)}">看這些房源</a>'))
+        st.html(ui.lead(f"月租上限 {budget:,} 元，有 {int((found['rent'] <= budget).sum()):,} 間可以挑，占 {share * 100:.0f}%。", f' <a href="{ui.e(query)}">看這些房源</a>'))
         chart(market.rent_chart(found["rent"], kind, budget), "rent_chart")
         st.html(ui.market_numbers(s))
         with st.expander("更多統計數字"):
@@ -719,7 +718,7 @@ def compare_section(side, bundle, kept, here):
     title, why = board.headline(ranked, short, months)
     with top:
         care = "" if mode == advise.EVEN else f"，{mode}"
-        st.html(f'<h1 class="page">{ui.e(title)}</h1><p class="bwhy">{ui.e(why)}</p><p class="bset">以{f"到{transit.short(place)}、" if place else ""}每月預算 {budget:,} 元計算{"，扣掉租補" if aid else ""}{care}</p>')
+        st.html(f'<h1 class="page">{ui.e(title)}</h1><p class="bwhy">{ui.e(why)}</p><p class="bset">以{f"到{transit.short(place)}、" if place else ""}每月住房總預算 {budget:,} 元計算{"，扣掉租補" if aid else ""}{care}</p>')
         if over := advise.all_over(ranked):
             st.html(ui.over_budget(over[1], search_link(budget, aid)))
     st.html(board.table(ranked, short, months, groups, silent, ratings, kept, here))

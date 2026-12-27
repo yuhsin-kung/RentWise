@@ -230,7 +230,7 @@ def rent_chart(rent, kind, budget):
     fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=5, title_text="房源數")
     if rows[0][0] < budget < (rows[-1][0] if last else rows[-1][1]):
         fig.add_vline(x=budget, line=dict(color=INK, width=1.5))
-        fig.add_annotation(x=budget, y=1, yref="paper", yanchor="bottom", text=f"預算 {budget:,} 元", showarrow=False, font=dict(size=14, color=INK))
+        fig.add_annotation(x=budget, y=1, yref="paper", yanchor="bottom", text=f"月租上限 {budget:,} 元", showarrow=False, font=dict(size=14, color=INK))
     return fig
 
 

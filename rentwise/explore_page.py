@@ -70,13 +70,13 @@ def view(S, homes, pool):
         return out
     if stage == "duel":
         p = S["pairs"][S["at"]]
-        return {**out, "at": S["at"], "of": max(len(S["pairs"]), len(explore.TYPES) + 1), "over": p["over"], "again": p["again"], "budget": S["needs"]["budget"], "cards": [card(homes.loc[n], p, i) for i, n in enumerate(p["homes"])]}
+        return {**out, "at": S["at"], "of": max(len(S["pairs"]), len(explore.TYPES) + 1), "over": p["over"], "again": p["again"], "budget": S["needs"]["budget"], "closed": S["asked_camera"] and not S["at"], "cards": [card(homes.loc[n], p, i) for i, n in enumerate(p["homes"])]}
     if stage == "recall":
         i = S["recall"][S["at"]]["at"]
         f = homes.loc[S["homes"][i]]
         return {**out, "at": S["at"], "of": len(S["recall"]), "photo": pictures(f)[0], "guess": S["answers"][i]["guess"], "rent": int(f["rent"]), "feels": explore.FEELS}
     if stage == "report":
-        return {**out, **S["report"]}
+        return {**out, **S["report"], "camera": S.get("camera"), "recording": visitor.on()}
     return out
 
 
@@ -99,17 +99,18 @@ def keep_mood(S, number):
 
 
 def changes(S):
-    """每一間揭曉後，表情和揭曉前差多少。揭曉前沒讀到就和平常比。"""
+    """每一間揭曉後，表情比例和揭曉前差幾個百分點。揭曉前沒讀到就和平常比。"""
     felt, out = S.get("moods", {}), {}
     for i in range(len(S["answers"])):
         before, after = felt.get((i, "guess"), felt.get("usual")), felt.get((i, "reveal"))
         if before is not None and after is not None:
-            out[i] = float(abs(after - before).sum())
+            out[i] = float(abs(after - before).sum() * 50)          # 一種變多，另一種就變少，所以除以 2
     return out
 
 
 def close_camera(S):
-    S["join"] = False
+    """按了關閉鏡頭。已經記下的統計留著，之後不再讀。"""
+    S["join"], S["stopped"] = False, True
     st.session_state.pop("until", None)
     if watch := st.session_state.get("watch"):
         watch.stop()
@@ -145,7 +146,7 @@ def next_duel(S, pool, homes):
 
 def finish(S, homes):
     explore.move(S, "report")
-    S["report"] = explore.report(S, homes)
+    S["report"], S["camera"] = explore.report(S, homes), explore.camera(S, homes, changes(S))
     visitor.explore_update(S.get("run"), done=True, seconds=S["seconds"], swaps=S["swaps"])
 
 
@@ -201,6 +202,7 @@ def act(S, sent, pool, homes):
         next_duel(S, pool, homes)
     elif stage == "recall" and do == "go" and (value is None or value in explore.FEELS):
         now = S["recall"][S["at"]]
+        now["feel"] = value
         visitor.explore_recalled(S.get("run"), now["at"] + 1, value, now["why"])
         S["at"] += 1
         if S["at"] < len(S["recall"]):
@@ -235,7 +237,7 @@ def can_watch():
 
 @st.fragment(run_every=1)
 def seen_face(watch, playing):
-    st.html(f'<p>{"等鏡頭打開，瀏覽器問的時候請按允許" if not playing else "鏡頭開著" if watch.live() is not None else "鏡頭開著，但沒看到臉"}</p>')
+    st.html(f'<p>{"請在瀏覽器允許使用攝影機" if not playing else "攝影機使用中" if watch.live() is not None else "沒有偵測到臉，請面向螢幕或調亮正面光線"}</p>')
 
 
 def lens(S):
@@ -246,7 +248,7 @@ def lens(S):
         playing = camera.stream(watch, True)
         with st.container(key="explore_eye", horizontal=True, vertical_alignment="center"):
             seen_face(watch, playing)
-            st.button("關掉鏡頭", key="explore_off", type="tertiary", on_click=close_camera, args=(S,))
+            st.button("不開鏡頭，繼續挑戰" if S["stage"] == "usual" else "關閉攝影機", key="explore_off", type="tertiary", on_click=close_camera, args=(S,))
     return watch, playing
 
 
@@ -259,8 +261,8 @@ def usual(S, watch, playing):
         go(S, "look")
         st.rerun()
     with st.container(key="explore_usual"):
-        st.html("<h1>先看著螢幕 5 秒</h1><p>臉放輕鬆就好。每個人平常的樣子不一樣，先記下來才有得比。</p>")
-        st.button("開始", key="explore_usual_go", type="primary", disabled=not playing or "until" in st.session_state, on_click=camera.record, args=(watch, USUAL, camera.SECONDS))
+        st.html("<h1>請自然看著螢幕 5 秒</h1><p>接下來會用這段平常的表情做比較，不需要刻意微笑。</p>")
+        st.button("開始 5 秒記錄", key="explore_usual_go", type="primary", disabled=not playing or "until" in st.session_state, on_click=camera.record, args=(watch, USUAL, camera.SECONDS))
         waiting(watch, playing)
 
 

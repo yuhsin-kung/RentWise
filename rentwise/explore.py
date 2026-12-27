@@ -17,12 +17,16 @@ HOMES, EACH = 6, 2                          # 看幾間，每一種價位幾間
 RANGE = {"雅房": (2000, 25_000), "分租套房": (3000, 30_000), "獨立套房": (3000, 45_000), "整層住家": (5000, 80_000)}       # 拉桿範圍只看房型，不洩漏答案
 USUAL = {"雅房": 9000, "分租套房": 12_000, "獨立套房": 15_000, "整層住家": 32_000}
 STEP = 500
+CLEAR = 10              # 揭曉後，表情比例至少變動幾個百分點才算有變化
 NAMES = {"rent": "租金便宜", "walk": "離捷運近", "ping": "空間大", "lift": "有電梯", "balc": "有陽台"}
-CHOSE = {"rent": "比較便宜的", "walk": "離捷運比較近的", "ping": "比較大的", "lift": "有電梯的"}
+CHOSE = {"rent": "租金較低的", "walk": "離捷運站較近的", "ping": "坪數較大的", "lift": "有電梯的"}
+TOPIC = {"rent": "租金", "walk": "捷運距離", "ping": "室內空間", "lift": "電梯", "balc": "陽台"}
+VALUED = {"rent": "租金高低", "walk": "交通便利性", "ping": "室內空間", "lift": "電梯設備"}
+GAIN = {"walk": "更近的捷運站", "ping": "更大的空間", "lift": "電梯"}
 LABEL = {"rent": "每月租金", "walk": "走到捷運", "ping": "坪數", "lift": "電梯"}
 TYPES = [("rent", "walk"), ("ping", "walk"), ("rent", "lift"), ("ping", "lift"), ("rent", "ping")]
-FEELS = ["比想像中便宜", "比想像中貴", "覺得很意外", "正在思考", "沒有特別的感覺", "其他"]
-FITS = ["非常符合", "大致符合", "普通", "不太符合", "完全不符合"]          # 存成 5 到 1
+FEELS = ["比想像中便宜", "比想像中貴", "覺得很意外", "正在思考", "沒有特別的感覺", "不記得", "其他"]
+FITS = ["非常符合", "大致符合", "部分符合", "不太符合", "完全不符合"]          # 存成 5 到 1
 CLOSE = .05                                 # 猜的和開價差這麼多以內算準
 LEAST = {"rent": .12, "ping": .25, "walk": 5, "lift": 1}          # 比較的那兩項要差多少，差太少看不出取捨
 MOST = {"rent": .4, "ping": .8, "walk": 14, "lift": 1}
@@ -30,6 +34,7 @@ SAME = {"rent": .06, "ping": .12, "walk": 2, "lift": 0}           # 其他項目
 OVER = 1.25                                 # 超出預算的那一題，最多超出多少
 HIGH_UP = 3                                 # 比電梯時兩間都要在這一樓以上，不然有沒有電梯沒差別
 TRIED = 700                                 # 一次最多拿幾間來配對
+SORTS = [store.FULLEST, "租金由低到高", "坪數由大到小"]             # 帶去找房時可以選的排序
 ENOUGH = 2                                  # 至少問過幾題而且每次都選同一邊，才提醒可能是傾向
 
 
@@ -204,10 +209,10 @@ def choose(S, side):
 
 
 def moments(S, changes, rng=random):
-    """要回顧的兩間：一間是揭曉後表情變最多的，一間隨機抽，順序打散。changes：{第幾間: 變化多少}。沒讀到表情就兩間都隨機。"""
+    """要回顧的兩間：一間是揭曉後表情變最多的，一間隨機抽，順序打散。changes：{第幾間: 變了幾個百分點}。沒讀到或沒有明顯變化就兩間都隨機。"""
     rest = list(range(len(S["answers"])))
     out = []
-    if changes:
+    if changes and max(changes.values()) >= CLEAR:
         top = max(changes, key=changes.get)
         rest.remove(top)
         out.append({"at": top, "why": "change"})
@@ -247,39 +252,39 @@ def limit(picks, homes):
 
 
 def headline(needs, t, over, any_pick):
-    """最上面的一句話。只說他選了什麼，不替他下結論。"""
-    money = f"{needs['budget']:,} 元"
+    """報告的主標和一段說明。只說這次選了什麼，不替他下結論。"""
+    money, says = f"{needs['budget']:,} 元", f"你一開始最重視{'和'.join(TOPIC[k] for k in needs['says'])}。"
     if not any_pick:
-        return "這幾題你都沒有選", "這次看不出偏好，可以換個預算或地點再試一次。"
+        return "這次還看不出你的租屋偏好", f"{says}二選一的題目你都沒有選，建議先用你填寫的條件找房。"
     if over:
         went, gain, rent = over
         if went:
-            return "超出預算，你還是選了" + CHOSE[gain], f"那間要 {rent:,} 元，比你的預算多 {rent - needs['budget']:,} 元。只問過一題，找房時再想想要不要放寬。"
-        return "預算內願意多付，超出預算就不要", f"在 {money}以內，你選過比較貴但{CHOSE[gain].removesuffix('的')}的房子；超過 {money}時，你選了便宜的。"
+            return f"有一題超出月租上限，你仍選了{CHOSE[gain]}房源", f"那間月租 {rent:,} 元，比上限多 {rent - needs['budget']:,} 元。只有一題，所以月租上限仍維持 {money}，你可以自行調整。"
+        return f"你願意在月租上限內多付一些，換取{GAIN[gain]}", f"{says}在 {money}以內，你選過租金較高但{CHOSE[gain].removesuffix('的')}的房源；超過 {money}時，你選了租金較低的房源。"
     for k in needs["says"]:
         if k in t and leaning(t[k]) == "rarely":
-            return f"你說「{NAMES[k]}」重要，這次卻都沒選", f"問到它的 {t[k]['asked']} 題，你都選了別的。題目不多，先當參考。"
+            return "這次你優先考慮了其他條件", f"{says}這次有 {t[k]['asked']} 題比較{TOPIC[k]}，你都優先選了另一項條件。找房前可以再確認，這項條件是否需要保留。"
     often = sorted((k for k in t if leaning(t[k]) == "often"), key=lambda k: -t[k]["won"])
     if often:
         k = often[0]
-        return f"每次問到，你都選了{CHOSE[k]}", f"問到「{NAMES[k]}」的 {t[k]['asked']} 題，你都選它。題目不多，先當參考。"
-    return "你會看情況取捨", "每一項都有選，也有放掉，所以先照你自己說的條件找房。"
+        title = f"你在找房時，特別重視{VALUED[k]}" if k in needs["says"] else f"這次你優先考慮{TOPIC[k]}"
+        return title, f"{says}在這次體驗中，有 {t[k]['asked']} 題需要在{TOPIC[k]}與其他條件之間取捨，你都選擇了{CHOSE[k]}房源。"
+    return "你會依情況取捨不同條件", f"{says}這次的選擇還看不出明顯傾向，建議先用你填寫的條件找房。"
 
 
 def gut(homes, answers):
-    """猜租金的結果：標題和一段話。homes 依看的順序。"""
+    """猜租金的結果：標題、一句話、統計表和看完價格後的轉變。homes 依看的順序。"""
     off = [a["guess"] - f["rent"] for a, f in zip(answers, homes)]
     good = sum(abs(d) <= f["rent"] * CLOSE for d, f in zip(off, homes))
-    low = sum(d < -f["rent"] * CLOSE for d, f in zip(off, homes))
-    high = len(off) - good - low
+    dear = sum(d < -f["rent"] * CLOSE for d, f in zip(off, homes))
+    cheap = len(off) - good - dear
     most = len(off) * 2 / 3
-    title = "你猜得很準" if good >= most else "你大多猜得太低" if low >= most else "你大多猜得太高" if high >= most else "你猜得有高有低"
-    tip = "預算可能要抓鬆一點，看房前先查行情。" if low >= most else "看到便宜的先比行情，便宜不一定有問題，也不一定划算。" if high >= most else "看房前先查行情，比較不會被開價帶著走。"
-    parts = "、".join(f"{name} {n} 間" for name, n in (("猜得很準", good), ("低估", low), ("高估", high)) if n)
+    title = "你的猜價和多數開價相近" if good >= most else "多數房源的開價高於你的預期" if dear >= most else "多數房源的開價低於你的預期" if cheap >= most else "你的猜價和開價互有高低"
+    rows = [["猜價接近開價", f"{good} 間"], ["開價高於預期", f"{dear} 間"], ["開價低於預期", f"{cheap} 間"], ["平均猜價誤差", f"約 {round(sum(map(abs, off)) / len(off) / 50) * 50:,} 元"]]
     changed = sum(a["like"] == 2 and a["want"] == 0 for a in answers)
     turned = sum(a["like"] < 2 and a["want"] == 2 for a in answers)
-    minds = "；".join(x for x in (f"有 {changed} 間你喜歡，知道價格後就不考慮了" if changed else "", f"有 {turned} 間一開始沒有特別喜歡，知道價格後反而會考慮" if turned else "") if x)
-    return {"title": title, "say": f"{len(off)} 間裡{parts}，平均差 {round(sum(map(abs, off)) / len(off) / 50) * 50:,} 元。{tip}", "minds": minds + "。" if minds else ""}
+    minds = [f"有 {changed} 間房源的照片你原本喜歡，看完條件和價格後決定不考慮。"] * bool(changed) + [f"有 {turned} 間房源起初沒有特別吸引你，看完條件和價格後願意考慮。"] * bool(turned)
+    return {"title": title, "rows": rows, "minds": minds}
 
 
 def maybe(needs, t):
@@ -288,52 +293,68 @@ def maybe(needs, t):
     for k, count in t.items():
         lean = leaning(count)
         if lean == "often" and k not in needs["says"] and k != "rent":
-            out.append((k, lean, f"{count['asked']} 題都選了{CHOSE[k]}，所以「{NAMES[k]}」對你也很重要"))
+            out.append((k, lean, f"這次有 {count['asked']} 題比較{TOPIC[k]}，你都選擇{CHOSE[k]}房源。找房時，要優先保留這項條件嗎？"))
         if lean == "rarely" and k in needs["says"]:
-            out.append((k, lean, f"{count['asked']} 題都沒選{CHOSE[k]}，所以「{NAMES[k]}」其實可以讓步"))
+            ask = "租金仍是你優先考慮的條件嗎？月租上限不會因此改變。" if k == "rent" else "找房時，還要優先保留這項條件嗎？"
+            out.append((k, lean, f"你一開始重視{TOPIC[k]}，這次 {count['asked']} 題比較都優先選了其他條件。{ask}"))
     return out
 
 
 def settings(needs, picks, answers, homes):
-    """帶去找房的條件，順序和 relax.conditions 一樣。mark：2 不能改、1 盡量保留、0 可以改；why：數字怎麼來的；params：網址參數。
+    """帶去找房的條件，順序和 relax.conditions 一樣。mark：2 必要、1 優先保留、0 暫不限；params：網址參數。
 
-    自己填的和自己說重要的先保留；從選擇看出來的一律先放「可以改」，本人確認後才保留。
+    say 是寫進建議那句話的說法；why 是數字怎麼來的，on 和 off 是有套用、沒套用時各自補充的話。
+    自己填的和自己說重要的先保留；從選擇看出來的一律先不限，本人確認後才保留。
     """
-    says = needs["says"]
-    rows = [{"key": "rent", "name": "每月租金", "value": f"{needs['budget']:,} 元以下", "mark": relax.LOCK, "why": "你填的預算", "params": {"rent": ["0", str(needs["budget"])]}},
-            {"key": "kind", "name": "房型", "value": needs["kind"], "mark": relax.LOCK, "why": "你填的房型", "params": {"kind": [needs["kind"]]}}]
-    if areas := needs["districts"]:
-        rows.append({"key": "place", "name": "地點", "value": "、".join(areas) if len(areas) < 3 else f"{areas[0]}等 {len(areas)} 區", "mark": relax.KEEP, "why": "你選的地區", "params": {"district": areas}})
+    says, areas = needs["says"], needs["districts"]
+    money = f"{needs['budget']:,} 元以下"
+    rows = [{"key": "rent", "name": "月租上限", "value": money, "say": f"月租 {money}", "mark": relax.LOCK, "why": "只計算房租，不含管理費和水電等費用。", "params": {"rent": ["0", str(needs["budget"])]}},
+            {"key": "kind", "name": "房型", "value": needs["kind"], "say": needs["kind"], "mark": relax.LOCK, "why": "你填寫的房型。", "params": {"kind": [needs["kind"]]}}]
+    if areas:
+        short = "、".join(areas[:3]) + (f"等 {len(areas)} 區" if len(areas) > 3 else "")
+        rows.append({"key": "place", "name": "搜尋地區", "value": short, "say": short, "mark": relax.KEEP, "why": f"你選擇的地區：{'、'.join(areas)}。" if len(areas) > 3 else "你選擇的地區。", "params": {"district": areas}})
     liked = list(dict.fromkeys([p["home"] for p in picks if p["win"] and not p["over"]] + [a["id"] for a in answers if a["want"] == 2]))
+    ping_row = lambda text, why: {"key": "ping", "name": "最低坪數", "value": text, "say": text, "why": why, "off": f"需要時可設為 {text}。", "params": {"ping": [text]}}
+    walk_row = lambda text, why: {"key": "walk", "name": "捷運距離", "value": f"步行 {text}", "say": f"步行 {text}可抵達捷運站", "why": why, "off": f"需要時可設為步行 {text}。", "params": {"walk": [text]}}
     if liked:
         ping, walk = round(float(homes.loc[liked, "ping"].median()), 1), float(homes.loc[liked, "walk"].median())
-        said, tail = f"你選過的 {len(liked)} 間", {"ping": "往下取整", "walk": "往上取整"}
+        said = f"你選擇的 {len(liked)} 間房源中，"
         if text := next((k for k, v in reversed(relax.PINGS.items()) if 0 < v <= ping), None):
-            rows.append({"key": "ping", "name": "坪數", "value": text, "why": f"{said}，中間是 {ping:g} 坪，{tail['ping']}", "params": {"ping": [text]}})
+            rows.append(ping_row(text, f"{said}坪數中位數為 {ping:g} 坪。"))
         if text := next((k for k, v in relax.WALKS.items() if v and v >= walk), None):
-            rows.append({"key": "walk", "name": "走到捷運", "value": text, "why": f"{said}，中間是走 {walk:g} 分鐘，{tail['walk']}", "params": {"walk": [text]}})
+            rows.append(walk_row(text, f"{said}步行到捷運站的時間中位數為 {walk:g} 分鐘。"))
     else:
+        usual = "這次沒有選擇的房源可以參考，先用常見的設定。"
         if "ping" in says:
-            rows.append({"key": "ping", "name": "坪數", "value": "8 坪以上", "why": "還沒有選過的房子可以參考，先用常見的大小", "params": {"ping": ["8 坪以上"]}})
+            rows.append(ping_row("8 坪以上", usual))
         if "walk" in says:
-            rows.append({"key": "walk", "name": "走到捷運", "value": "10 分鐘內", "why": "還沒有選過的房子可以參考，先用常見的距離", "params": {"walk": ["10 分鐘內"]}})
-    rows.append({"key": "lift", "name": "電梯", "value": "要有", "why": "你說重要" if "lift" in says else "你沒有選進最重要的兩件事", "params": {"want": ["有電梯"]}})
+            rows.append(walk_row("10 分鐘內", usual))
+    rows.append({"key": "lift", "name": "電梯", "value": "需要電梯", "say": "有電梯", "why": "", "on": "只列出註明有電梯的房源。", "off": "目前不限制是否有電梯。", "params": {"want": ["有電梯"]}})
     if "balc" in says:
-        rows.append({"key": "balc", "name": "陽台", "value": "要有", "why": "你說重要。只會找到有寫陽台的房源", "params": {"want": ["有陽台"]}})
-    return [{"mark": relax.KEEP if r["key"] in says else relax.FREE, **r} for r in rows]
+        rows.append({"key": "balc", "name": "陽台", "value": "需要陽台", "say": "有陽台", "why": "", "on": "只列出註明有陽台的房源，未註明的不會出現。", "off": "目前不限制是否有陽台。", "params": {"want": ["有陽台"]}})
+    return [{"mark": relax.KEEP if r["key"] in says else relax.FREE, "on": "", "off": "", **r} for r in rows]
 
 
-def advice(needs, over, rows):
-    """找房的順序。回傳三句話和排序方式；句子裡的條件會隨使用者改設定而變，所以優先條件由畫面組。"""
-    money = f"{needs['budget']:,} 元"
-    if over and over[0]:
-        first = f"租金上限先設 {money}。真的找不到，再看到 {over[2]:,} 元。"
-    elif over:
-        first = f"租金上限留在 {money}，在這以內可以多付一點，換{CHOSE[over[1]].removesuffix('的')}的房子。"
-    else:
-        first = f"租金上限先設 {money}。"
-    big = any(r["key"] == "ping" for r in rows) and "ping" not in needs["says"]
-    return first, ("坪數由大到小", "剩下的從坪數大的開始看。") if big else ("租金由低到高", "剩下的從便宜的開始看。")
+def order(needs):
+    """搜尋結果先怎麼排：只看自己說重視的，沒有就用網站的預設，不從選擇去猜。回傳 (排序, 為什麼)。"""
+    if "rent" in needs["says"]:
+        return SORTS[1], "你最重視的條件有租金，所以先從租金低的開始排。"
+    if "ping" in needs["says"]:
+        return SORTS[2], "你最重視的條件有室內空間，所以先從坪數大的開始排。"
+    return SORTS[0], "這是網站的預設排序，不是依你的選擇決定的。"
+
+
+def compared(k, count):
+    """這一項條件的取捨結果，寫成一句話。"""
+    asked, won = count["asked"], count["won"]
+    others = "和".join(TOPIC[o] for o in count["lost"]).replace("和", "、", max(0, len(count["lost"]) - 2))
+    if not asked:
+        return "這次沒有比較到這項條件。"
+    if not won:
+        return f"{asked} 次比較中，{'分別' if len(count['lost']) > 1 else '都' if asked > 1 else ''}優先考慮了{others}。"
+    if won == asked:
+        return f"{asked} 次比較中，都優先選擇{CHOSE[k]}房源。" if asked > 1 else f"只比較 1 次，選擇了{CHOSE[k]}房源。"
+    return f"{asked} 次比較中，有 {won} 次選擇{CHOSE[k]}房源，另 {asked - won} 次優先考慮了{others}。"
 
 
 def report(S, homes):
@@ -342,22 +363,31 @@ def report(S, homes):
     seen = [homes.loc[a["id"]] for a in answers]
     t, over = tally(picks), limit(picks, homes)
     title, why = headline(needs, t, over, any(p["win"] for p in picks))
-    order = sorted(NAMES, key=lambda k: (k not in needs["says"], -t.get(k, {"won": 0})["won"]))
     chosen = []
-    for k in order:
-        count = t.get(k)
-        if k == "balc":
-            if k in needs["says"]:
-                chosen.append({"name": NAMES[k], "said": True, "won": 0, "lost": 0, "text": "沒有出這題：刊登沒寫陽台，不代表沒有"})
-            continue
-        gave = "，".join(f"{n} 題選了{CHOSE[o]}" for o, n in count["lost"].items())
-        text = "這次沒有比出來" if not count["asked"] else gave if not count["won"] else "只問到 1 題，選了它" if count["asked"] == 1 else f"{count['asked']} 題裡選了 {count['won']} 題" + (f"；另外 {gave}" if gave else "")
-        chosen.append({"name": NAMES[k], "said": k in needs["says"], "won": count["won"], "lost": count["asked"] - count["won"], "text": text})
-    rows = settings(needs, picks, answers, homes)
-    first, (sort, last) = advice(needs, over, rows)
+    for k in sorted(NAMES, key=lambda k: (k not in needs["says"], -t.get(k, {"won": 0})["won"])):
+        said, count = k in needs["says"], t.get(k)
+        if count:
+            chosen.append({"name": TOPIC[k], "said": said, "won": count["won"], "lost": count["asked"] - count["won"], "text": compared(k, count)})
+        elif said:
+            chosen.append({"name": TOPIC[k], "said": True, "won": 0, "lost": 0, "text": "這次沒有比較陽台。刊登未註明，不代表沒有陽台。"})
+    sort, sorted_by = order(needs)
     return {"title": title, "why": why, "gut": gut(seen, answers), "chosen": chosen, "asked": sum(1 for p in picks if p["win"] and not p["over"]),
             "homes": [{"where": f["district"], "ping": ui.ping_text(f["ping"]), "rent": int(f["rent"]), "guess": a["guess"], "photo": (store.photos(f, "300x") or [""])[0], "close": bool(abs(a["guess"] - f["rent"]) <= f["rent"] * CLOSE)} for a, f in zip(answers, seen)],
-            "maybe": [{"key": k, "lean": lean, "text": text} for k, lean, text in maybe(needs, t)], "rows": rows, "first": first, "sort": sort, "last": last, "fits": FITS}
+            "maybe": [{"key": k, "lean": lean, "text": text, "buttons": ["是", "不是"] if k == "rent" else ["優先保留", "暫不限"]} for k, lean, text in maybe(needs, t)],
+            "rows": settings(needs, picks, answers, homes), "sort": sort, "sorted_by": sorted_by, "sorts": SORTS, "fits": FITS}
+
+
+def camera(S, homes, changes):
+    """報告裡的表情研究結果，有開過鏡頭才有。只說哪一間變化明顯，不猜是什麼情緒，也不影響 report。changes 和 moments 用的是同一份。"""
+    if not S["asked_camera"]:
+        return None
+    out = {"kind": "flat" if changes else "none", "count": len(changes), "stopped": bool(S.get("stopped"))}
+    top = next((m for m in S["recall"] if m["why"] == "change"), None)
+    if not top:
+        return out
+    answer = S["answers"][top["at"]]
+    f = homes.loc[answer["id"]]
+    return out | {"kind": "change", "photo": (store.photos(f, "600x") or [""])[0], "where": f"{f['district']}{f['kind']}", "guess": answer["guess"], "rent": int(f["rent"]), "feel": top.get("feel")}
 
 
 def suggestions(homes, duels):

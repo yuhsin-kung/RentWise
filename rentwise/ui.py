@@ -238,7 +238,7 @@ def budget_note(month, budget):
     if budget is None:
         return ""
     gap = round(month["average"], -1) - budget
-    return f'<p class="warn">比你的預算 {number(budget)} 元多 {number(gap)} 元。</p>' if gap > 0 else f'<p class="within">在你的預算 {number(budget)} 元以內。</p>'
+    return f'<p class="warn">比你的每月住房總預算 {number(budget)} 元多 {number(gap)} 元。</p>' if gap > 0 else f'<p class="within">在你的每月住房總預算 {number(budget)} 元以內。</p>'
 
 
 def pie(lines):
@@ -738,8 +738,8 @@ def gone_note(near):
 def fit(x, names, weights, to, budget, change):
     """這間對你的適合度。平常只有一行，按了才看五項各幾分。x：advise.rank 的一筆；change：改預算和比重的連結。"""
     bars = "".join(f'<span>{e(name)}</span><em>{w}%</em><i style="--at:{x["scores"][k]}%"></i><b>{x["scores"][k]} 分</b>' for name, (k, w) in zip(names, weights.items()))
-    basis = f"依預算 {number(budget)} 元{f'、到{to}' if to else ''}計算"
-    return (f'<details class="fit"><summary><span>適合度 <b>{x["total"]}</b></span><u></u></summary><div class="fitbars">{bars}</div><p><a href="{e(change)}">改預算和比重</a></p></details>'
+    basis = f"依每月住房總預算 {number(budget)} 元{f'、到{to}' if to else ''}計算"
+    return (f'<details class="fit"><summary><span>適合度 <b>{x["total"]}</b></span><u></u></summary><div class="fitbars">{bars}</div><p><a href="{e(change)}">改總預算和比重</a></p></details>'
             f'<p class="fitnote">{e(basis)}{f"<em>{e(x["over"])}</em>" if x["over"] else ""}</p>')
 
 
@@ -946,7 +946,7 @@ def about(updated, total, ai):
                                ("照片由 591 提供，" if real else "照片由 Unsplash 提供，") + "字型由 Google 提供，地圖由國土測繪中心提供。開啟頁面時，這些網站會收到你的 IP 位址。" + ("網站放在 Streamlit 的主機上，主機本身可能保留一般的連線紀錄。" if paths.DEMO else "")]),
         ("report", "回報問題", ["看到錯誤的行情、已經下架的房源，或網站壞掉，都可以告訴我們。請附上房源編號或網址，會比較快找到原因。回報內容是公開的，請不要寫電話、地址等個人資料。"])]
     if not paths.DEMO:
-        parts[3][2].append("如果你同意參加大數據課的研究，搜尋條件、看過的房源、停留時間、收藏和評分會用代號記在這台電腦。開攝影機前會另外問，畫面不會存下來。在「我的紀錄」可以停止或刪除。")
+        parts[3][2].append("如果你同意參加大數據課的研究，搜尋條件、看過的房源、停留時間、收藏和評分會用代號記在這台電腦。開攝影機前會另外問，畫面不會存下來。在「我的紀錄」可以暫停或刪除。")
     more = {"data": '<p><a class="more" href="?page=model">看資料與模型的成果：模型多準、資料怎麼清洗、路程怎麼算</a></p>'}
     out = "".join(f'<section><h2 class="part" id="at-{key}">{title}</h2>{"".join(f"<p>{e(x)}</p>" for x in lines if x)}{more.get(key, "")}</section>' for key, title, lines in parts)
     return f'<h1 class="page">關於租得懂</h1>{jump([(key, title) for key, title, _ in parts])}<div class="about-page">{out}<p><a class="go" href="{ISSUES}" target="_blank" rel="noopener">到 GitHub 回報（需要帳號）</a></p></div>'

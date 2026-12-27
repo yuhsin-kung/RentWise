@@ -555,7 +555,7 @@ def trial_page():
         top = findings.favourites(scores)
         chart(bars([NAMES[k][0] for k in arms], [top[k] for k in arms], [f"{top[k]} 人" for k in arms], [True] * len(arms), "最喜歡的有"), "top")
     with right:
-        title("先看到的比較吃香嗎", "依看到的順序算平均評分。差很多的話，結果就不能直接相信。")
+        title("觀看順序與推薦評分的關係", "依看到的順序算平均評分。差很多的話，結果就不能直接相信。")
         order = findings.by_position(tests)
         chart(bars(order, order.values(), [f"{v:.1f}" for v in order.values()], [True] * len(order), "平均"), "order")
 

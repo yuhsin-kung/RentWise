@@ -36,14 +36,14 @@ function build(root) {
 <div class="lines" role="group" aria-label="路線"></div><input type="search" aria-label="找其他學校" placeholder="找其他學校" autocomplete="off"><div class="places"></div>
 <div class="foot"><button type="button" class="plain" data-go="skip">先不選</button><button type="button" class="next" data-go="2">下一題</button></div></div></section>
 <section class="step" data-step="2" hidden><div class="bird"></div><div class="box"><p class="small">第 2 題，共 3 題</p><h1>每個月最多能花多少？</h1><p class="big"><span></span> <small>元</small></p>
-<input type="range" class="budget" aria-label="每月預算"><p class="small">包含房租、水電和網路</p><p class="many" aria-live="polite"></p>
+<input type="range" class="budget" aria-label="每月住房總預算"><p class="small">每月住房總預算，包含房租、管理費、水電、瓦斯和網路</p><p class="many" aria-live="polite"></p>
 <div class="foot"><button type="button" class="plain" data-go="1">上一題</button><button type="button" class="next" data-go="3">下一題</button></div></div></section>
 <section class="result" data-step="3" hidden><div class="panel"><p class="small">第 3 題，共 3 題</p><h2>你最在意什麼？</h2><div class="modes" role="group" aria-label="快速選擇"></div><p class="small state" aria-live="polite"></p>
 ${NAMES.map((x, i) => `<div class="weight"><label for="weight${i}"><span>${x}</span><i>自動</i><b></b></label><input type="range" id="weight${i}" min="0" max="100" step="${STEP}"></div>`).join("")}
 <button type="button" class="plain again">重新分配</button>
-<div class="purse"><label for="purse"><span>每月預算</span><b></b></label><input type="range" id="purse"></div>
+<div class="purse"><label for="purse"><span>每月住房總預算</span><b></b></label><input type="range" id="purse"></div>
 <div class="only"></div></div>
-<div class="list"><h2></h2><p class="small tally"></p><p><button type="button" class="plain" data-go="2">改預算</button>　<button type="button" class="plain" data-go="1">換地點</button></p><div class="ranks"></div></div></section>`;
+<div class="list"><h2></h2><p class="small tally"></p><p><button type="button" class="plain" data-go="2">改總預算</button>　<button type="button" class="plain" data-go="1">換地點</button></p><div class="ranks"></div></div></section>`;
 }
 
 export default function ({ data, setTriggerValue, parentElement: root }) {
@@ -173,7 +173,7 @@ function list(root, my) {
   out.querySelectorAll("li").forEach((x) => (old[x.dataset.id] = x.getBoundingClientRect().top));
   box.querySelector("h2").textContent = top.length ? `最適合你的 ${top.length} 間` : "沒有符合的房源";
   box.querySelector(".tally").textContent = `${my.place ? `到${d.short} ${d.within} 分鐘內，` : ""}每月${d.aid ? "扣掉租補後 " : " "}${money(d.budget)} 元以內，共 ${money(d.total)} 間。`;
-  out.innerHTML = top.length ? `<ol>${top.map((x, i) => item(x, i, my)).join("")}</ol>` : `<div class="nobody"><p>${safe(d.none)}</p><button type="button" class="next" data-go="2">改預算</button></div>`;
+  out.innerHTML = top.length ? `<ol>${top.map((x, i) => item(x, i, my)).join("")}</ol>` : `<div class="nobody"><p>${safe(d.none)}</p><button type="button" class="next" data-go="2">改總預算</button></div>`;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   out.querySelectorAll("li").forEach((x) => {        // 名次變了就滑過去
     const from = old[x.dataset.id], to = x.getBoundingClientRect().top;

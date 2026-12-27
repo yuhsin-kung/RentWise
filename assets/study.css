@@ -1,11 +1,11 @@
 /* 大數據課期末：同意、評分、看房模式、我的紀錄。公開版不載入 */
 .stApp .soft, [role="dialog"] .soft { font-size: 15px; color: var(--soft); }
-[role="dialog"]:has(.pair, .st-key-my_identity) { border-radius: 20px; }
+[role="dialog"]:has(.consent, .st-key-my_identity) { border-radius: 20px; }
 [role="dialog"] h2 { font-weight: 700; color: var(--main); }
 [role="dialog"] .stHtml h3 { margin: 0 0 4px; padding: 0; font-size: 17px; font-weight: 700; }
 [role="dialog"] .stHtml :is(p, ul) { margin: 0; padding: 0; list-style: none; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin: 18px 0; }
-[role="dialog"] .pair li { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.55; }
+[role="dialog"] .consent { font-size: 16px; line-height: 1.6; } [role="dialog"] .consent p + p { margin-top: 8px; } [role="dialog"] .consent h3 { margin-top: 18px; } [role="dialog"] .consent ul { padding-left: 1.2em; list-style: disc; } [role="dialog"] .consent li { margin: 0; padding: 2px 0; font-size: 16px; }
+[role="dialog"] .consent details { margin-top: 16px; } [role="dialog"] .consent summary { color: var(--main); cursor: pointer; }
 [role="dialog"]:has(.st-key-my_identity) label p { font-size: 16px; font-weight: 700; color: var(--ink); }
 [role="dialog"] :is(.st-key-consent_no, .st-key-consent_yes, .st-key-likes_skip, .st-key-likes_save) button, .st-key-tour_ready .stButton button { border-color: var(--main); color: var(--main); }
 .st-key-forget button, .st-key-forget_yes button { border-color: var(--alert) !important; color: var(--alert) !important; }
@@ -74,7 +74,7 @@
   .viewer .big { height: 400px; } .st-key-tour_usual { padding-top: 8px; }
 }
 @media (max-width: 640px) {
-  .pair { grid-template-columns: 1fr; gap: 14px; margin: 12px 0; } .invite { flex-direction: column; align-items: flex-start; padding: 20px; }
+  .invite { flex-direction: column; align-items: flex-start; padding: 20px; }
   .viewer .big { height: 230px; } .viewer .small img { width: 72px; height: 50px; } .st-key-tour_bar { gap: 12px; } .st-key-tour_bar p { font-size: 15px; }
   .stApp :is(.st-key-tour_usual, .st-key-tour_ready, .st-key-tour_done) h1 { font-size: 23px; } .st-key-tour_ready { margin-top: 12px; }
   .st-key-tour_done td img { display: none; } .st-key-tour_done table { min-width: 560px; } .st-key-mine_box { padding: 4px 18px; }

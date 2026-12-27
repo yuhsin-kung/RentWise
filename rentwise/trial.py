@@ -37,14 +37,14 @@ def wishes():
 
 
 def joined():
-    """沒參加或停止記錄時說明原因，回傳能不能繼續。"""
+    """沒參加或暫停記錄時說明原因，回傳能不能繼續。"""
     if visitor.on():
         return True
     paused = visitor.status() == visitor.PAUSED
-    st.html(f'<h1 class="page">體驗流程</h1><p>{"你已經停止記錄，要先繼續記錄才能往下做。" if paused else "體驗會記下你的操作和評分，所以要先參加研究。"}</p>')
+    st.html(f'<h1 class="page">體驗流程</h1><p>{"你已暫停記錄，恢復記錄後才能繼續體驗。" if paused else "體驗會記下你的操作和評分，所以要先參加研究。"}</p>')
     if paused:
         st.button("繼續記錄", key="again", on_click=visitor.resume)
-    elif st.button("看參加說明", key="join"):
+    elif st.button("查看參加說明", key="join"):
         study.consent()
     return False
 
@@ -59,7 +59,7 @@ def flow():
     done = [played(now), now["homes"] >= segments.FEWEST_HOMES, bool(now["done"])]
     said = [f"完成，{'有' if now['camera'] else '沒'}開鏡頭", f"完成，看了 {now['homes']} 間", "完成"]
     left = ["", f"目前看了 {now['homes']} 間" if now["homes"] else "", f"目前評了 {now['rated']} 間" if now["rated"] else ""]
-    steps = [("你有多懂租？", "猜 6 間房的租金，再做 6 題二選一，最後拿到你的租屋分析報告。可以開鏡頭，也可以不開。", "開始挑戰", "explore"),
+    steps = [("你有多懂租？", "猜 6 間房的租金，再做 6 題二選一，最後取得你的租屋偏好報告。可以開鏡頭，也可以不開。", "開始挑戰", "explore"),
              ("照平常的方式找房", f"從報告的條件開始找，點開房源，喜歡的就收藏。看滿 {segments.FEWEST_HOMES} 間就可以往下。", "去找房", ""),
              ("評推薦給你的房源", "用不同方式挑出來的，最多 9 間，順序打散。看完再告訴你哪間是怎麼挑的。", "接著評分" if now["rated"] else "開始評分", "rate")]
     current = done.index(False) if False in done else None

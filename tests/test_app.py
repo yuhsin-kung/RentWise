@@ -393,7 +393,7 @@ def test_detail_shows_fit_and_adds_to_compare(db):
     from rentwise import favorites
     app = open_app(id="1")
     html = page(app)
-    assert '<details class="fit">' in html and "依預算 15,000 元計算" in html and "捷運近" in html and "35%" in html and 'id="at-place"' in html
+    assert '<details class="fit">' in html and "依每月住房總預算 15,000 元計算" in html and "捷運近" in html and "35%" in html and 'id="at-place"' in html
     app.button(key="side_by_side").click().run()
     assert not app.exception and app.button(key="side_by_side").label == "已加入比較" and app.button(key="keep").label == "已收藏" and "再加一間" in page(app)
     favorites.toggle(3)
@@ -401,10 +401,10 @@ def test_detail_shows_fit_and_adds_to_compare(db):
     app.button(key="side_by_side").click().run()
     assert app.button(key="side_by_side").label == "加入比較" and favorites.saved()[1]["compared"] is False
     mine = page(open_app(id="1", budget="20000", w="0-100-0-0-0"))
-    assert "依預算 20,000 元計算" in mine and "100%" in mine and "budget=20000" in mine and "w=0-100-0-0-0" in mine
+    assert "依每月住房總預算 20,000 元計算" in mine and "100%" in mine and "budget=20000" in mine and "w=0-100-0-0-0" in mine
     score = lambda **more: int(re.search(r"適合度 <b>(\d+)</b>", page(open_app(id="1", page="saved", budget="18000", **more)))[1])
     assert score(extra="9000") < score()                          # 從比較頁來，用那邊填的花費一起算
-    assert "依預算 15,000 元計算" in page(open_app(id="1", budget="abc", w="9-9", page="saved", care="亂寫"))
+    assert "依每月住房總預算 15,000 元計算" in page(open_app(id="1", budget="abc", w="9-9", page="saved", care="亂寫"))
 
 
 def test_saved_page_when_empty_or_single(db):
@@ -610,7 +610,8 @@ def test_school_and_station_are_picked_separately(db):
 def test_market_opens_on_the_searched_area_and_changes_carry_back(busy):
     app = open_app(page="market", areas="大安區", district="大安區", kind="獨立套房", ping="5 坪以上", rent=["0", "12000"])
     html = page(app)
-    assert "大安區獨立套房" in html and "你的預算 12,000 元" in html
+    assert "大安區獨立套房" in html and "月租上限 12,000 元" in html
+    assert "月租上限 9,000 元" not in page(open_app(page="market", areas="大安區", total="9000"))             # 總預算含水電，不能當成月租
     app.multiselect(key="areas").set_value(["中正區"]).run()
     back = re.search(r'<a href="([^"]*)"[^>]*><span>房源搜尋', page(app))[1]
     assert ui.link({}, district="中正區")[1:] in back and "ping=" in back and "areas" not in back
@@ -884,8 +885,8 @@ def test_share_button_and_fold(db):
 def test_detail_shows_totals_dates_and_questions(db):
     html = page(open_app(id="1", days="5"))
     assert "每月總支出約" in html and "入住前要準備約" in html and "12/20 刊登" in html and "行情區間" in html and "預估的中間值" in html
-    assert "可以申請租金補貼嗎？" in html and "電費怎麼算" in html and 'data-copy="您好' in html and "你的預算" not in html
-    assert "比你的預算 9,000 元多" in page(open_app(id="1", budget="9000"))
+    assert "可以申請租金補貼嗎？" in html and "電費怎麼算" in html and 'data-copy="您好' in html and "你的每月住房總預算" not in html
+    assert "比你的每月住房總預算 9,000 元多" in page(open_app(id="1", budget="9000"))
     bad = page(open_app(id="3"))
     assert "<img src=x" not in bad and "onerror=alert(1)>" not in bad
 

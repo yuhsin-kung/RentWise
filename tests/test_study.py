@@ -193,9 +193,9 @@ def test_mood_words(moods, camera, said):
 def test_first_visit_asks_and_no_means_no(db):  # noqa: F811
     paths.VISITOR_FILE.unlink()
     at = open_app()
-    assert "姓名、信箱、電話、IP" in page(at)
+    assert "不包含姓名、信箱、電話和 IP 位址" in page(at)
     press(at, "consent_no")
-    assert visitor.status() == visitor.NO and "沒有記錄你的操作" in page(at) and not paths.MARKETING_DB.exists()
+    assert visitor.status() == visitor.NO and "目前未參加研究" in page(at) and not paths.MARKETING_DB.exists()
     at = open_app(id="1")
     assert "開始看房模式" not in page(at) and not [x for x in at.segmented_control if str(x.key).startswith("like_")]
 
@@ -209,7 +209,7 @@ def test_yes_asks_preferences_and_saves_them(db):  # noqa: F811
     {x.key: x for x in at.pills}["my_needs"].set_value(["電梯"]).run()
     press(at, "likes_save")
     assert visitor.likes() == {"identity": "學生", "budget": 18000, "districts": [], "max_walk_m": None, "needs": ["電梯"]}
-    assert "正在記錄你的操作，代號 R-01" in page(at)
+    assert "研究記錄中，代號 R-01" in page(at)
 
 
 def test_a_home_is_clicked_once_and_can_be_rated(db, guest):  # noqa: F811

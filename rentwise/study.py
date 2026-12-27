@@ -35,15 +35,23 @@ def faces(label, key, **more):
 
 # ---------- 同意和偏好 ----------
 
-@st.dialog("可以記錄你怎麼找房嗎？", width="medium", dismissible=False)
+CONSENT = """<div class="consent"><p>我們希望了解租客如何搜尋、比較和選擇房源，進一步改善 RentWise 的個人化推薦。</p>
+<p>本研究為大數據課程專案，自由參加。即使不參加，仍可正常使用找房功能，也能玩「你有多懂租？」。</p>
+<h3>我們會記錄哪些資料？</h3><ul><li>搜尋條件、瀏覽房源和停留時間</li><li>收藏、房源比較和費用試算等操作</li><li>租屋偏好、挑戰作答和房源評分</li></ul>
+<h3>會使用攝影機嗎？</h3><p>目前不會開啟攝影機。進入「你有多懂租？」時，系統會另外詢問你是否願意參加表情研究。</p>
+<h3>我的資料如何保存？</h3><p>研究資料以代號保存在這台研究電腦。你可以隨時前往頁尾的「我的紀錄」，暫停記錄，或刪除個人研究資料與收藏。</p>
+<details><summary>查看完整資料說明</summary><ul><li>研究紀錄不包含姓名、信箱、電話和 IP 位址。</li><li>搜尋時輸入的關鍵字只記錄有沒有使用，不記錄內容。貼到租屋避雷的房源描述也不列入研究紀錄。</li>
+<li>暫停記錄後，先前的紀錄會保留；選擇刪除，才會連同收藏一起移除。</li><li>研究後台使用 AI 撰寫建議時，只會送出整群人的平均數字，不包含代號和個人紀錄。</li></ul></details></div>"""
+
+
+@st.dialog("願意參加租屋推薦研究嗎？", width="medium", dismissible=False)
 def consent():
-    st.html('<p>這是大數據課的研究。不同意也能照常找房，功能完全一樣。</p><div class="pair"><div><h3>會記錄</h3><ul><li>搜尋條件、看了哪些房源、看多久</li><li>收藏、比較、費用試算和避雷</li><li>你自己給的喜好評分</li></ul></div>'
-            '<div><h3>不會記錄</h3><ul><li>姓名、信箱、電話、IP</li><li>你打的字和貼上的內容</li><li>攝影機畫面，要用時會另外問你</li></ul></div></div><p class="soft">資料只存在這台電腦，用代號代替你，隨時可以停止或全部刪除。</p>')
+    st.html(CONSENT)
     no, yes = st.columns(2)
-    if no.button("不同意，直接找房", key="consent_no", width="stretch"):
+    if no.button("不參加，繼續找房", key="consent_no", width="stretch"):
         visitor.decline()
         st.rerun()
-    if yes.button("同意，開始", key="consent_yes", width="stretch"):
+    if yes.button("同意記錄，參加研究", key="consent_yes", width="stretch"):
         visitor.agree()
         st.session_state[ASK] = True
         st.rerun()
@@ -59,7 +67,7 @@ def preferences(areas):
     now, name = visitor.likes(), lambda options, value: next((k for k, v in options.items() if v == value and v is not None), None)
     st.html("<p>五題都可以不填，之後也能改。</p>")
     identity = st.pills("你是", IDENTITIES, default=now["identity"], key="my_identity")
-    budget = st.pills("每月租金上限", list(BUDGETS), default=name(BUDGETS, now["budget"]), key="my_budget")
+    budget = st.pills("月租上限，只計算房租", list(BUDGETS), default=name(BUDGETS, now["budget"]), key="my_budget")
     first = areas[:POPULAR]
     near = st.pills("想住哪一區，可以選好幾個", first, selection_mode="multi", default=[x for x in now["districts"] if x in first], key="my_areas")
     others = st.multiselect("其他行政區", areas[POPULAR:], default=[x for x in now["districts"] if x in areas[POPULAR:]], key="my_other_areas", placeholder="輸入行政區")
@@ -155,11 +163,11 @@ def line():
     """每頁最下面：現在有沒有在記錄。"""
     now, code = visitor.status(), visitor.who()
     if now == visitor.YES:
-        text, on = f"正在記錄你的操作，代號 {code}", " on"
+        text, on = f"研究記錄中，代號 {code}", " on"
     elif now == visitor.PAUSED:
-        text, on = f"已停止記錄，代號 {code}", ""
+        text, on = f"已暫停研究記錄，代號 {code}", ""
     else:
-        text, on = "沒有記錄你的操作", ""
+        text, on = "目前未參加研究", ""
     st.html(f'<p class="recording{on}"><i></i>{text}{'<a href="?page=try">體驗流程</a>' if code else ""}<a href="?page=mine">{"我的紀錄" if code else "參加研究"}</a></p>')
 
 
@@ -167,11 +175,11 @@ def line():
 
 @st.dialog("要刪除你的資料嗎？")
 def confirm_forget():
-    st.html(f"<p>{visitor.who()} 的操作、評分、表情統計和收藏會全部刪掉，救不回來。</p>")
+    st.html(f"<p>代號 {visitor.who()} 的研究紀錄、表情統計和收藏會全部刪除，刪除後將無法復原。</p>")
     no, yes = st.columns(2)
-    if no.button("先不要", key="forget_no", width="stretch"):
+    if no.button("取消", key="forget_no", width="stretch"):
         st.rerun()
-    if yes.button("全部刪除", key="forget_yes", width="stretch"):
+    if yes.button("確認刪除", key="forget_yes", width="stretch"):
         visitor.forget()
         fresh()
         st.rerun()
@@ -214,8 +222,8 @@ def mine():
     code = visitor.who()
     with st.container(key="mine"):
         if not code:
-            st.html('<h1 class="page">我的紀錄</h1><p>你沒有參加研究，所以沒有任何紀錄。</p>')
-            if st.button("看參加說明", key="join"):
+            st.html('<h1 class="page">我的紀錄</h1><p>你目前沒有參加研究，所以沒有研究紀錄。</p>')
+            if st.button("查看參加說明", key="join"):
                 consent()
             return
         n = visitor.summary()
@@ -227,9 +235,9 @@ def mine():
                 st.session_state[ASK] = True
                 st.rerun()
             if visitor.on():
-                option("停止記錄", "之前的資料會留著，之後的操作不再記", "停止記錄", "stop", on_click=visitor.pause)
+                option("暫停記錄", "先前的紀錄會保留，暫停期間不新增研究紀錄", "暫停記錄", "stop", on_click=visitor.pause)
             else:
-                option("已經停止記錄", "想繼續參加再打開就好", "繼續記錄", "again", on_click=visitor.resume)
+                option("已暫停記錄", "可以隨時恢復，先前的紀錄仍會保留", "繼續記錄", "again", on_click=visitor.resume)
             option("換下一位體驗", "給下一個人新的代號，收藏也會分開", "換人", "swap", on_click=change_person)
-            if option("刪除我的資料", f"{code} 的紀錄全部刪掉，救不回來", "刪除", "forget"):
+            if option("刪除我的資料", f"刪除 {code} 的研究紀錄和收藏，刪除後將無法復原", "刪除", "forget"):
                 confirm_forget()
