@@ -19,6 +19,7 @@ export default function ({ data, setTriggerValue, parentElement }) {
   let back = false;
   try { back = !!old && sessionStorage.getItem(LEFT) === "1"; sessionStorage.removeItem(LEFT); } catch { /* 同上 */ }
   if (back) report(root, old, my); else SCREENS[data.stage]?.(root, data, my, old);
+  keys(root, my);
   if (first) return;
   document.querySelector('[data-testid="stMain"]')?.scrollTo(0, 0);
   root.focus({ preventScroll: true });
@@ -28,11 +29,30 @@ export default function ({ data, setTriggerValue, parentElement }) {
 function on(root, sel, act, lock = true) {
   root.querySelectorAll(sel).forEach((b, i) => b.addEventListener("click", () => { if (lock) root.querySelectorAll("button").forEach((x) => (x.disabled = true)); act(i, b); }));
 }
-const shot = (d) => `<div class="shot"><img class="big" src="${safe(d.photos[0])}" alt="房間照片"><div class="thumbs">${d.small.map((p, i) => `<button type="button" aria-label="第 ${i + 1} 張照片"${i ? "" : ' aria-current="true"'}><img src="${safe(p)}" alt=""></button>`).join("")}</div></div>`;
+const arrow = (name, label, line) => `<button type="button" class="x-arrow ${name}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${line}"/></svg></button>`;
+const shot = (d) => `<div class="shot"><div class="x-frame"><img class="big" src="${safe(d.photos[0])}" alt="房間照片">${d.photos.length > 1 ? arrow("x-prev", "上一張照片", "M15 5l-7 7 7 7") + arrow("x-next", "下一張照片", "M9 5l7 7-7 7") : ""}</div><div class="thumbs">${d.small.map((p, i) => `<button type="button" aria-label="第 ${i + 1} 張照片"${i ? "" : ' aria-current="true"'}><img src="${safe(p)}" alt=""></button>`).join("")}</div></div>`;
 function photos(root, d) {
   const all = root.querySelectorAll(".thumbs button");
   all.forEach((b, i) => b.addEventListener("click", () => { root.querySelector(".big").src = d.photos[i]; all.forEach((x) => x.toggleAttribute("aria-current", x === b)); b.setAttribute("aria-current", "true"); }));
+  root.querySelector(".x-prev")?.addEventListener("click", () => step(root, -1));
+  root.querySelector(".x-next")?.addEventListener("click", () => step(root, 1));
   d.next.forEach((p) => (new Image().src = p));
+}
+/* 前後一張，到底就繞回來 */
+function step(root, by) {
+  const all = [...root.querySelectorAll(".thumbs button")], now = all.findIndex((b) => b.hasAttribute("aria-current"));
+  all[(now + by + all.length) % all.length]?.click();
+}
+/* 鍵盤左右鍵換照片。游標在拉桿或輸入框時不搶，那裡的左右鍵是調數字 */
+function keys(root, my) {
+  my.keys?.abort();
+  my.keys = new AbortController();
+  document.addEventListener("keydown", (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.target.closest?.("input, textarea, select, [contenteditable]") || !root.isConnected || !root.querySelector(".thumbs")) return;
+    e.preventDefault();
+    step(root, by);
+  }, { signal: my.keys.signal });
 }
 const progress = (d, part) => bar(`租金直覺挑戰　${d.at + 1} / ${d.of}`, 10 + ((d.at + part / 3) / d.of) * 48);
 const three = (names) => `<div class="three">${names.map((x) => `<button type="button" class="btn">${x}</button>`).join("")}</div>`;
