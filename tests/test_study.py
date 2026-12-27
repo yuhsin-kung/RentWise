@@ -222,6 +222,16 @@ def test_a_home_is_clicked_once_and_can_be_rated(db, guest):  # noqa: F811
     assert next(x for x in again.segmented_control if x.key == "like_1").value == "喜歡"
 
 
+def test_cost_and_risk_are_logged_when_used(db, guest, monkeypatch):  # noqa: F811
+    from rentwise import risk_ai
+    monkeypatch.setattr(risk_ai, "analyze", lambda *a, _real=risk_ai.analyze, **kw: _real(*a, **{**kw, "call": lambda *x, **y: (_ for _ in ()).throw(OSError("不連網"))}))
+    at = open_app(id="1")
+    assert [x for (x,) in rows("SELECT action FROM events")] == ["click"]          # 只是打開，不算試算
+    next(x for x in at.number_input if x.label == "每週通勤幾天").set_value(3).run()
+    press(at, "ask_1")
+    assert [x for (x,) in rows("SELECT action FROM events ORDER BY event_id")] == ["click", "cost", "risk"]
+
+
 def test_search_keeps_conditions_but_not_typed_words(db, guest):  # noqa: F811
     open_app(district="中正區", q="我的電話 0912345678")
     said = json.loads(rows("SELECT detail FROM events WHERE action = 'search'")[0][0])
