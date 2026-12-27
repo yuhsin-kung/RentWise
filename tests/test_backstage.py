@@ -120,11 +120,11 @@ st.navigation([home, *pages], position="hidden").run()
     return page
 
 
-@pytest.mark.parametrize("name, words", [("overview", "收藏過房源"), ("behaviour", "最多人找房"), ("groups", "人依看房行為分成"), ("value", "六類顧客"), ("mood", "還沒有資料"), ("strategy", "還沒有接上 Gemini"), ("trial", "還沒有資料")])
+@pytest.mark.parametrize("name, words", [("overview", "收藏過房源"), ("behaviour", "最多人找房"), ("groups", "人依看房行為分成"), ("value", "六類顧客"), ("mood", "還沒有足夠的資料"), ("strategy", "選一群人"), ("trial", "還沒有足夠的資料")])
 def test_every_page_opens(ready, name, words):
     page = visit(name)
     assert words in text(page)
-    assert ("模擬資料：" in text(page)) == (name in ("overview", "behaviour", "groups", "value"))
+    assert ("模擬資料：" in text(page)) == (name in ("overview", "behaviour", "groups", "value", "strategy"))
 
 
 def test_filters_change_the_numbers(ready):
@@ -156,7 +156,7 @@ def test_real_people_are_kept_apart(ready, name):
     st.cache_data.clear()
     said = text(visit(name, source="真人", group=2))          # 剛才在模擬資料選過族群，真人沒有分群
     assert "真人資料：" in said and "模擬資料：" not in said
-    assert {"overview": "近 30 天有 1 人使用，0% 收藏過房源", "behaviour": "還算不出可靠的比例", "groups": "要滿 100 位", "value": "--source real"}[name] in said
+    assert {"overview": "1 位體驗者，0 位完成三步", "behaviour": "還算不出可靠的比例", "groups": "要滿 100 位", "value": "--source real"}[name] in said
 
 
 def test_old_grouping_is_not_mixed_with_new_people(ready):

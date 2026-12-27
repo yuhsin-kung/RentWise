@@ -11,6 +11,8 @@ import re
 import sqlite3
 from datetime import datetime, timedelta
 
+import pandas as pd
+
 from rentwise import marketing, paths
 
 NEW, YES, PAUSED, NO = "new", "yes", "paused", "no"         # 還沒問、記錄中、先停止、不同意
@@ -31,10 +33,16 @@ def _read():
     except (OSError, ValueError):
         kept = {}
     kept = kept if isinstance(kept, dict) else {}
-    status, who, number = kept.get("status"), kept.get("user_id"), kept.get("next")
+    status, who, number, plan = (kept.get(k) for k in ("status", "user_id", "next", "plan"))
     who = who if isinstance(who, str) and CODE.fullmatch(who) else None
     status = status if status in (YES, PAUSED) and who or status in (NEW, NO) else NEW
-    return {"status": status, "user_id": who if status in (YES, PAUSED) else None, "next": number if type(number) is int and number > 0 else 1}
+    return {"status": status, "user_id": who if status in (YES, PAUSED) else None, "next": number if type(number) is int and number > 0 else 1, "plan": plan if status in (YES, PAUSED) and _is_plan(plan) else None}
+
+
+def _is_plan(plan):
+    """推薦評分的名單：{"homes": 看的順序, "arms": {"A": [編號], …}}。"""
+    ids = lambda x: isinstance(x, list) and all(type(n) is int for n in x)
+    return isinstance(plan, dict) and ids(plan.get("homes")) and isinstance(plan.get("arms"), dict) and all(ids(x) for x in plan["arms"].values())
 
 
 def _write(**changes):
@@ -74,12 +82,12 @@ def agree():
         number = max([_read()["next"], *(n + 1 for n in used)])
         code, now = f"R-{number:02d}", _now()
         marketing.add(db, "users", [{"user_id": code, "source": marketing.REAL, "created_at": now, "consent_at": now}])
-    _write(status=YES, user_id=code, next=number + 1)
+    _write(status=YES, user_id=code, next=number + 1, plan=None)
     return code
 
 
 def decline():
-    _write(status=NO, user_id=None)
+    _write(status=NO, user_id=None, plan=None)
 
 
 def pause():
@@ -94,7 +102,7 @@ def resume():
 
 def next_person():
     """換下一位：重新問一次要不要參加。上一位的資料留著。"""
-    _write(status=NEW, user_id=None)
+    _write(status=NEW, user_id=None, plan=None)
 
 
 def forget():
@@ -105,7 +113,7 @@ def forget():
     with marketing.connect() as db:
         db.execute("DELETE FROM users WHERE user_id = ? AND source = ?", (code, marketing.REAL))
     own.unlink(missing_ok=True)
-    _write(status=NO, user_id=None)
+    _write(status=NO, user_id=None, plan=None)
 
 
 # ---------- 記錄 ----------
@@ -200,10 +208,38 @@ def felt(stage, kept, listing=None):
                                                             **{c: round(float(v), 4) for c, v in zip(COLUMNS, kept["shares"])}}))
 
 
-def priced(stage, position, listing, liking, would_save=None):
+def priced(stage, position, listing, liking, would_save=None, detail=None):
     """價格揭露實驗的一次評分。"""
     return _save(lambda db, same: _put(db, "experiments", {**same, "experiment": "price", "arm": stage, "position": position, "listing_id": _whole(listing), "liking": liking,
-                                                           "would_save": None if would_save is None else int(would_save)}))
+                                                           "would_save": None if would_save is None else int(would_save), "detail": _text(detail)}))
+
+
+def _text(detail):
+    return json.dumps(detail, ensure_ascii=False) if detail else None
+
+
+def recommended(position, listing, liking, would_save, arms, detail=None):
+    """推薦實驗的一次評分。同一間被幾種方式選到就記幾筆；重複按只留最後一次。"""
+    def write(db, same):
+        db.execute("DELETE FROM experiments WHERE user_id = ? AND experiment = 'recommend' AND listing_id = ?", (same["user_id"], _whole(listing)))
+        return [_put(db, "experiments", {**same, "experiment": "recommend", "arm": arm, "position": position, "listing_id": _whole(listing), "liking": liking, "would_save": int(would_save), "detail": _text(detail)}) for arm in arms]
+    return _save(write)
+
+
+def plan():
+    """推薦評分的名單，還沒選好是 None。存在檔案裡，中途離開再回來還是同一份。"""
+    return None if paths.DEMO else _read()["plan"]
+
+
+def save_plan(arms, homes):
+    if who():
+        _write(plan={"arms": arms, "homes": homes})
+
+
+def records():
+    """這位的全部紀錄，每張表一個 DataFrame。"""
+    with marketing.connect() as db:
+        return {t: pd.read_sql(f"SELECT * FROM {t} WHERE user_id = ?", db, params=[who()]) for t in ("users", "events", "feedback", "emotion_logs", "experiments")}
 
 
 # ---------- 偏好和紀錄 ----------
@@ -241,5 +277,5 @@ def summary():
                 "searches": one("SELECT COUNT(*) FROM events WHERE action = 'search' AND user_id = ?"),
                 "kept": one("SELECT COUNT(*) FROM events WHERE action IN ('favorite', 'compare') AND user_id = ?"),
                 "tools": one("SELECT COUNT(*) FROM events WHERE action IN ('cost', 'risk', 'open_591') AND user_id = ?"),
-                "ratings": one("SELECT COUNT(*) FROM feedback WHERE user_id = ?") + one("SELECT COUNT(liking) FROM experiments WHERE user_id = ?"),
+                "ratings": one("SELECT COUNT(*) FROM feedback WHERE user_id = ?") + one("SELECT COUNT(*) FROM (SELECT DISTINCT listing_id, CASE experiment WHEN 'price' THEN arm END, session_id FROM experiments WHERE user_id = ? AND liking IS NOT NULL)"),
                 "moods": one("SELECT COUNT(DISTINCT listing_id) FROM emotion_logs WHERE user_id = ?")}

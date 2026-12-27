@@ -79,3 +79,19 @@
   .stApp :is(.st-key-tour_usual, .st-key-tour_ready, .st-key-tour_done) h1 { font-size: 23px; } .st-key-tour_ready { margin-top: 12px; }
   .st-key-tour_done td img { display: none; } .st-key-tour_done table { min-width: 560px; } .st-key-mine_box { padding: 4px 18px; }
 }
+
+/* 體驗流程和推薦評分 */
+.st-key-flow { max-width: 860px; margin: 28px auto 0; gap: 0; }
+.stApp .st-key-flow h1 { font-size: 30px; line-height: 1.4; color: var(--main); text-wrap: balance; } .stApp .st-key-flow h2 { font-size: 20px; line-height: 1.5; }
+.st-key-flow [class*="st-key-flow_step_"], .st-key-flow [class*="st-key-flow_now_"] { flex-wrap: nowrap; gap: 24px; padding: 20px 0; border-top: 1px solid var(--line); } .st-key-flow > * { margin-top: 0; } .st-key-flow > :nth-child(2) { margin-top: 24px; } .st-key-flow_result { margin-top: 20px; }
+.st-key-flow [class*="st-key-flow_now_"] { padding: 24px 28px; border: 0; border-radius: 20px; background: var(--pale); } .st-key-flow .stButton { flex: none; }
+.stApp .state { font-weight: 700; color: var(--low); white-space: nowrap; }
+.stApp .facts2 { margin: 14px 0 0; padding: 0; list-style: none; } .facts2 li { padding: 7px 0; border-top: 1px solid var(--line); }
+.ways { margin: 20px 0 12px; } .way { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 110px; gap: 28px; align-items: center; padding: 18px 0; border-top: 1px solid var(--line); }
+.stApp .way h2 { font-size: 19px; line-height: 1.5; } .way .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .way img { width: 100%; height: 92px; border-radius: 12px; object-fit: cover; background: var(--pale); } .way .three span { display: block; margin-top: 4px; font-size: 14px; }
+.way .score b { font-size: 30px; line-height: 1.3; } .way.best .score { color: var(--main); } .stApp .st-key-tour_done h1 { text-wrap: balance; }
+@media (max-width: 640px) {
+  .stApp .st-key-flow h1 { font-size: 23px; }
+  .st-key-flow [class*="st-key-flow_step_"], .st-key-flow [class*="st-key-flow_now_"] { flex-direction: column; align-items: flex-start; gap: 8px; } .st-key-flow [class*="st-key-flow_now_"] { padding: 20px; }
+}
+@media (max-width: 860px) { .way { grid-template-columns: minmax(0, 1fr); gap: 10px; } .way img { height: auto; aspect-ratio: 3 / 2; } }

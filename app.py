@@ -1154,9 +1154,14 @@ def site():
     df = on_show(changed, tuple(picked("to") or ()), tuple(alive.gone().items()), everything)
     if study:
         study.ask(df)
-        if st.query_params.get("page") == "see" and "id" not in st.query_params:
-            from rentwise import tour
-            tour.page(df, everything)
+        if (page := st.query_params.get("page")) in ("see", "try", "rate") and "id" not in st.query_params:
+            from rentwise import tour, trial
+            if page == "see":
+                tour.page(df, everything)
+            elif page == "try":
+                trial.flow()
+            else:
+                trial.rate(df, everything)
             return
     card_actions(df)
     here, links = None if "id" in st.query_params else st.query_params.get("page", ""), page_links()

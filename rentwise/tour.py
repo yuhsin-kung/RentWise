@@ -6,22 +6,20 @@
 
 import random
 
-import pandas as pd
 import streamlit as st
 
-from rentwise import store, study, ui, visitor
+from rentwise import store, study, suggest, ui, visitor
+from rentwise.findings import MOVED, STAGES
 from rentwise.paths import ROOT
 
 EACH = 2                                    # 每一種價位幾間
-STAGES = ["photo", "rent", "fair_rent"]     # 只看照片、知道租金、知道行情
 NAMES = ["看照片", "看租金", "看行情"]
 ASKS = ["只看房間，你喜歡嗎？", "知道租金後，你喜歡嗎？", "知道行情後，你喜歡嗎？"]
 NEXT = ["看租金", "看行情", "看下一間"]
 KNOWN = "known"                             # 從房源頁帶進來、已經知道租金的那一間
-PHOTOS, FEWEST = 8, 4                       # 最多放幾張照片、至少要幾張才選
-CLOSE, FAR = .05, .5                        # 差不多：和預估差 5% 以內；差超過五成多半是資料有問題
+PHOTOS = 8                                  # 最多放幾張照片
+CLOSE = .05                                 # 差不多：和預估差 5% 以內
 SHORTEST = 1                                # 表情至少記到幾秒才算
-MOVED = 10                                  # 開心的比例差幾個百分點，才說有變化
 USUAL = "平常"
 
 
@@ -29,20 +27,13 @@ USUAL = "平常"
 
 def choose(df, likes, seen, rng=random):
     """選六間沒看過的。盡量符合偏好，不夠再放寬；回傳編號，順序打散。"""
+    df = suggest.fit(df, seen)
     gap = df["rent"] / df["predicted_rent"] - 1
-    df = df[df["predicted_rent"].notna() & df["social_housing"].isna() & (gap.abs() <= FAR) & ~df["id"].isin(seen) & (df["images"].fillna("").str.count("https://img") >= FEWEST)]
-    df = df.drop_duplicates("images").drop_duplicates(["lat", "lng", "kind", "rent"])
-    gap = gap.loc[df.index]
-    price = df["rent"] <= likes["budget"] if likes["budget"] else pd.Series(True, df.index)
-    area = df["district"].isin(likes["districts"]) if likes["districts"] else pd.Series(True, df.index)
-    rest = df["walk_m"] <= likes["max_walk_m"] if likes["max_walk_m"] else pd.Series(True, df.index)
-    for name in likes["needs"]:
-        rest &= df[study.NEEDS[name]] == 1
     kinds = {"high": df["rent"] > df["rent_high"], "near": gap.abs() <= CLOSE, "low": df["rent"] < df["rent_low"]}
     picked = []
     for kind in kinds.values():
         mine = []
-        for wide in (price & area & rest, price & area, price, pd.Series(True, df.index)):
+        for wide in suggest.levels(df, likes):
             pool = [int(x) for x in df.loc[kind & wide, "id"] if x not in picked and x not in mine]
             mine += rng.sample(pool, min(EACH - len(mine), len(pool)))
             if len(mine) == EACH:
@@ -86,7 +77,7 @@ def forward(tour, home, liking_key, save_key):
         return next_home(tour)
     last = stage == len(STAGES) - 1
     save = bool(st.session_state.get(save_key)) if last else None
-    visitor.priced(STAGES[stage], tour["at"] + (0 if tour["first"] else 1), number, liking, save)
+    visitor.priced(STAGES[stage], tour["at"] + (0 if tour["first"] else 1), number, liking, save, suggest.detail(home))
     seen = tour["seen"].setdefault(number, {"likings": [], "moods": []})
     seen["likings"].append(liking)
     seen["moods"].append(mood)
@@ -182,11 +173,15 @@ def price_gap(f):
     return f'<div class="gap {tone}">{row("這間開價", rent)}{row("AI 預估的中間值", fair)}<p class="more">{said}</p></div>'
 
 
+def photos(f):
+    _viewer((ROOT / "assets" / "viewer" / "viewer.js").stat().st_mtime)(key="viewer", data={"home": int(f["id"]), "photos": store.photos(f)[:PHOTOS]})
+
+
 def look(tour, f, left, right):
     """看一間房源的一步。"""
     stage, number = tour["stage"], f["id"]
     with left:
-        _viewer((ROOT / "assets" / "viewer" / "viewer.js").stat().st_mtime)(key="viewer", data={"home": int(number), "photos": store.photos(f)[:PHOTOS]})
+        photos(f)
     liking_key, save_key = f"like_tour_{number}_{stage}", f"tour_save_{number}"
     with right:
         if stage == KNOWN:
@@ -251,9 +246,7 @@ def page(df, everything):
 
 
 def leave():
-    st.session_state.pop("tour", None)
-    st.session_state.pop("watch", None)
-    st.query_params.clear()
+    study.go()
 
 
 # ---------- 結果 ----------
@@ -295,10 +288,5 @@ def results(tour, everything):
             st.html(f'<h1>{headline(list(seen.values()))}</h1><div class="scroll"><table><tr><th>房源</th><th>只看照片</th><th>知道租金</th><th>知道行情</th><th>表情</th></tr>{rows}</table></div>'
                     '<p class="soft">表情是和你平常的樣子比，不代表真正的心情；評分才是你的答案。</p>')
         with st.container(key="tour_after", horizontal=True):
-            st.button("換下一位體驗", key="tour_swap", on_click=study.change_person)
-            st.button("看我的紀錄", key="tour_mine", on_click=to_mine)
-
-
-def to_mine():
-    leave()
-    st.query_params["page"] = "mine"
+            st.button("繼續下一步", key="tour_next_step", type="primary", on_click=study.go, args=("try",))
+            st.button("看我的紀錄", key="tour_mine", on_click=study.go, args=("mine",))

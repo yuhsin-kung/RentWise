@@ -1,0 +1,174 @@
+"""三種推薦方式，各挑三間。給推薦實驗用，和網站上的「個人推薦」分開。
+
+三種都先用同樣的條件篩選，所以差別只在怎麼排：
+A 只看條件：符合條件的隨機挑。
+B 加上偏好和行為：看過、收藏、給高分的房源算出他的口味，再和所屬那一群的平均混在一起，挑最接近的。
+C 再加上表情：B 的分數，加上「哪種房間讓他比平常開心」。沒開攝影機的人沒有這一種。
+"""
+
+import random
+
+import numpy as np
+import pandas as pd
+
+from rentwise import findings, marketing, segments, store, study
+from rentwise.findings import PICKS
+
+FAR = .5                # 開價和預估差超過五成，多半是資料有問題
+PHOTOS = 4              # 至少幾張照片
+ROOM = 12               # 符合條件的不到這麼多間就放寬，不然三種方式會選到一樣的
+LONG = 30               # 看超過幾秒算有興趣
+LIKED = {1: 0, 2: 0, 3: .5, 4: 2, 5: 3}
+GROUP = 3               # 同一群的平均，相當於自己看過幾間的份量
+MOODS = 3               # 至少幾間讀到表情，才算得出 C
+FLAT = 3                # 各間表情差不到幾個百分點，就當作沒有差別
+MOOD_SHARE = .5         # 表情的份量，B 的分數是 1
+WEIGHT = {"rent": 1, "ping": .7, "walk_m": .7, "elevator": .5, "balcony": .5, "pet": .5, **{k: .7 for k in marketing.KINDS}}
+BRIGHT, RENEWED = r"(?<!無)(?<!沒)(?<!沒有)採光(?!不|差|較差|普通)", r"(?:全新|重新|新)裝潢"
+
+
+def fit(df, seen):
+    """可以拿來做實驗的房源：有預估、不是社會住宅、照片夠、沒看過、同棟同價只留一間。"""
+    gap = df["rent"] / df["predicted_rent"] - 1
+    df = df[df["predicted_rent"].notna() & df["social_housing"].isna() & (gap.abs() <= FAR) & ~df["id"].isin(seen) & (df["images"].fillna("").str.count("https://img") >= PHOTOS)]
+    return df.drop_duplicates("images").drop_duplicates(["lat", "lng", "kind", "rent"])
+
+
+def levels(df, likes):
+    """偏好由嚴到寬的四層條件。"""
+    everything = pd.Series(True, df.index)
+    price = df["rent"] <= likes["budget"] if likes["budget"] else everything
+    area = df["district"].isin(likes["districts"]) if likes["districts"] else everything
+    rest = df["walk_m"] <= likes["max_walk_m"] if likes["max_walk_m"] else everything
+    for name in likes["needs"]:
+        rest = rest & (df[study.NEEDS[name]] == 1)
+    return [price & area & rest, price & area, price, everything]
+
+
+def looks(df):
+    """採光和新裝潢看刊登有沒有寫，陽台和電梯看設備。"""
+    text = df["title"].fillna("") + " " + (df["description"].fillna("") if "description" in df else "")
+    return pd.DataFrame({"採光好": text.str.contains(BRIGHT), "新裝潢": text.str.contains(RENEWED), "陽台": df["has_balcony"] == 1, "電梯": df["has_elevator"] == 1}, df.index).astype(float)
+
+
+def detail(f, **more):
+    """評分時一起存的房源狀況，之後改價或下架，分析也不會變。"""
+    rent, fair = f["rent"], f["predicted_rent"]
+    have = looks(pd.DataFrame([f])).iloc[0]
+    return {"rent": int(rent), "gap": round(float(rent / fair - 1) * 100, 1), "band": "high" if rent > f["rent_high"] else "low" if rent < f["rent_low"] else "near", "looks": [k for k in findings.LOOKS if have[k]], **more}
+
+
+def traits(df):
+    ping, walk = df["ping"].astype(float), df["walk_m"].astype(float)
+    out = pd.DataFrame({"rent": np.log(df["rent"].astype(float)), "ping": np.log1p(ping.fillna(ping.median())), "walk_m": walk.fillna(2000).clip(upper=2000),
+                        "elevator": df["has_elevator"] == 1, "balcony": df["has_balcony"] == 1, "pet": df["can_pet"] == 1}, df.index)
+    for kind in marketing.KINDS:
+        out[kind] = df["kind"] == kind
+    return out.astype(float)
+
+
+# ---------- 這個人的口味 ----------
+
+def interest(mine):
+    """{房源編號: 份量}。點開 1、看得久 1、收藏 2、比較 1，再加上自己給的評分；評不喜歡的不算。"""
+    events, points = mine["events"], {}
+    add = lambda ids, value: points.update({int(n): points.get(int(n), 0) + value for n in ids})
+    did = lambda action: events.loc[events["action"] == action, "listing_id"].dropna().unique()
+    add(did("click"), 1)
+    long = events[events["action"] == "view"].groupby("listing_id")["seconds"].max()
+    add(long.index[long >= LONG], 1)
+    kept = events[events["action"].isin(["favorite", "unfavorite"])].sort_values("event_id").drop_duplicates("listing_id", keep="last")
+    add(kept.loc[kept["action"] == "favorite", "listing_id"], 2)
+    add(did("compare"), 1)
+    tests = mine["experiments"]
+    said = pd.concat([mine["feedback"][["listing_id", "liking"]], tests.loc[(tests["experiment"] == "price") & (tests["arm"] == findings.STAGES[-1]), ["listing_id", "liking"]]]).drop_duplicates("listing_id", keep="last")
+    for number, liking in zip(said["listing_id"], said["liking"]):
+        points[int(number)] = 0 if LIKED[int(liking)] == 0 else points.get(int(number), 0) + LIKED[int(liking)]
+    return {k: v for k, v in points.items() if v > 0}
+
+
+def nearest_group(mine, homes):
+    """這個人最像模擬資料裡的哪一群，回傳那一群的平均。真人太少，自己分不出穩定的群。看過的房源太少、還沒分過群都是 None。"""
+    me = segments.features(mine["users"], mine["events"], homes)
+    if me.empty:
+        return None
+    with marketing.connect() as db:
+        users, events, groups = (marketing.read(db, t, marketing.SIMULATED) for t in ("users", "events", "customer_clusters"))
+    if groups.empty:
+        return None
+    everyone = segments.features(users, events, homes)
+    ready = lambda t: t.assign(**{c: np.log1p(t[c]) for c in segments.SKEWED})
+    middle, spread = ready(everyone).mean(), ready(everyone).std().replace(0, 1)
+    place = groups.set_index("user_id")["cluster"].reindex(everyone.index)
+    centers = ((ready(everyone) - middle) / spread).groupby(place).mean()
+    point = ((ready(me.astype(float)) - middle) / spread).iloc[0].fillna(0)        # 沒記到停留時間的當作和大家一樣
+    return everyone.groupby(place).mean().loc[((centers - point) ** 2).sum(axis=1).idxmin()]
+
+
+def profile(points, about, group):
+    """口味：看過的房源依份量平均，再混進同一群的平均。都沒有是 None。"""
+    known = about.index.intersection(list(points))
+    weight = pd.Series(points).reindex(known).astype(float)
+    own = about.loc[known].mul(weight, axis=0).sum() / weight.sum() if len(known) else None
+    if group is None:
+        return own
+    alike = pd.Series({"rent": np.log(group["rent"]), "ping": np.log1p(group["ping"]), "walk_m": min(group["walk_m"], 2000), **{k: group[k] for k in ("elevator", "balcony", "pet")}})
+    if own is None:
+        return alike.reindex(about.columns)
+    mixed = (own * weight.sum() + alike * GROUP) / (weight.sum() + GROUP)
+    return mixed.fillna(own)[about.columns]               # 群的平均沒有房型，用自己的
+
+
+def liking(about, taste):
+    """越接近口味分數越高。"""
+    if taste is None:
+        return pd.Series(0.0, about.index)
+    far = (about - taste) / about.std().replace(0, 1).fillna(1) * pd.Series(WEIGHT)
+    return -np.sqrt((far.fillna(0) ** 2).sum(axis=1))
+
+
+def cheer(about, seen, changes):
+    """哪種房間讓他比較開心：表情比自己的平均好的房間有什麼特色，就往那邊加分。"""
+    changes = pd.Series(changes, dtype=float)
+    changes = changes[changes.index.isin(seen.index)]
+    lift = changes - changes.mean()
+    if len(changes) < MOODS or lift.abs().max() < FLAT:
+        return pd.Series(0.0, about.index)
+    spread = about.std().replace(0, 1).fillna(1)
+    way = ((seen.loc[lift.index] - about.mean()) / spread).mul(lift, axis=0).sum() / lift.abs().sum()
+    return ((about - about.mean()) / spread) @ way
+
+
+# ---------- 挑房源 ----------
+
+def best(scores, df):
+    """分數最高的三間，同一棟只留一間。"""
+    order = df.loc[scores.sort_values(ascending=False, kind="stable").index]
+    return [int(x) for x in order.drop_duplicates(["lat", "lng"])["id"].head(PICKS)]
+
+
+def even(scores):
+    return (scores - scores.mean()) / (scores.std() or 1)
+
+
+def pick(df, likes, mine, seen, group=None, rng=random):
+    """{"A": 三間編號, "B": …, "C": …}。df 是全部房源，seen 是已經知道租金的。"""
+    pool = fit(df, seen)
+    pool = next((part for keep in levels(pool, likes) if len(part := pool[keep]) >= ROOM), pool)
+    pool = pool.sample(frac=1, random_state=rng.randrange(2 ** 32))        # 同分時不要永遠是編號小的
+    about, everything = traits(pool), df.set_index("id")
+    base = liking(about, profile(interest(mine), traits(everything), group))
+    out = {"A": best(pd.Series(0.0, pool.index), pool), "B": best(base, pool)}
+    felt = findings.moods(mine["emotion_logs"])
+    felt = felt[felt["stage"] == "photo"].set_index("listing_id")["change"]
+    if felt.index.isin(everything.index).sum() >= MOODS:
+        room = lambda t: looks(t).assign(ping=traits(t)["ping"])
+        out["C"] = best(even(base) + MOOD_SHARE * even(cheer(room(pool), room(everything.loc[everything.index.isin(felt.index)]), felt)), pool)
+    return out
+
+
+def shuffled(arms, rng=random):
+    """要看的順序：重複的只看一次，打散。"""
+    homes = list(dict.fromkeys(n for part in arms.values() for n in part))
+    rng.shuffle(homes)
+    return homes

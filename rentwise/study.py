@@ -160,7 +160,7 @@ def line():
         text, on = f"已停止記錄，代號 {code}", ""
     else:
         text, on = "沒有記錄你的操作", ""
-    st.html(f'<p class="recording{on}"><i></i>{text}<a href="?page=mine">{"我的紀錄" if code else "參加研究"}</a></p>')
+    st.html(f'<p class="recording{on}"><i></i>{text}{'<a href="?page=try">體驗流程</a>' if code else ""}<a href="?page=mine">{"我的紀錄" if code else "參加研究"}</a></p>')
 
 
 # ---------- 我的紀錄 ----------
@@ -179,9 +179,18 @@ def confirm_forget():
 
 def fresh():
     """換人或刪除後，頁面不能留著上一位的選擇。"""
-    for key in [k for k in st.session_state if str(k).startswith(("like_", "my_", "tour", "watch", "opened", "opens", "view_row", "cost_before", ASK, "until"))]:
+    for key in [k for k in st.session_state if str(k).startswith(("like_", "my_", "tour", "watch", "opened", "opens", "view_row", "cost_before", ASK, "until", "trial"))]:
         del st.session_state[key]
     st.query_params.clear()
+
+
+def go(page=""):
+    """換到另一頁，不重新載入。看到一半的看房模式就結束。"""
+    st.session_state.pop("tour", None)
+    st.session_state.pop("watch", None)
+    st.query_params.clear()
+    if page:
+        st.query_params["page"] = page
 
 
 def change_person():

@@ -96,7 +96,8 @@ CREATE TABLE IF NOT EXISTS experiments (
   position INTEGER NOT NULL,      -- 第幾個看到，用來檢查順序的影響
   listing_id INTEGER NOT NULL,
   liking INTEGER CHECK (liking BETWEEN 1 AND 5),
-  would_save INTEGER CHECK (would_save IN (0, 1))
+  would_save INTEGER CHECK (would_save IN (0, 1)),
+  detail TEXT                     -- 當下的租金、和行情差多少、設備，JSON。之後改價或下架也不變
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id, started_at);
 CREATE INDEX IF NOT EXISTS events_user ON events (user_id, at);
@@ -115,6 +116,8 @@ def connect(path=None):
     db = sqlite3.connect(path, timeout=30)
     try:
         db.executescript(SCHEMA)
+        if "detail" not in {x[1] for x in db.execute("PRAGMA table_info(experiments)")}:       # 第 5 步建的資料庫沒有這一欄
+            db.execute("ALTER TABLE experiments ADD COLUMN detail TEXT")
         db.execute("PRAGMA foreign_keys = ON")
         with db:
             yield db
