@@ -184,9 +184,9 @@ def progress_table(people):
     rows = ""
     for code, x in people.iterrows():
         rated = f'<td>{x["rated"]} 間{"" if x["three"] else "，只比前兩種"}</td>' if x["done"] else cell(x["rated"], int(x["of"]) if x["rated"] and x["of"] else 9)
-        rows += f'<tr><td><b>{ui.e(code)}</b></td>{cell(x["homes"], segments.FEWEST_HOMES)}{cell(x["toured"], findings.TOURED)}<td>{"有" if x["camera"] else "沒開"}</td>{rated}</tr>'
+        rows += f'<tr><td><b>{ui.e(code)}</b></td>{cell(x["homes"], segments.FEWEST_HOMES)}<td{"" if x["explored"] else ' class="no"'}>{"玩完" if x["explored"] else "還沒做"}</td>{cell(x["toured"], findings.TOURED)}<td>{"有" if x["camera"] else "沒開"}</td>{rated}</tr>'
     title("每個人做到哪裡", "目標 5 到 15 位。沒開攝影機的人，只比前兩種推薦。")
-    st.html(f'<div class="wrap"><table class="grid"><tr><th>代號</th><th>自己找房</th><th>看房模式</th><th>攝影機</th><th>推薦評分</th></tr>{rows}</table></div>')
+    st.html(f'<div class="wrap"><table class="grid"><tr><th>代號</th><th>自己找房</th><th>你有多懂租</th><th>看房模式</th><th>攝影機</th><th>推薦評分</th></tr>{rows}</table></div>')
 
 
 def overview():

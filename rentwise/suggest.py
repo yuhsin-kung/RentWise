@@ -11,7 +11,7 @@ import random
 import numpy as np
 import pandas as pd
 
-from rentwise import findings, marketing, segments, store, study
+from rentwise import findings, marketing, paths, segments, store, study
 from rentwise.findings import PICKS
 
 FAR = .5                # 開價和預估差超過五成，多半是資料有問題
@@ -30,7 +30,7 @@ BRIGHT, RENEWED = r"(?<!無)(?<!沒)(?<!沒有)採光(?!不|差|較差|普通)",
 def fit(df, seen):
     """可以拿來做實驗的房源：有預估、不是社會住宅、照片夠、沒看過、同棟同價只留一間。"""
     gap = df["rent"] / df["predicted_rent"] - 1
-    df = df[df["predicted_rent"].notna() & df["social_housing"].isna() & (gap.abs() <= FAR) & ~df["id"].isin(seen) & (df["images"].fillna("").str.count("https://img") >= PHOTOS)]
+    df = df[df["predicted_rent"].notna() & df["social_housing"].isna() & (gap.abs() <= FAR) & ~df["id"].isin(seen) & (df["images"].fillna("").str.count(r"https://(?:img|images\.unsplash)") >= (3 if paths.DEMO else PHOTOS))]
     return df.drop_duplicates("images").drop_duplicates(["lat", "lng", "kind", "rent"])
 
 
@@ -38,6 +38,8 @@ def levels(df, likes):
     """偏好由嚴到寬的四層條件。"""
     everything = pd.Series(True, df.index)
     price = df["rent"] <= likes["budget"] if likes["budget"] else everything
+    if likes.get("kinds"):
+        price = price & df["kind"].isin(likes["kinds"])
     area = df["district"].isin(likes["districts"]) if likes["districts"] else everything
     rest = df["walk_m"] <= likes["max_walk_m"] if likes["max_walk_m"] else everything
     for name in likes["needs"]:
@@ -70,7 +72,7 @@ def traits(df):
 # ---------- 這個人的口味 ----------
 
 def interest(mine):
-    """{房源編號: 份量}。點開 1、看得久 1、收藏 2、比較 1，再加上自己給的評分；評不喜歡的不算。"""
+    """{房源編號: 份量}。點開 1、看得久 1、收藏 2、比較 1，再加上自己給的評分和租屋偏好探索的選擇；評不喜歡、不考慮的不算。"""
     events, points = mine["events"], {}
     add = lambda ids, value: points.update({int(n): points.get(int(n), 0) + value for n in ids})
     did = lambda action: events.loc[events["action"] == action, "listing_id"].dropna().unique()
@@ -84,6 +86,10 @@ def interest(mine):
     said = pd.concat([mine["feedback"][["listing_id", "liking"]], tests.loc[(tests["experiment"] == "price") & (tests["arm"] == findings.STAGES[-1]), ["listing_id", "liking"]]]).drop_duplicates("listing_id", keep="last")
     for number, liking in zip(said["listing_id"], said["liking"]):
         points[int(number)] = 0 if LIKED[int(liking)] == 0 else points.get(int(number), 0) + LIKED[int(liking)]
+    if len(mine.get("explore_homes", [])) or len(mine.get("explore_duels", [])):        # 租屋偏好探索裡自己選的
+        from rentwise import explore
+        for number, value in explore.suggestions(mine["explore_homes"], mine["explore_duels"]).items():
+            points[number] = points.get(number, 0) + value if value else 0
     return {k: v for k, v in points.items() if v > 0}
 
 
@@ -159,7 +165,8 @@ def pick(df, likes, mine, seen, group=None, rng=random):
     about, everything = traits(pool), df.set_index("id")
     base = liking(about, profile(interest(mine), traits(everything), group))
     out = {"A": best(pd.Series(0.0, pool.index), pool), "B": best(base, pool)}
-    felt = findings.moods(mine["emotion_logs"])
+    logs = mine["explore_moods"] if len(mine.get("explore_moods", [])) else mine["emotion_logs"]        # 新舊實驗不混著算，有新的就用新的
+    felt = findings.moods(logs)
     felt = felt[felt["stage"] == "photo"].set_index("listing_id")["change"]
     if felt.index.isin(everything.index).sum() >= MOODS:
         room = lambda t: looks(t).assign(ping=traits(t)["ping"])

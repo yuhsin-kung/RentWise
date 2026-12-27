@@ -194,14 +194,24 @@ def toured(count=6):
 
 
 def test_flow_points_to_the_next_step(many, guest):  # noqa: F811
+    here = lambda at: next(b for b in at.button if b.key == "flow_go").label
     at = open_app(page="try")
-    assert "三步完成體驗" in page(at) and next(b for b in at.button if b.key == "flow_go").label == "去找房"
+    assert "三步完成體驗" in page(at) and here(at) == "開始挑戰"
+    run = visitor.explore_start({"kind": "獨立套房", "budget": 15000, "districts": [], "says": ["rent", "lift"]}, False)
+    assert here(open_app(page="try")) == "開始挑戰"          # 中途離開不算玩完
+    visitor.explore_update(run, done=True)
+    assert here(open_app(page="rate")) == "去找房"            # 還沒找房就直接打開評分，會回到流程
     for n in range(100, 105):
         visitor.log("click", n, 12000)
-    at = open_app(page="rate")                          # 還沒看房就直接打開評分，會回到流程
-    assert "完成，看了 5 間" in page(at) and next(b for b in at.button if b.key == "flow_go").label == "開始看房"
+    at = open_app(page="try")
+    assert "完成，沒開鏡頭" in page(at) and "完成，看了 5 間" in page(at) and here(at) == "開始評分"
+    likes = trial.wishes()
+    assert likes["budget"] == 15000 and likes["kinds"] == ["獨立套房"] and likes["needs"] == ["電梯"] and likes["max_walk_m"] is None
+
+
+def test_people_who_used_the_older_tour_can_go_on(many, guest):  # noqa: F811
     toured()
-    assert next(b for b in open_app(page="try").button if b.key == "flow_go").label == "開始評分"
+    assert next(b for b in open_app(page="try").button if b.key == "flow_go").label == "去找房" and trial.wishes() == visitor.likes()
 
 
 def test_flow_needs_consent(many):

@@ -35,7 +35,7 @@ def person(db, name, source=REAL, day="2026-12-20", budget=12000, session=None):
     marketing.add(db, "sessions", [{"session_id": session, "user_id": name, "started_at": f"{day}T20:00:00"}])
 
 
-def test_eight_tables_and_bad_values_are_refused(db):
+def test_every_table_exists_and_bad_values_are_refused(db):
     assert {x[0] for x in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == set(marketing.TABLES)
     with pytest.raises(sqlite3.IntegrityError):
         marketing.add(db, "users", [{"user_id": "x", "source": "不明", "created_at": "2026-12-20"}])

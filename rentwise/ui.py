@@ -299,6 +299,11 @@ def nav(total, here, links):
     return f'<nav class="nav{" public" if paths.DEMO else ""}" aria-label="主要功能">{items}{office}</nav>'
 
 
+def explore_invite():
+    """個人推薦頁通往「你有多懂租？」的入口。"""
+    return '<a class="explore-invite" href="?page=explore"><span><b>你有多懂租？</b>猜猜雙北的真實租金，發現自己真正重視的租屋條件。</span><i>探索我的租屋偏好</i></a>'
+
+
 def cost_brief(month):
     """貼上描述時的簡短試算。"""
     lines = cost_lines([(x["name"], x["normal"], x["basis"], x["kind"], x["summer"]) for x in month["lines"]])
@@ -635,7 +640,7 @@ def ask_relax(href, few=0):
     """條件太多時，問要不要幫忙找更多選擇。few：現在有幾間，0 間才用大的。"""
     if few:
         return f'<div class="mini"><i></i><p>符合的不多。<a href="{e(href)}">幫我找更多選擇</a></p></div>'
-    return (f'<div class="ask"><i></i><div><h2>暫時找不到完全符合的房子</h2><p>告訴我哪些條件最重要，我幫你找調整最少的方法。</p></div>'
+    return (f'<div class="fewer"><i></i><div><h2>暫時找不到完全符合的房子</h2><p>告訴我哪些條件最重要，我幫你找調整最少的方法。</p></div>'
             f'<a class="btn main" href="{e(href)}">幫我找更多選擇</a></div>')
 
 

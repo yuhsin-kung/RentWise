@@ -1,4 +1,5 @@
-"""行銷資料庫 data/marketing.db：匿名使用者、造訪、操作、表情統計、喜好、分群、RFM、實驗，共八張表。
+"""行銷資料庫 data/marketing.db：匿名使用者、造訪、操作、表情統計、喜好、分群、RFM、實驗，加上租屋偏好探索的四張（explore_ 開頭），共十二張表。
+租屋偏好探索是新版的實驗，和舊的看房模式（experiments、emotion_logs）分開存，不混在一起算。
 
 模擬和真人只由 users.source 區分，其他表都透過 user_id 找到來源，不會兩邊寫得不一樣。
 不存姓名、信箱、IP、照片或影片。
@@ -99,13 +100,63 @@ CREATE TABLE IF NOT EXISTS experiments (
   would_save INTEGER CHECK (would_save IN (0, 1)),
   detail TEXT                     -- 當下的租金、和行情差多少、設備，JSON。之後改價或下架也不變
 );
+CREATE TABLE IF NOT EXISTS explore_runs (
+  run_id INTEGER PRIMARY KEY,
+  session_id INTEGER NOT NULL REFERENCES sessions ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  finished_at TEXT,               -- 看到報告的時間，中途離開是空的
+  camera INTEGER NOT NULL CHECK (camera IN (0, 1)),
+  needs TEXT NOT NULL,            -- 房型、預算、地區、最重要的兩件事，JSON
+  seconds TEXT,                   -- 每一段花幾秒，JSON
+  swaps INTEGER,                  -- 換掉幾間照片看不出房間的
+  fits INTEGER CHECK (fits BETWEEN 1 AND 5),       -- 這份分析符合你的想法嗎，5 是非常符合
+  confirmed TEXT,                 -- 報告提醒的可能傾向，本人說符合或不符合，JSON
+  marks TEXT,                     -- 最後的條件，2 不能改、1 盡量保留、0 可以改，JSON
+  applied_at TEXT                 -- 套用偏好去找房的時間
+);
+CREATE TABLE IF NOT EXISTS explore_homes (
+  record_id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES explore_runs ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  listing_id INTEGER NOT NULL,
+  rent INTEGER NOT NULL, fair INTEGER NOT NULL, low INTEGER NOT NULL, high INTEGER NOT NULL,       -- 當下的開價、預估租金和行情範圍
+  liked INTEGER NOT NULL CHECK (liked BETWEEN 0 AND 2),        -- 只看照片：0 不喜歡、1 普通、2 喜歡
+  guess INTEGER NOT NULL,         -- 猜的房東開價，不是願付價格
+  want INTEGER NOT NULL CHECK (want BETWEEN 0 AND 2),          -- 知道開價和行情後：0 不考慮、1 再想想、2 會
+  recall TEXT,                    -- 回顧時說當時在想什麼
+  recall_why TEXT CHECK (recall_why IN ('change', 'random'))   -- 為什麼被抽到回顧：表情變最多、隨機
+);
+CREATE TABLE IF NOT EXISTS explore_duels (
+  record_id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES explore_runs ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  first TEXT NOT NULL, second TEXT NOT NULL,                   -- 比哪兩件事
+  left_id INTEGER NOT NULL, right_id INTEGER NOT NULL,
+  won TEXT,                       -- 選了哪一件事，兩間都不喜歡是空的
+  picked INTEGER,                 -- 選了哪一間
+  over_budget INTEGER NOT NULL CHECK (over_budget IN (0, 1)),  -- 1：比較貴的那間超出預算，問的是底線，不算偏好
+  again INTEGER NOT NULL CHECK (again IN (0, 1))               -- 1：同樣的取捨再問一次
+);
+CREATE TABLE IF NOT EXISTS explore_moods (
+  log_id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES explore_runs ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  listing_id INTEGER,             -- 記平常表情時是空的
+  stage TEXT NOT NULL CHECK (stage IN ('usual', 'photo', 'guess', 'reveal')),       -- reveal 是開價和行情一起揭曉，不能分開解讀
+  seconds REAL NOT NULL,
+  reads INTEGER NOT NULL,
+  angry REAL, disgust REAL, fear REAL, happy REAL, calm REAL, sad REAL, surprise REAL
+);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id, started_at);
 CREATE INDEX IF NOT EXISTS events_user ON events (user_id, at);
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id);
 CREATE INDEX IF NOT EXISTS events_listing ON events (listing_id);
 CREATE INDEX IF NOT EXISTS feedback_session ON feedback (session_id);
 """
-TABLES = ["users", "sessions", "events", "emotion_logs", "feedback", "customer_clusters", "rfm_scores", "experiments"]
+TABLES = ["users", "sessions", "events", "emotion_logs", "feedback", "customer_clusters", "rfm_scores", "experiments", "explore_runs", "explore_homes", "explore_duels", "explore_moods"]
 
 
 @contextmanager

@@ -95,3 +95,13 @@
   .st-key-flow [class*="st-key-flow_step_"], .st-key-flow [class*="st-key-flow_now_"] { flex-direction: column; align-items: flex-start; gap: 8px; } .st-key-flow [class*="st-key-flow_now_"] { padding: 20px; }
 }
 @media (max-width: 860px) { .way { grid-template-columns: minmax(0, 1fr); gap: 10px; } .way img { height: auto; aspect-ratio: 3 / 2; } }
+
+/* 你有多懂租？的鏡頭。只有記平常表情時看得到自己，看房時縮成一點，但要一直寫著鏡頭開著 */
+.st-key-explore_lens, .st-key-explore_usual { width: 100%; max-width: 1180px; margin: 0 auto; }
+.st-key-explore_lens { gap: 6px; } .st-key-explore_lens iframe { width: 1px; height: 1px !important; opacity: 0; }
+.st-key-explore_lens [data-testid="stElementContainer"]:has(iframe) { height: 1px; overflow: hidden; }
+[data-testid="stVerticalBlock"]:has(> * .st-key-explore_usual) .st-key-explore_lens iframe { width: 320px; height: 240px !important; border-radius: 16px; opacity: 1; }
+[data-testid="stVerticalBlock"]:has(> * .st-key-explore_usual) .st-key-explore_lens [data-testid="stElementContainer"]:has(iframe) { height: auto; }
+.st-key-explore_eye { gap: 14px; justify-content: flex-end; } .st-key-explore_eye p { font-size: 15px; color: var(--soft); }
+.st-key-explore_off button { min-height: 32px; padding: 0; } .st-key-explore_off button p { font-size: 15px; color: var(--main); text-decoration: underline; text-underline-offset: 4px; }
+.st-key-explore_usual { padding: 12px 0 60px; gap: 16px; } .stApp .st-key-explore_usual h1 { margin-bottom: 6px; font-size: 30px; line-height: 1.4; color: var(--main); }

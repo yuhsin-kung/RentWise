@@ -175,7 +175,7 @@ def test_whole_flow_and_back(homes):
 
 def test_few_homes_get_one_line(homes):
     html = page(open_app(district=["大安區"], want=["有電梯"]))
-    assert 'class="mini"' in html and 'class="ask"' not in html and "已調整條件" not in html
+    assert 'class="mini"' in html and 'class="fewer"' not in html and "已調整條件" not in html
     assert 'class="mini"' not in page(open_app(district=["大安區"], kind=["獨立套房"]))
 
 

@@ -727,8 +727,8 @@
 /* 找房健檢 */
 .stApp .btn { display: inline-block; padding: 9px 24px; border: 1px solid var(--main); border-radius: 99px; background: #fff; font-weight: 700; text-align: center; text-decoration: none; color: var(--main); }
 .stApp .btn:hover { background: #dfeaf3; } .stApp .btn.main { background: var(--main); color: #fff; } .stApp .btn.main:hover { background: #21406a; } .stApp .btn:focus-visible { outline: 3px solid #7ea3cd; outline-offset: 2px; }
-.ask { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 28px; align-items: center; margin: 10px 0 40px; padding: 28px 36px; border-radius: 20px; background: var(--pale); }
-.ask i, .mini i { display: block; width: 110px; height: 110px; background: var(--owl) center / contain no-repeat; } .stApp .ask h2 { font-size: 24px; line-height: 1.45; }
+.fewer { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 28px; align-items: center; margin: 10px 0 40px; padding: 28px 36px; border-radius: 20px; background: var(--pale); }
+.fewer i, .mini i { display: block; width: 110px; height: 110px; background: var(--owl) center / contain no-repeat; } .stApp .fewer h2 { font-size: 24px; line-height: 1.45; }
 .mini, .undo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 14px; padding: 10px 20px; border-radius: 14px; background: var(--pale); } .mini i { width: 34px; height: 34px; }
 .mini a, .undo a, .again { font-weight: 700; color: var(--main); text-underline-offset: 4px; } .undo > a { margin-left: auto; white-space: nowrap; } .undo p > span { margin-left: 20px; } .again { margin-left: 14px; font-weight: 400; }
 .undo s, .plans s { color: var(--soft); }
@@ -750,8 +750,14 @@
   .plans .val { display: grid; grid-template-columns: 96px 1fr; } .plans .name { display: block; color: var(--soft); } .plans > :not(.star) { padding-left: 0; padding-right: 0; } .plans img { height: 130px; } .plans .pics { padding-top: 14px; }
 }
 @media (max-width: 640px) {
-  .ask { grid-template-columns: 56px 1fr; gap: 14px; padding: 20px; } .ask i { width: 56px; height: 56px; } .stApp .ask h2 { font-size: 20px; } .ask .btn { grid-column: 1 / 3; }
+  .fewer { grid-template-columns: 56px 1fr; gap: 14px; padding: 20px; } .fewer i { width: 56px; height: 56px; } .stApp .fewer h2 { font-size: 20px; } .fewer .btn { grid-column: 1 / 3; }
   .undo p > span { display: block; margin: 0; } .undo > a { margin-left: 0; } .mini { flex-wrap: nowrap; padding: 10px 14px; } .mini i { flex: none; } .again { display: block; margin: 4px 0 0; }
   [class*="st-key-cond_"] { flex-direction: column; align-items: stretch; gap: 6px; } [class*="st-key-cond_"] > .stElementContainer:last-child { width: 100%; } .stApp .cond { grid-template-columns: 88px 1fr; }
   .go .btn { display: block; } .plans > .star { padding-left: 14px; padding-right: 14px; } .plans img { height: 76px; } .locks div { grid-template-columns: 1fr auto auto; gap: 10px; } .locks b { display: block; margin: 0; } .stApp .locks .btn { padding: 8px 12px; }
 }
+
+/* 個人推薦頁通往「你有多懂租？」的入口 */
+.stApp .explore-invite { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; max-width: 860px; margin: 4px auto 18px; padding: 14px 24px; border-radius: 18px; background: #fff; font-size: 16px; color: var(--ink) !important; text-decoration: none !important; }
+.explore-invite b { display: block; font-size: 19px; color: var(--main); }
+.explore-invite i { flex: none; padding: 8px 20px; border: 1px solid var(--main); border-radius: 99px; font-style: normal; font-weight: 700; color: var(--main); } .explore-invite:hover i { background: var(--pale); }
+@media (max-width: 640px) { .stApp .explore-invite { flex-direction: column; align-items: flex-start; padding: 14px 18px; } }

@@ -811,6 +811,8 @@ def match_page(df, bundle, updated):
                 st.query_params.pop(key, None)
 
     data, scores = quiz_data((store.version(APP_DB), len(df)), place, budget, tuple(only), aid, weights is not None, df, bundle["bands"])
+    if weights is None:
+        st.html(ui.explore_invite())
     quiz.show({**data, "start": 3 if weights else 1, "place": place, "short": transit.short(place).removesuffix("外雙溪校區"), "budget": budget, "weights": weights or list(advise.WEIGHTS.values()), "set": quiz.read_set(first("set")) if weights else [],
                "only": only, "aid": aid, "saved": list(favorites.saved()), "query": ui.link({k: v for k, v in here.items() if k not in ("id", "w", "set", "n")})[1:]}, done)
     if scores is not None:
@@ -1230,8 +1232,12 @@ def site():
             return
     card_actions(df)
     here, links = None if "id" in st.query_params else st.query_params.get("page", ""), page_links()
-    st.html(ui.nav(len(favorites.saved()), here, links))
-    if "id" in st.query_params:
+    st.html(ui.nav(len(favorites.saved()), "match" if here == "explore" else here, links))
+    if here == "explore":
+        from rentwise import explore_page
+        explore_page.page(df, everything)
+        st.html(ui.footer(updated))
+    elif "id" in st.query_params:
         text = st.query_params["id"]
         detail_page(everything, bundle, int(text) if text.isdecimal() and len(text) < 16 else None, updated)
     elif study and here == "mine":

@@ -42,7 +42,7 @@ def feeling(change):
 
 
 def progress(data):
-    """每位體驗者一列：自己點開幾間、看房模式看完幾間、有沒有開攝影機、推薦評了幾間、共要評幾間（中途有房源下架會變少，看最後一次）、三步是不是都完成。"""
+    """每位體驗者一列：自己點開幾間、看房模式看完幾間、有沒有玩完租屋偏好探索、有沒有開攝影機、推薦評了幾間、共要評幾間（中途有房源下架會變少，看最後一次）、三步是不是都完成。"""
     clicks = data["events"][data["events"]["action"] == "click"].groupby("user_id")["listing_id"].nunique()
     tests = details(data["experiments"])
     toured = tests[(tests["experiment"] == "price") & (tests["arm"] == STAGES[-1])].groupby("user_id")["listing_id"].nunique()
@@ -50,7 +50,9 @@ def progress(data):
     people = data["users"].sort_values("created_at")["user_id"]
     out = pd.DataFrame({"homes": clicks, "toured": toured, "rated": rated["listing_id"].nunique(), "of": rated["of"].last()}).reindex(people)
     out["homes"], out["toured"], out["rated"] = (out[c].fillna(0).astype(int) for c in ("homes", "toured", "rated"))
-    out["camera"] = out.index.isin(data["emotion_logs"]["user_id"])
+    runs, felt = data.get("explore_runs"), data.get("explore_moods")
+    out["explored"] = out.index.isin(runs.loc[runs["finished_at"].notna(), "user_id"]) if runs is not None else False
+    out["camera"] = out.index.isin(data["emotion_logs"]["user_id"]) | (out.index.isin(felt["user_id"]) if felt is not None else False)
     out["three"] = out.index.isin(tests.loc[tests["arm"] == "C", "user_id"])
     out["done"] = (out["rated"] > 0) & (out["rated"] >= pd.to_numeric(out["of"]).fillna(np.inf))
     return out

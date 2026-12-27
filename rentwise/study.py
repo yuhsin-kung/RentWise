@@ -179,7 +179,7 @@ def confirm_forget():
 
 def fresh():
     """換人或刪除後，頁面不能留著上一位的選擇。"""
-    for key in [k for k in st.session_state if str(k).startswith(("like_", "my_", "tour", "watch", "opened", "opens", "view_row", "cost_before", ASK, "until", "trial"))]:
+    for key in [k for k in st.session_state if str(k).startswith(("like_", "my_", "tour", "watch", "opened", "opens", "view_row", "cost_before", ASK, "until", "trial", "explore"))]:
         del st.session_state[key]
     st.query_params.clear()
 
@@ -220,7 +220,7 @@ def mine():
             return
         n = visitor.summary()
         at = datetime.fromisoformat(n["consent_at"]).strftime("%m/%d %H:%M 同意記錄") if n["consent_at"] else ""
-        rows = {"看過的房源": f"{n['homes']} 間", "搜尋": f"{n['searches']} 次", "收藏和比較": f"{n['kept']} 次", "試算、避雷、前往 591": f"{n['tools']} 次", "喜好評分": f"{n['ratings']} 個", "表情統計": f"{n['moods']} 間，沒有照片和影片"}
+        rows = {"看過的房源": f"{n['homes']} 間", "搜尋": f"{n['searches']} 次", "收藏和比較": f"{n['kept']} 次", "試算、避雷、前往 591": f"{n['tools']} 次", "租屋偏好探索": f"{n['explored']} 次", "喜好評分": f"{n['ratings']} 個", "表情統計": f"{n['moods']} 間，沒有照片和影片"}
         st.html(f'<h1 class="page">我的紀錄</h1><p>代號 {code}，{at}</p><dl>' + "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in rows.items()) + "</dl>")
         with st.container(key="mine_box"):
             if option("租屋偏好", told(visitor.likes()), "修改", "edit"):

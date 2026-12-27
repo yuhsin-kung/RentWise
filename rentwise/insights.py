@@ -18,7 +18,7 @@ FEWEST = 30         # 看過的房源比這少，比例不可靠，不列出來
 def load(source):
     """某個來源的全部資料。events 多了 day 欄。"""
     with marketing.connect() as db:
-        out = {t: marketing.read(db, t, source) for t in ("users", "events", "customer_clusters", "rfm_scores", "emotion_logs", "experiments")}
+        out = {t: marketing.read(db, t, source) for t in ("users", "events", "customer_clusters", "rfm_scores", "emotion_logs", "experiments", "explore_runs", "explore_moods")}
     at = pd.to_datetime(out["events"]["at"])
     out["events"] = out["events"].assign(at=at, day=at.dt.normalize())
     return out

@@ -7,6 +7,7 @@ import streamlit as st
 
 from rentwise import favorites, findings, marketing, paths, segments, store, study, suggest, tour, ui, visitor
 from rentwise.findings import NAMES, TOURED
+from rentwise.walk import SPEED
 
 
 def bar(count, label, page):
@@ -19,6 +20,20 @@ def mine():
     """(這位的進度, 全部紀錄)。"""
     kept = visitor.records()
     return findings.progress(kept).iloc[0], kept
+
+
+def played(now):
+    """第一步做完了沒。之前用看房模式做過的也算。"""
+    return bool(now["explored"]) or now["toured"] >= TOURED
+
+
+def wishes():
+    """自己設定的條件：最近一次在「你有多懂租？」填的，沒玩過就用租屋偏好。三種推薦都先用它篩。"""
+    likes, needs = visitor.likes(), visitor.explored()
+    if not needs:
+        return likes
+    says = needs["says"]
+    return {**likes, "budget": needs["budget"], "kinds": [needs["kind"]], "districts": needs["districts"], "max_walk_m": 10 * SPEED if "walk" in says else None, "needs": [x for k, x in (("lift", "電梯"), ("balc", "陽台")) if k in says]}
 
 
 def joined():
@@ -41,11 +56,11 @@ def flow():
     if not joined():
         return
     now, _ = mine()
-    done = [now["homes"] >= segments.FEWEST_HOMES, now["toured"] >= TOURED, bool(now["done"])]
-    said = [f"完成，看了 {now['homes']} 間", f"完成，{'有' if now['camera'] else '沒'}開攝影機", "完成"]
-    left = [f"目前看了 {now['homes']} 間" if now["homes"] else "", f"目前看完 {now['toured']} 間" if now["toured"] else "", f"目前評了 {now['rated']} 間" if now["rated"] else ""]
-    steps = [("照平常的方式找房", f"搜尋、點開房源，喜歡的就收藏。看滿 {segments.FEWEST_HOMES} 間就可以往下。", "去找房", ""),
-             (f"用看房模式看 {TOURED} 間", "先看照片，再看租金和行情。可以開攝影機，也可以不開。", "開始看房", "see"),
+    done = [played(now), now["homes"] >= segments.FEWEST_HOMES, bool(now["done"])]
+    said = [f"完成，{'有' if now['camera'] else '沒'}開鏡頭", f"完成，看了 {now['homes']} 間", "完成"]
+    left = ["", f"目前看了 {now['homes']} 間" if now["homes"] else "", f"目前評了 {now['rated']} 間" if now["rated"] else ""]
+    steps = [("你有多懂租？", "猜 6 間房的租金，再做 6 題二選一，最後拿到你的租屋分析報告。可以開鏡頭，也可以不開。", "開始挑戰", "explore"),
+             ("照平常的方式找房", f"從報告的條件開始找，點開房源，喜歡的就收藏。看滿 {segments.FEWEST_HOMES} 間就可以往下。", "去找房", ""),
              ("評推薦給你的房源", "用不同方式挑出來的，最多 9 間，順序打散。看完再告訴你哪間是怎麼挑的。", "接著評分" if now["rated"] else "開始評分", "rate")]
     current = done.index(False) if False in done else None
     with st.container(key="flow"):
@@ -69,7 +84,7 @@ def plan(df, everything, kept):
     if not (chosen := visitor.plan()):
         with st.spinner("正在挑選房源"):
             group = suggest.nearest_group(kept, marketing.homes()) if paths.MARKETING_DB.exists() else None
-            arms = suggest.pick(df, visitor.likes(), kept, visitor.seen(), group)
+            arms = suggest.pick(df, wishes(), kept, visitor.seen(), group)
         chosen = {"arms": arms, "homes": suggest.shuffled(arms)}
         visitor.save_plan(**chosen)
     return chosen | {"open": [n for n in chosen["homes"] if n in known]}
@@ -100,7 +115,7 @@ def rate(df, everything):
         joined()
         return
     now, kept = mine()
-    if now["homes"] < segments.FEWEST_HOMES or now["toured"] < TOURED:          # 前兩步沒做完，推薦沒有依據
+    if now["homes"] < segments.FEWEST_HOMES or not played(now):          # 前兩步沒做完，推薦沒有依據
         flow()
         return
     chosen = plan(df, everything, kept)

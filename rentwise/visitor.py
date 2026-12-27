@@ -214,6 +214,50 @@ def priced(stage, position, listing, liking, would_save=None, detail=None):
                                                            "would_save": None if would_save is None else int(would_save), "detail": _text(detail)}))
 
 
+# ---------- 租屋偏好探索 ----------
+
+def explore_start(needs, camera):
+    """開始一次探索，回傳編號；沒在記錄是 None。"""
+    return _save(lambda db, same: _put(db, "explore_runs", {**same, "camera": int(camera), "needs": _text(needs)}))
+
+
+def explore_add(table, run, **line):
+    """記一間、一題或一段表情。run 是 explore_start 給的編號。"""
+    if run:
+        return _save(lambda db, same: _put(db, table, {"run_id": run, "user_id": same["user_id"], **line}))
+
+
+def explore_felt(run, stage, kept, listing=None):
+    return explore_add("explore_moods", run, listing_id=_whole(listing), stage=stage, seconds=round(float(kept["seconds"]), 1), reads=int(kept["reads"]), **{c: round(float(v), 4) for c, v in zip(COLUMNS, kept["shares"])})
+
+
+def explore_recalled(run, position, said, why):
+    if run:
+        _save(lambda db, same: db.execute("UPDATE explore_homes SET recall = ?, recall_why = ? WHERE run_id = ? AND user_id = ? AND position = ?", (said, why, run, same["user_id"], position)).rowcount)
+
+
+def explore_update(run, done=False, applied=False, **values):
+    """更新這一次的結果。字典會存成 JSON；done 和 applied 只記第一次的時間。"""
+    if not run or not set(values) <= {"seconds", "swaps", "fits", "confirmed", "marks"}:
+        return
+    values = {k: _text(v) if isinstance(v, dict) else v for k, v in values.items()}
+
+    def write(db, same):
+        for name, when in (("finished_at", done), ("applied_at", applied)):
+            if when:
+                db.execute(f"UPDATE explore_runs SET {name} = COALESCE({name}, ?) WHERE run_id = ? AND user_id = ?", (same["at"], run, same["user_id"]))
+        if values:
+            db.execute(f"UPDATE explore_runs SET {', '.join(f'{k} = ?' for k in values)} WHERE run_id = ? AND user_id = ?", (*values.values(), run, same["user_id"]))
+    _save(write)
+
+
+def explored():
+    """最近一次玩完時填的需求，沒玩完過是 None。"""
+    with marketing.connect() as db:
+        line = db.execute("SELECT needs FROM explore_runs WHERE user_id = ? AND finished_at IS NOT NULL ORDER BY run_id DESC LIMIT 1", (who(),)).fetchone()
+    return line and json.loads(line[0])
+
+
 def _text(detail):
     return json.dumps(detail, ensure_ascii=False) if detail else None
 
@@ -239,7 +283,7 @@ def save_plan(arms, homes):
 def records():
     """這位的全部紀錄，每張表一個 DataFrame。"""
     with marketing.connect() as db:
-        return {t: pd.read_sql(f"SELECT * FROM {t} WHERE user_id = ?", db, params=[who()]) for t in ("users", "events", "feedback", "emotion_logs", "experiments")}
+        return {t: pd.read_sql(f"SELECT * FROM {t} WHERE user_id = ?", db, params=[who()]) for t in ("users", "events", "feedback", "emotion_logs", "experiments", "explore_runs", "explore_homes", "explore_duels", "explore_moods")}
 
 
 # ---------- 偏好和紀錄 ----------
@@ -264,7 +308,7 @@ def save_likes(identity=None, budget=None, districts=(), max_walk_m=None, needs=
 def seen():
     """已經知道租金的房源：點開過的，和實驗裡看過的。"""
     with marketing.connect() as db:
-        return {x for (x,) in db.execute("SELECT listing_id FROM events WHERE user_id = ? AND action = 'click' UNION SELECT listing_id FROM experiments WHERE user_id = ?", (who(), who()))}
+        return {x for (x,) in db.execute("SELECT listing_id FROM events WHERE user_id = :me AND action = 'click' UNION SELECT listing_id FROM experiments WHERE user_id = :me UNION SELECT listing_id FROM explore_homes WHERE user_id = :me UNION SELECT left_id FROM explore_duels WHERE user_id = :me UNION SELECT right_id FROM explore_duels WHERE user_id = :me", {"me": who()})}
 
 
 def summary():
@@ -278,4 +322,5 @@ def summary():
                 "kept": one("SELECT COUNT(*) FROM events WHERE action IN ('favorite', 'compare') AND user_id = ?"),
                 "tools": one("SELECT COUNT(*) FROM events WHERE action IN ('cost', 'risk', 'open_591') AND user_id = ?"),
                 "ratings": one("SELECT COUNT(*) FROM feedback WHERE user_id = ?") + one("SELECT COUNT(*) FROM (SELECT DISTINCT listing_id, CASE experiment WHEN 'price' THEN arm END, session_id FROM experiments WHERE user_id = ? AND liking IS NOT NULL)"),
-                "moods": one("SELECT COUNT(DISTINCT listing_id) FROM emotion_logs WHERE user_id = ?")}
+                "moods": one("SELECT COUNT(DISTINCT listing_id) FROM (SELECT listing_id, user_id FROM emotion_logs UNION ALL SELECT listing_id, user_id FROM explore_moods) WHERE user_id = ?"),
+                "explored": one("SELECT COUNT(*) FROM explore_runs WHERE finished_at IS NOT NULL AND user_id = ?")}
