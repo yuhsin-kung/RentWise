@@ -13,7 +13,7 @@ import unicodedata
 from rentwise import risk, roommates, subsidy
 from rentwise.clean import parse_electric
 
-SURE, GUESS, MINE, UNKNOWN = "寫明", "估算", "自填", "沒寫"
+SURE, GUESS, MINE, UNKNOWN = "寫明", "估算", "自填", "未列明"
 
 # 台電住宅累進電價（每月度數上限, 平常每度, 夏月每度），114 年 10 月 1 日起適用。
 # 官方電價表的網頁讀不到，數字取自兩個引用該表的網站並互相核對；調整後要更新。
@@ -131,7 +131,7 @@ def electricity(f, text, normal, summer, people):
     if field:
         return *costs, "依台電帳單計費", GUESS
     quote = written(f).get("electric_fee")
-    return *costs, f"房東寫「{quote}」，暫依台電電價估算" if quote else "未提供計費方式，暫依台電電價估算", GUESS
+    return *costs, f"刊登註明「{quote}」，暫依台電電價估算" if quote else "未提供計費方式，暫依台電電價估算", GUESS
 
 
 def water(f, text, people, tap=TAP):
@@ -183,7 +183,7 @@ def monthly(f, normal=NORMAL, summer=SUMMER, people=1, extra=0, tap=TAP, days=0,
     if wash:
         add("洗衣", wash * WASH, f"每月 {wash} 次，每次以 {WASH} 元估算", GUESS)
     if extra:
-        add("其他費用", extra, "依你填寫的金額計算", MINE)
+        add("其他費用", extra, "依填寫的金額計算", MINE)
     low, high = (sum(x[k] for x in lines) for k in ("normal", "summer"))
     average = (low * (12 - HOT_MONTHS) + high * HOT_MONTHS) / 12
     return {"lines": lines, "silent": silent, "normal": low, "summer": high, "average": average, "year": average * 12, "people": people, "grant": grant(f, people)}

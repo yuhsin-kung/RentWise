@@ -36,7 +36,7 @@ def test_missing_position_gives_nothing():
 def test_conclusion():
     rows = homes({}, {}, {})
     assert similar.compare(HOME, rows).endswith("開價最低") is False
-    assert similar.compare(HOME, rows).endswith("其中 2 間更便宜、1 間同價")
+    assert similar.compare(HOME, rows).endswith("其中 2 間租金較低、1 間同價")
     assert similar.compare({**HOME, "rent": 5000}, rows).endswith("開價最低")
     assert "房源較少" in similar.compare(HOME, rows.head(2))
 

@@ -25,6 +25,6 @@ def test_wrong_location_is_said_and_not_recommended():
     f = {"misplaced": True, "walk_m": None, "walk_station": None}
     assert ui.walk_text(f) == location.WRONG
     found = risk.analyze("近捷運，採光好", "套房", {**f, "metro": None})
-    assert any("地圖位置可能標錯" in x.title for x in found.findings)
+    assert any("地圖位置可能有誤" in x.title for x in found.findings)
     df = pd.DataFrame(dict(id=[1, 2], kind="雅房", social_housing=None, monthly=9000.0, deviation=0.0, misplaced=[True, False]))
     assert recommend.eligible(df, {"全部": (-.25,)})["id"].tolist() == [2]

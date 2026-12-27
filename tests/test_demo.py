@@ -173,7 +173,7 @@ def test_favourites_stay_with_the_visitor(demo, visitor, monkeypatch):
     assert not favorites.ready() and favorites.for_browser() is None and favorites.saved() == {}
     favorites.restore("[]")
     assert favorites.ready() and favorites.toggle(5, 9000, "雅房") is True
-    assert favorites.saved()[5]["title"] == "雅房" and favorites.saved()[5]["compared"]
+    assert favorites.saved()[5]["title"] == "雅房" and not favorites.saved()[5]["compared"]
     kept = favorites.for_browser()
     monkeypatch.setattr(favorites.st, "session_state", {})          # 另一位訪客
     assert favorites.saved() == {}
@@ -196,7 +196,7 @@ def test_restore_keeps_the_limits(visitor):
 
 
 def test_saved_page_waits_for_the_browser(demo):
-    assert "正在讀取你的收藏" in everything(open_app(page="saved"))
+    assert "正在載入收藏清單" in everything(open_app(page="saved"))
 
 
 # ---------- 入口 ----------

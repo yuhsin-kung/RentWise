@@ -97,7 +97,7 @@ def test_shared_flat_says_the_grant_is_separate():
     from rentwise import compare, ui
     flat = home(kind="整層住家", rent=30000, subsidy="可申請租補", description="可租補")
     month = costs.monthly(flat, people=3)
-    assert month["grant"] == 0 and "合租時須個別計算補貼金額" in ui.cost_box(flat, month, costs.move_in(flat, 3))
+    assert month["grant"] == 0 and "合租者須個別計算補貼金額" in ui.cost_box(flat, month, costs.move_in(flat, 3))
     groups, _ = compare.table([flat, home()], [None] * 2, [[]] * 2, {"people": 3})
     assert dict(groups[0][1])["扣除全額租補後"][0]["text"] == "需另計"
     assert dict(groups[0][1])["每月預估約"][0]["text"].startswith("每人 ")
@@ -149,6 +149,6 @@ def test_cost_box_says_where_each_amount_comes_from():
     f = home()
     month = costs.monthly(f, days=5)
     html = ui.cost_box(f, month, costs.move_in(f), 10000)
-    assert "conic-gradient" in html and "是刊登寫的" in html and "是你自己填的" in html and "比你的預算 10,000 元多" in html
+    assert "conic-gradient" in html and "為刊登列明的費用" in html and "為自行填寫的費用" in html and "每月預算為 10,000 元，預估支出超出" in html
     assert all(f">{x}</b>" in html for x in ("刊登", "估算", "自填"))
-    assert "在你的預算 99,000 元以內" in ui.cost_box(f, month, costs.move_in(f), 99000) and "你的預算" not in ui.cost_box(f, month, costs.move_in(f))
+    assert "每月支出未超過預算 99,000 元" in ui.cost_box(f, month, costs.move_in(f), 99000) and "超過預算" not in ui.cost_box(f, month, costs.move_in(f))

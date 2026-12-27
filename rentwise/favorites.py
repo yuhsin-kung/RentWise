@@ -107,13 +107,13 @@ def _room(db):
 
 
 def toggle(number, rent=None, title=None):
-    """收藏或取消。新收藏的會自動放進比較，直到放滿。"""
+    """收藏或取消。收藏只是留著以後看；要比較的另外按「加入比較」。"""
     number = int(number)        # 表格裡取出來的是 numpy 整數，SQLite 不收
     rent = None if rent is None or rent != rent else int(rent)
     with _open() as db:
         if db.execute("DELETE FROM favorites WHERE id = ?", (number,)).rowcount:
             return False
-        db.execute("INSERT INTO favorites VALUES (?, ?, ?, ?, ?)", (number, datetime.now().isoformat(), rent, title, _room(db)))
+        db.execute("INSERT INTO favorites VALUES (?, ?, ?, ?, ?)", (number, datetime.now().isoformat(), rent, title, 0))
         return True
 
 
@@ -142,7 +142,6 @@ def add_to_compare(number, rent=None, title=None):
             if not _room(db):
                 return FULL
         toggle(number, rent, title)
-        return None
     return toggle_compare(number)
 
 

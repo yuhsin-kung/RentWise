@@ -16,7 +16,7 @@ def test_points_are_coloured_against_similar_homes_and_skip_missing_places():
     df = frame([{"below_market": True}, {"above_market": True}, {}, {"predicted_rent": None}, {"social_housing": CONFIRMED}, {"after_subsidy": True}, {"lat": None, "lng": None}])
     data = json.loads(json.dumps(rent_map.payload(df, None, ["大安區"])))
     assert [x[4] for x in data["points"]] == [1, 2, 0, 3, 3, 3] and data["center"] is None and [a["name"] for a in data["areas"]] == ["大安區"]
-    assert "1 間房源缺少座標" in rent_map.explain(None, 1) and "缺少座標" not in rent_map.explain(None, 0) and "直線距離" not in rent_map.explain(None, 0)
+    assert "1 間房源因缺少座標" in rent_map.explain(None, 1) and "缺少座標" not in rent_map.explain(None, 0) and "直線距離" not in rent_map.explain(None, 0)
 
 
 def test_radius_matches_the_distance_and_the_commute_estimate():
@@ -24,7 +24,7 @@ def test_radius_matches_the_distance_and_the_commute_estimate():
     data = rent_map.payload(frame([{}]), place)
     lat, lng = data["center"]["at"]
     assert data["center"]["name"] == "台大" and not data["areas"] and "直線距離" in rent_map.explain(place, 0) and data["center"]["rings"] == [["1.5 公里", 1500]]
-    assert rent_map.far(1.5) == "走路約 25 分鐘" and rent_map.far(5) == "公車或騎車約 35 分鐘"
+    assert rent_map.far(1.5) == "步行約 25 分鐘" and rent_map.far(5) == "公車或騎車約 35 分鐘"
     for minutes, meters in [(5, 300), (10, 590)]:
         edge = pd.DataFrame({"lat": [lat - meters / 111320], "lng": [lng], "walk_m": [None], "walk_station": [None]})
         assert abs(transit.commute(edge, place)["commute"][0] - minutes) <= 1 and abs(rent_map.away(edge, place)[0] * 1000 - meters) < 10
@@ -65,7 +65,7 @@ def test_around_marks_the_home_the_station_and_the_school():
     f = dict(lat=25.014, lng=121.527, walk_station="台電大樓", walk_m=800.0, commute=16.0, commute_how="公車或 YouBike")
     school = next(x for x in rent_map.transit.SCHOOLS if x.startswith("台大（"))
     marks = rent_map.around(f, school)
-    assert [(x["kind"], x["name"], x["note"]) for x in marks] == [("this", "這間", ""), ("stop", "台電大樓站", "走路 10 分鐘"), ("goal", "台大", "約 16 分鐘")]
+    assert [(x["kind"], x["name"], x["note"]) for x in marks] == [("this", "這間", ""), ("stop", "台電大樓站", "步行 10 分鐘"), ("goal", "台大", "約 16 分鐘")]
     assert [x["kind"] for x in rent_map.around(f, "捷運台電大樓站")] == ["this", "stop"]           # 目的地就是最近的站，不標兩次
     assert [x["kind"] for x in rent_map.around({**f, "walk_station": None, "walk_m": None})] == ["this"]
     assert rent_map.around({**f, "misplaced": True}) == rent_map.around({**f, "lat": None}) == []

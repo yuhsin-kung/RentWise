@@ -60,7 +60,7 @@ def figures(table, today, clock, total):
     for event, name in (("posted", "今天刊登"), ("gone", "今天下架"), ("cut", "今天降價")):
         days = by_day(table, event, today)
         out += f"<p>{name}<b>{number(days.iloc[-1])}<small>間</small></b></p>"
-    return f'<div class="figures">{out}<p>目前刊登<b>{number(total)}<small>間</small></b></p></div><p class="note">今天的數字算到 {e(clock)}，還會增加。</p>'
+    return f'<div class="figures">{out}<p>目前刊登<b>{number(total)}<small>間</small></b></p></div><p class="note">今日統計截至 {e(clock)}，數據仍會更新。</p>'
 
 
 def days_chart(table, today):

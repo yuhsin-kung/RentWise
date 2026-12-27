@@ -142,12 +142,12 @@ NO_WINDOW = r"(?:無|沒有?)(?:對外)?窗(?!簾|口)|對內窗|假窗"
 
 RULES = [
     ("rooftop", "房屋結構", "頂樓加蓋", SURE, HIGH, r"頂樓?加蓋|頂[\"”“]?加|頂層加蓋|頂樓增建", r"上一層|樓上|上面",
-     "多屬違建，夏天悶熱，也有消防與拆除風險；115 年起新申請的租金補貼不受理違建。", "",
+     "此類住宅多屬違建，夏季室內溫度可能較高，並有消防安全及拆除風險。自 115 年起，違建不受理租金補貼新申請。", "",
      "建議確認房屋是否列為違建、是否收到拆除通知，並在租約中約定拆除時的退租與退費方式。"),
     ("rooftop_maybe", "房屋結構", "可能有加蓋或增建", MAYBE, MID, r"加蓋|增建|違建", r"頂樓?加蓋|頂加|頂層加蓋|頂樓增建|車棚|雨遮",
      "增建空間可能不在權狀內。", "", "建議對照房屋權狀，確認承租空間是否在登記範圍內。"),
     ("basement", "房屋結構", "地下室房間", SURE, HIGH, r"地下室?(?:套房|雅房|房間)|半地下", None,
-     "通風、採光和逃生都要特別確認。", "", "看房時留意霉味、牆角水痕和通風，並走一次逃生路線。"),
+     "請特別留意通風、採光與逃生動線。", "", "看房時留意霉味、牆角水痕和通風，並走一次逃生路線。"),
     ("thin_wall", "房屋結構", "木板或輕隔間", SURE, MID, r"木板隔|木隔間|木板間|夾板隔|輕隔間|石膏板隔|矽酸鈣板隔", r"視覺|格櫃",
      "隔音與防火效果可能因隔間材質而異。", "", "看房時可輕敲牆面，並留意是否聽得到隔壁的談話聲。"),
     ("no_window", "居住環境", "沒有對外窗", SURE, HIGH,
@@ -158,14 +158,14 @@ RULES = [
     ("unnatural_death", "居住環境", "提到非自然身故", SURE, HIGH, r"凶宅|兇宅|非自然身故", r"無|非(?:凶|兇)|沒有|不是|保障|把關|調查|警示|保證|排除|過濾|海砂|輻射", "",
      "", "建議簽約前先了解實際情況，並將確認結果記載於租約中。"),
     ("west_sun", "居住環境", "西曬", SURE, LOW, r"西曬", r"不|防|隔絕|避免|無", "夏天下午較熱，冷氣費可能增加。", "",
-     "盡量選下午看房，實際感受室溫。"),
+     "建議於下午看房，確認室內溫度是否合適。"),
     ("noise", "居住環境", "可能有噪音", MAYBE, LOW,
      r"臨大?馬路|大馬路[邊旁]|(?:鄰|臨|近|旁|面)(?:高架|鐵路|鐵道|宮廟|加油站|機場)|(?:樓下|旁邊|隔壁)[^\n,。]{0,4}(?:夜市|酒吧|KTV|餐廳|小吃)", r"安靜|不臨|非臨|不吵|隔音|機場(?:捷運|線)",
      "", "", "可在晚間或假日再訪，了解不同時段的噪音情況。"),
     ("construction", "居住環境", "附近或屋內正在施工", MAYBE, LOW, r"(?:施工|整修|裝修|裝潢)中(?!檔|古)", None, "", "",
      "建議在租約中註明預計完工日，以及延後入住時的處理方式。"),
     ("public_electric", "額外費用", "另收公共電費", SURE, MID, r"(?:公共|公用)(?:用)?電費?[^\n,。]{0,14}(?:\d|分攤|另計|均分)|共用電[^\n,。]{0,8}\d", None,
-     "", LAW["public_electric"], "看電費單有沒有列出公共分攤，沒有就不該另外收。"),
+     "", LAW["public_electric"], "請確認電費單是否列有公共電費分攤項目。若未列出，不應另行收取。"),
     ("ac_electric", "額外費用", "冷氣電費另外計算", SURE, MID, r"冷氣[^\n,。]{0,3}(?:電?費)?(?:另計|另外|單獨計|獨立計)", None,
      "", LAW["electric"], "可請房東提供最近一期電費單，核對每度平均電價和冷氣的收費標準。"),
     ("cleaning", "額外費用", "退租清潔費", SURE, LOW, r"(?:退租|退房|搬離|一次性)[^\n,。]{0,6}清潔費|清潔費[^\n,。]{0,8}(?:一次|退租|簽約)", r"租金(?:已)?包?含",
@@ -177,15 +177,15 @@ RULES = [
     ("lump_sum", "租約條件", "可能需一次預付數月租金", MAYBE, MID, r"\d\s*(?:元)?\s*/\s*(?:一)?學期|(?:季|半年|年|學期)繳", r"優惠|折|省|可月繳", "若提前退租，剩餘租金的退還方式可能有爭議。", "",
      "可先詢問能否按月繳租。若須一次付清，建議在租約中約定提前退租的退費方式。"),
     ("shared_washer", "房屋設備", "共用或投幣式洗衣機", SURE, LOW, r"(?:共用|公用|共洗)[^\n,。、]{0,6}洗|洗衣機?[^\n,。、]{0,6}(?:共用|公用|投幣|共洗)|投幣式?洗", r"(?:不|無)(?:用|必|需|須)?[^\n]{0,8}共用", "", "",
-     "看房時可留意洗衣機的數量與清潔狀況，若需付費，記得計入每月支出。"),
+     "請確認洗衣機數量及清潔狀況。若須付費，請將洗衣費計入每月支出。"),
     ("shared_bath", "房屋設備", "衛浴共用", SURE, LOW, r"(?:共用|公用|共享)[^\n,。]{0,4}(?:衛浴|浴室|廁所|衛生間)|(?:衛浴|浴室|廁所)[^\n,。]{0,3}(?:共用|公用)", r"不(?:用|必|需|須)?[^\n]{0,8}(?:共用|公用)|不必擔心", "", "",
      "看房時留意衛浴的清潔和共用人數。"),
     ("stairs", "房屋設備", "可能沒有電梯", MAYBE, MID, r"爬樓梯|無電梯|沒有?電梯|需?要?爬樓|步行上樓|當運動|(?<!公寓)步梯", r"免爬|不用爬|不必爬|免步梯", "", "",
      "看房時可走一次樓梯，評估搬家及平時提重物是否方便。"),
-    ("no_cook", "居住限制", "不能開伙", SURE, INFO, BAN + GAP + r"{0,2}(?:開伙|煮飯|炊煮|炊|烹飪|烹煮)|開伙\s*[:：】]\s*(?:不|禁|無|否|x|X)", r"也沒問題|可簡|簡炊|(?:不用|不必)開伙", "", "",
+    ("no_cook", "居住限制", "不可開伙", SURE, INFO, BAN + GAP + r"{0,2}(?:開伙|煮飯|炊煮|炊|烹飪|烹煮)|開伙\s*[:：】]\s*(?:不|禁|無|否|x|X)", r"也沒問題|可簡|簡炊|(?:不用|不必)開伙", "", "",
      "各房源對電鍋、電磁爐的使用規定不同，建議簽約前先確認。"),
-    ("no_flame", "居住限制", "不能用明火", SURE, INFO, BAN + GAP + r"{0,3}明火", None, "", "", "各房源對電鍋、電磁爐的使用規定不同，建議簽約前先確認。"),
-    ("no_pet", "居住限制", "不能養寵物", SURE, INFO, r"禁養|" + BAN + GAP + r"{0,3}(?:寵|貓|狗|動物)|寵物?\s*[:：】]\s*(?:不|禁|無|否|x|X)", r"(?<!不)可養?[貓狗寵]|僅可|友善|第五間", "", "", ""),
+    ("no_flame", "居住限制", "禁止使用明火", SURE, INFO, BAN + GAP + r"{0,3}明火", None, "", "", "各房源對電鍋、電磁爐的使用規定不同，建議簽約前先確認。"),
+    ("no_pet", "居住限制", "不可飼養寵物", SURE, INFO, r"禁養|" + BAN + GAP + r"{0,3}(?:寵|貓|狗|動物)|寵物?\s*[:：】]\s*(?:不|禁|無|否|x|X)", r"(?<!不)可養?[貓狗寵]|僅可|友善|第五間", "", "", ""),
     ("female_only", "居住限制", "限女性", SURE, INFO, r"限女|女性專屬|只租女|女生?專用|僅限女", None, "", "", ""),
     ("male_only", "居住限制", "限男性", SURE, INFO, r"限男(?!女)|只租男|僅限男(?!女)", None, "", "", ""),
     ("one_person", "居住限制", "限一人入住", SURE, INFO, r"限(?:單|一|1)人|限單身|(?:限|僅)[^\n,。]{0,3}(?:一|1)人(?:居?住|入住)", None, "", "", "建議先確認租約對訪客留宿的規定。"),
@@ -204,7 +204,7 @@ RULES = [
      r"(?:先|需|須)(?:匯款?|付訂|付定|轉帳)[^\n。]{0,8}(?:才|再|後)[^\n。]{0,5}看|(?:看|賞)[房屋]?(?:之)?前[^\n。]{0,8}(?:匯|轉帳|付|繳)[^\n。]{0,8}(?:款|訂|定|保證金|費|元)"
      r"|(?:匯款|轉帳|(?:付|繳|收)[^\n。,]{0,4}(?:訂金|定金|保證金))[^\n。]{0,6}(?:才|再|後)[^\n。]{0,5}(?:看|賞)[房屋]",
      r"詐騙|勿|切記|小心|不[需用必須要會得接收]|無[需須]|毋須|免[付匯繳先]|別[先付匯]|若有人|如有人|前或|任何",
-     "還沒看房就要求付款是常見的詐騙手法。", "", "在實地看房並核對出租人身分與房屋權狀前，請勿付款。"),
+     "要求在看房前付款是常見的詐騙手法。", "", "在實地看房並核對出租人身分與房屋權狀前，請勿付款。"),
     ("penalty", "租約條件", "提到違約金或提前解約", SURE, LOW, r"違約金|提前(?:解約|退租|終止)|(?<![抵磁])扣(?:除)?押金", None, "", "",
      "建議確認提前退租須提前多久通知，以及可能產生的違約金。"),
 ]
@@ -258,7 +258,7 @@ def service_fee_finding(text, f):
     """仲介服務費：以 591 的固定欄位為準，沒有欄位（屋主、代理人）才看描述。"""
     field, rent = known(f, "service_fee"), known(f, "rent")
     said, free = agent_fee(text), fee_is_free(text)
-    tip = "把服務費算進入住初期的準備金，簽約成立才付。"
+    tip = "請將服務費計入入住初期費用，待租約成立後再支付。"
     source = f"服務費：{field}"
     if field and "不收" in field:
         return said and Finding("agent_fee", "額外費用", "服務費資訊不一致", MAYBE, LOW, said, "系統比對",
@@ -297,9 +297,9 @@ def field_findings(f):
         add("stairs", "房屋設備", f"無電梯，需走樓梯至 {int(floor)} 樓", SURE, MID, quote=f"電梯：無；樓層：{f.get('floor')}",
             tip="看房時可走一次樓梯，並詢問搬家公司是否依樓層加收費用。")
     if known(f, "can_cook") == 0:
-        add("no_cook", "居住限制", "不能開伙", SURE, INFO, quote=f"開伙：{f.get('cooking')}", tip=_rule("no_cook")[9])
+        add("no_cook", "居住限制", "不可開伙", SURE, INFO, quote=f"開伙：{f.get('cooking')}", tip=_rule("no_cook")[9])
     if known(f, "can_pet") == 0:
-        add("no_pet", "居住限制", "不能養寵物", SURE, INFO, quote=f"養寵物：{f.get('pets')}")
+        add("no_pet", "居住限制", "不可飼養寵物", SURE, INFO, quote=f"養寵物：{f.get('pets')}")
     lease = known(f, "min_lease_months")
     if lease and lease >= 24:
         add("long_lease", "租約條件", f"最短租期為 {int(lease // 12)} 年", SURE, MID, quote=f"最短租期：{f.get('min_lease')}",
@@ -309,7 +309,7 @@ def field_findings(f):
         lacking = [n for k, n in (("has_ac", "冷氣"), ("has_bed", "床"), ("has_wardrobe", "衣櫃"),
                                   ("has_washer", "洗衣機"), ("has_heater", "熱水器")) if known(f, k) == 0]
         if lacking:
-            add("lacking", "房屋設備", "沒有列出：" + "、".join(lacking), MAYBE, MID if len(lacking) >= 3 else LOW,
+            add("lacking", "房屋設備", "未列明：" + "、".join(lacking), MAYBE, MID if len(lacking) >= 3 else LOW,
                 quote="提供設備：" + (f.get("equipment") or "未填"), tip="看房時可逐項核對設備，若有缺少，建議在租約中註明由誰補齊。")
     return out
 
@@ -326,7 +326,7 @@ def conflicts(text, f, title=""):
     floor = known(f, "floor_no")
     lift = search(text, r"有電梯|免爬樓?梯?(?!高)|電梯(?:大樓|套房|華廈|兩房|三房)", r"無電梯|沒有?電梯", deny=False)
     if lift and known(f, "has_elevator") == 0 and floor and floor >= 3:
-        add("lift_conflict", f"房源描述提到無須爬樓梯，欄位則標示為 {int(floor)} 樓且無電梯", lift, "電梯有無會影響租金行情，議價前先核對。")
+        add("lift_conflict", f"房源描述提到無須爬樓梯，欄位則標示為 {int(floor)} 樓且無電梯", lift, "有無電梯會影響租金行情，建議在議價前確認。")
     cook = search(text, r"(?<!不)可[以簡]?(?:開伙|炊|煮飯)")
     if cook and known(f, "can_cook") == 0:
         add("cook_conflict", "房源描述提到可開伙，欄位則標示不可開伙", cook, "建議在租約中列明可使用的爐具，例如瓦斯爐或電磁爐。", LOW)
@@ -343,11 +343,11 @@ def conflicts(text, f, title=""):
             add("rent_conflict", f"描述寫月租 {amount:,} 元，欄位是 {int(rent):,} 元", clause_at(text, m.start(), m.end()),
                 "建議確認價差是否包含其他費用，並核對租約上的月租金。")
     if mismatch := kind_mismatch(known(f, "kind"), title, known(f, "bedrooms"), known(f, "ping")):
-        add("kind_conflict", mismatch, title or f"坪數：{f.get('ping')}；格局：{f.get('layout')}", "租約寫明承租範圍是整間還是單一房間，並註明衛浴是否共用。")
+        add("kind_conflict", mismatch, title or f"坪數：{f.get('ping')}；格局：{f.get('layout')}", "請在租約中載明承租範圍為整戶或單一房間，並註明衛浴是否共用。")
     elif known(f, "kind") in ("獨立套房", "分租套房"):
         room = search(text, r"(?:雅房|房)[^\n,。]{0,4}(?:共用|共享)[^\n,。]{0,3}衛浴|共用一?間?衛浴|樓?雅房\d?間?(?:出租|招租)|^[^\n]{0,12}(?<!套)雅房", r"\d套|套房|套雅|不")
         if room:
-            add("kind_conflict", f"欄位標示為{f['kind']}，但房源描述較接近雅房", room, "看房時確認衛浴是否共用，再和同房型比價。")
+            add("kind_conflict", f"欄位標示為{f['kind']}，但房源描述較接近雅房", room, "看房時請確認衛浴是否共用，再與相同房型比較租金。")
     # 步行約每分鐘 80 公尺；超過說法很多才提醒。有實際路程就用路程，否則用直線距離（至少要走這麼遠）
     # 只看明確在講捷運的句子；YouBike、公車站，以及還沒通車的路線都不算
     m = next((m for p in (r"(?:捷運|站)[^\n,。\d]{0,8}(\d{1,2})\s*分", r"(\d{1,2})\s*分鐘?[^\n,。\d]{0,4}(?:到|至)?[^\n,。\d]{0,6}捷運")
@@ -361,12 +361,12 @@ def conflicts(text, f, title=""):
         if actual > claimed * 1.6 + 1:
             add("metro_conflict", f"房源描述提到前往捷運站需 {claimed} 分鐘，" + (f"依道路估算，距離約 {int(distance)} 公尺，步行約需 {actual:.0f} 分鐘" if walk
                                                      else f"直線距離約 {int(distance)} 公尺，估計步行至少需 {actual:.0f} 分鐘"),
-                clause_at(text, m.start(), m.end()), "看房時從捷運站實際走一次。", LOW)
+                clause_at(text, m.start(), m.end()), "建議看房時從捷運站步行至房源，確認實際所需時間。", LOW)
     elif walk and walk > 1200 and (near := search(text, r"(?<![最附])近捷運|捷運(?:宅|旁|共構)", NOT_WALK_TO_METRO)):
         add("metro_conflict", f"房源標示近捷運，步行至最近的{f.get('walk_station')}站約需 {walk / 80:.0f} 分鐘", near,
             "建議多預留通勤時間，也可查看附近的公車站與 YouBike 站點。", LOW)
     elif distance is None and "metro" in f and (near := search(text, r"近捷運|捷運(?:宅|旁|共構)")):
-        add("metro_unknown", "房源標示近捷運，但地圖位置可能標錯，無法確認" if f.get("misplaced") else "房源標示近捷運，但 591 未列出鄰近的捷運站", near, "先用地圖查最近的捷運站和步行時間。", LOW)
+        add("metro_unknown", "刊登標示鄰近捷運站，但地圖位置可能有誤，無法確認實際距離" if f.get("misplaced") else "房源標示近捷運，但 591 未列出鄰近的捷運站", near, "請透過地圖查詢最近的捷運站與步行時間。", LOW)
     return out
 
 
@@ -377,7 +377,7 @@ def missing_items(text, f, keys):
         ("management", "管理費", r"管理費", ("management_fee", "includes_management"), "建議在租約中註明管理費是否另計及收費金額。"),
         ("deposit", "押金", r"押金|押[一二兩\d]", ("deposit",), "押金不得超過 2 個月租金，建議在租約中註明退還時間。"),
         ("lease", "最短租期", r"租期|一年約|最短|短租|年約", ("min_lease",), "建議在租約中註明最短租期及提前解約條件。"),
-        ("window", "是否有對外窗", r"窗(?!簾)", ("has_window",), "看房時確認窗戶打得開，而且通到戶外，不是對著室內或天井。"),
+        ("window", "是否有對外窗", r"窗(?!簾)", ("has_window",), "請確認窗戶可正常開啟，且直接面向戶外，而非室內或天井。"),
         ("partition", "隔間材質", r"隔間|水泥|磚牆|RC|鋼筋", (), "看房時可輕敲牆面，並留意是否聽得到隔壁的談話聲。"),
         ("lift", "是否有電梯", r"電梯|爬|步梯|樓梯|1\s*(?:F|樓)|一樓", ("has_elevator",), "看房時可走一次樓梯，評估搬家及平時提重物是否方便。"),
     ]
@@ -454,12 +454,12 @@ def analyze(description, title="", fields=None, price_rating=None):
             if key == "stairs" and re.search(r"(?:無|沒有?)電梯", quote):
                 name, level = "沒有電梯", SURE
             if key == "no_window" and not re.search(NO_WINDOW, quote):       # 有窗，只是面向走道；不知道有沒有另一扇
-                name, level = "窗戶可能沒有對外", MAYBE
-                note, tip = "窗戶面向走道或室內，採光與通風可能受限。", "建議確認有沒有其他對外窗，並留意通風和霉味。"
+                name, level = "窗戶可能未直接面向戶外", MAYBE
+                note, tip = "窗戶面向走道或室內，採光與通風可能受限。", "建議確認是否另有對外窗，並留意通風狀況及霉味。"
             if key == "no_subsidy" and ("rooftop" in keys or re.search(r"頂樓?加|115年|資格|工業|商登|政府", quote)):
                 # 房子不符資格和房東禁止申請是兩回事
                 category, severity, law = "租約條件", MID, ""
-                note = "可能是房子本身不符合補貼條件（例如違建從 115 年起不能新申請），實際負擔會比較高。"
+                note = "房屋可能不符合補貼資格，實際租金負擔可能較高。例如自 115 年起，違建不受理租金補貼新申請。"
             add(Finding(key, category, name, level, severity, quote, note=note, law=law, tip=tip))
 
     if quote := after_subsidy(text, known(f, "rent")):

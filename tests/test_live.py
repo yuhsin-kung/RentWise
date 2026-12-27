@@ -166,7 +166,7 @@ def test_wrong_key_keeps_the_invented_listings(source, monkeypatch, capsys):
 def test_wording_follows_the_data(monkeypatch):
     monkeypatch.setattr(paths, "DEMO", True)
     monkeypatch.setattr(paths, "FAKE", False)
-    assert ui.e("591 欄位") == "591 欄位" and "不是 591 官方網站" in ui.footer("今天")
+    assert ui.e("591 欄位") == "591 欄位" and "並非 591 官方網站" in ui.footer("今天")
     monkeypatch.setattr(paths, "FAKE", True)
     assert ui.e("591 欄位") == "刊登欄位" and "虛構" in ui.footer("今天")
     monkeypatch.setattr(risk_ai, "dotenv_values", lambda *a: {"GEMINI_API_KEY": "本機"})

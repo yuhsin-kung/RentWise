@@ -46,7 +46,7 @@ def away(df, place):
 def far(near):
     """半徑旁邊的說明：走過去大約多久，和通勤時間用同一個算法。"""
     meters = near * 1000 * transit.DETOUR
-    return f"走路約 {meters / SPEED:.0f} 分鐘" if near <= WALKABLE else f"公車或騎車約 {float(transit.leg(meters)):.0f} 分鐘"
+    return f"步行約 {meters / SPEED:.0f} 分鐘" if near <= WALKABLE else f"公車或騎車約 {float(transit.leg(meters)):.0f} 分鐘"
 
 
 def payload(found, place=None, chosen=(), near=NEAR):
@@ -80,7 +80,7 @@ def around(f, place=None):
     known, marks = transit.places(), [{"at": [float(f["lat"]), float(f["lng"])], "name": "這間", "note": "", "kind": "this"}]
     station = f"捷運{(f.get('walk_station') or '').removesuffix('站')}站"
     if station in known and f.get("walk_m") is not None:
-        marks.append({"at": list(known[station]), "name": station.removeprefix("捷運"), "note": f"走路 {max(1, round(f['walk_m'] / SPEED))} 分鐘", "kind": "stop"})
+        marks.append({"at": list(known[station]), "name": station.removeprefix("捷運"), "note": f"步行 {max(1, round(f['walk_m'] / SPEED))} 分鐘", "kind": "stop"})
     if place in known and place != station and f.get("commute") is not None:
         marks.append({"at": list(known[place]), "name": transit.short(place).removeprefix("捷運").removesuffix("外雙溪校區"), "note": f"約 {f['commute']:.0f} 分鐘", "kind": "goal"})
     return marks
@@ -98,6 +98,6 @@ def show_home(marks):
 
 
 def explain(place, missing):
-    text = "範圍是直線距離，走路和騎車時間是估算的。" if place else ""
-    text += "顏色是和條件相近的房源比較。位置依刊登資訊標示，實際地址可能略有不同。"
-    return text + (f"另有 {missing:,} 間房源缺少座標或位置可能標錯，未顯示在地圖上。" if missing else "")
+    text = "搜尋範圍以直線距離計算，步行與騎乘時間為估算值。" if place else ""
+    text += "顏色代表開價與相似房源租金的差異。位置依刊登資訊標示，實際地址可能略有不同。"
+    return text + (f"另有 {missing:,} 間房源因缺少座標或位置資訊可能有誤，未顯示於地圖上。" if missing else "")

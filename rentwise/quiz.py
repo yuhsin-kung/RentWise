@@ -13,7 +13,7 @@ AID = "可租補"
 NEEDS = {AID: "可申請租補", **{x: x for x in ("可開伙", "可養寵物", "有電梯", "有陽台", "有洗衣機", "有對外窗")}}       # 畫面上的字 → store.WANTS
 CHOICES = [*NEEDS, *store.KINDS]
 NAMES = ["省錢", "通勤近", "空間大", "設備齊", "少踩雷"]        # 五項比重在畫面上的名字，和 match.js 一樣
-HOW = {"步行": "走路", "捷運": "搭捷運"}
+HOW = {"步行": "步行", "捷運": "搭捷運"}
 
 
 def read_weights(text):
@@ -67,8 +67,8 @@ def misses(f, score, place):
     words = {"近捷運": "通勤較久" if place else "離捷運較遠", "空間": "空間較小", "設備": "列出的設備較少"}
     out = [text for key, text in words.items() if score[key] < advise.WEAK]
     status = f.get("subsidy") or subsidy.UNKNOWN
-    out += ["沒寫能不能租補"] if status == subsidy.UNKNOWN else ["租補要再確認"] if status in (subsidy.MIXED, subsidy.ASK) else ["不能租補"] if status != subsidy.YES else []
-    return out + ([f"沒寫{f['monthly_silent']}"] if f.get("monthly_silent") else [])
+    out += ["未說明租金補貼資格"] if status == subsidy.UNKNOWN else ["租金補貼資格待確認"] if status in (subsidy.MIXED, subsidy.ASK) else ["不可申請租金補貼"] if status != subsidy.YES else []
+    return out + ([f"未列明{f['monthly_silent']}"] if f.get("monthly_silent") else [])
 
 
 def describe(line, score, place, bands, only=()):
@@ -105,6 +105,6 @@ def component(changed):
 
 def show(data, on_change):
     changed = max(x.stat().st_mtime for x in FOLDER.iterdir())
-    fixed = {"schools": list(transit.SCHOOLS), "popular": transit.popular(), "lines": transit.lines(), "choices": {"一定要有": list(NEEDS), "房型": store.KINDS},
+    fixed = {"schools": list(transit.SCHOOLS), "popular": transit.popular(), "lines": transit.lines(), "choices": {"必要條件": list(NEEDS), "房型": store.KINDS},
              "range": {"low": LOW, "high": HIGH, "step": STEP}, "within": WITHIN}
     component(changed)(data={**fixed, **data}, key="quiz", height="content", on_act_change=on_change)

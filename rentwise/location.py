@@ -11,7 +11,7 @@ import pandas as pd
 from rentwise import paths
 
 FAR = 500           # 公尺；行政區界線有簡化過，剛好在邊界旁邊的不算
-WRONG = "地圖位置可能標錯"
+WRONG = "地圖位置可能有誤"
 USELESS = ["lat", "lng", "walk_m", "walk_station", "walk_exit", "metro", "metro_distance_m"]       # 位置錯了，這些也跟著錯
 
 

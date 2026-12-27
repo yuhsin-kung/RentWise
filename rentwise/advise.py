@@ -19,7 +19,7 @@ from rentwise.walk import SPEED
 # 五個項目和預設比重，來自企劃書
 WEIGHTS = {"預算": 35, "近捷運": 25, "空間": 15, "設備": 10, "安心": 15}
 EVEN, CUSTOM = "均衡考量", "自訂比重"
-MODES = {EVEN: None, "省錢優先": "預算", "近捷運": "近捷運", "空間優先": "空間", "設備優先": "設備", "安心優先": "安心", CUSTOM: None}
+MODES = {EVEN: None, "降低支出優先": "預算", "近捷運": "近捷運", "空間優先": "空間", "設備優先": "設備", "安心優先": "安心", CUSTOM: None}
 FAVORED = 60              # 選了某一項，那項佔幾 %，其他項照預設比例分剩下的
 BUDGET = 15000
 EQUIPMENT = {"has_ac": "冷氣", "has_fridge": "冰箱", "has_washer": "洗衣機", "has_bed": "床", "has_wardrobe": "衣櫃", "has_balcony": "陽台",
@@ -31,7 +31,7 @@ PROMPT_VERSION = "advise-6"
 # 每月支出和預算的關係。FAR 不列為優先推薦
 WITHIN, NEAR, OVER, FAR = "預算內", "略高於預算", "超出預算", "遠超出預算"
 
-PRIVACY_NOTE = "產生 AI 說明時，系統會將房源條件、你的預算和比重傳送至 Google Gemini，不含房東的原始描述。免費版可能將內容用於改善產品。"
+PRIVACY_NOTE = "產生 AI 說明時，系統會將房源條件、預算及評分比重傳送至 Google Gemini，不包含房東的原始描述。免費版可能將內容用於改善產品。"
 
 
 def weights_for(mode, custom=None):
@@ -73,7 +73,7 @@ def judge(f, budget=BUDGET, with_grant=False, settings=None):
     cost = round(month["average"] - (month["grant"] if used else 0), -1)
     each = "每人" if month["people"] > 1 else ""
     gap = cost - budget
-    where = "剛好符合預算上限" if gap == 0 else f"比預算{'多' if gap > 0 else '少'} {abs(gap):,.0f} 元"
+    where = "已達預算上限" if gap == 0 else f"比預算{'多' if gap > 0 else '少'} {abs(gap):,.0f} 元"
     scores, facts = {"預算": price_score(cost, budget)}, {"預算": f"{each}每月約 {cost:,.0f} 元{'（扣掉租補）' if used else ''}，{where}"}
 
     walk = f.get("walk_m")
@@ -106,7 +106,7 @@ def judge(f, budget=BUDGET, with_grant=False, settings=None):
     if grant == subsidy.UNKNOWN:
         check.append("刊登內容未提及租補")
     elif grant != subsidy.YES:
-        check.append(f"租補：{grant}")
+        check.append(f"租金補貼：{grant}")
     elif with_grant and month["people"] > 1:
         check.append("合租補貼須另行計算，此處尚未扣除")
     if f.get("only_for"):
@@ -216,7 +216,7 @@ def sorted_facts(x):
     choices = [text for key, text in (("can_cook", "可開伙"), ("can_pet", "可養寵物")) if f.get(key) == 1]
     limits = [text for key, text in (("can_cook", "不可開伙"), ("can_pet", "不可養寵物"), ("has_elevator", "沒有電梯"), ("has_window", "沒有對外窗")) if f.get(key) == 0]
     limits += ([f["only_for"]] if f.get("only_for") else []) + [w for w in x["warnings"] if w not in limits]
-    unknown = [text for key, text in (("can_cook", "能否開伙"), ("can_pet", "能否養寵物"), ("has_elevator", "有沒有電梯"), ("has_window", "有沒有對外窗")) if f.get(key) is None]
+    unknown = [text for key, text in (("can_cook", "能否開伙"), ("can_pet", "能否養寵物"), ("has_elevator", "是否設有電梯"), ("has_window", "是否設有對外窗")) if f.get(key) is None]
     return {"優點": [x["facts"][k] for k in x["good"] if k != "安心"], "可以選擇": choices, "居住限制": limits, "尚未確認": unknown + [c for c in x["check"] if c != "限女性"]}
 
 
@@ -269,7 +269,7 @@ def numbers(text):
 
 def contradicts(text, row):
     """開伙、寵物和設備有沒有講反，或把沒寫的說成有。"""
-    for field, word in (("可開伙", "開伙"), ("可養寵物", "養寵物")):
+    for field, word in (("可開伙", "開伙"), ("可養寵物", "飼?養寵物")):
         no = re.search(rf"(?:不能|不可以?|不行|無法|不){word}", text)
         yes = re.search(rf"(?<!不)(?:可以|可|能|想要?|要){word}", text)
         if (yes and row[field] != "可以") or (no and row[field] != "不行"):

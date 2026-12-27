@@ -45,13 +45,13 @@ def test_headline_only_claims_what_is_best():
     far = home(2, rent=14500, ping=9.0, walk_station="萬隆", walk_m=900.0)
     ranked, short, months, _ = built(home(1), far)
     title, why = board.headline(ranked, short, months)
-    assert title == "東門站這間最適合你" and "離捷運站最近" in why and "每年比萬隆站那間省 30,000 元" in why and "空間最大" not in why
+    assert title == "東門站綜合排名第一" and "離捷運站最近" in why and "相較於萬隆站，每年可節省 30,000 元" in why and "空間最大" not in why
     title, why = board.headline(*built(home(1, rent=50000), far | {"rent": 60000})[:3])
     assert "遠超出預算" in title
     _, why = board.headline(*built(home(1, management_monthly=None), far)[:3])
     assert "每年" not in why                       # 有費用沒寫，不能說省多少
     _, why = board.headline(*built(home(1), home(2, walk_station="萬隆"))[:3])
-    assert "分數很接近" in why
+    assert "分數相近" in why
 
 
 def test_over_budget_homes_are_never_called_the_best_match():
@@ -61,9 +61,9 @@ def test_over_budget_homes_are_never_called_the_best_match():
     assert [x["home"]["id"] for x in ranked] == [1, 2] and ranked[0]["total"] < ranked[1]["total"]       # 排名規則不變
     title, why = board.headline(ranked, short, months)
     assert title == "兩間都超出預算，玫瑰中國城站超出較少" and "最高" not in why
-    assert html.count("），排在後面") == 1 and html.index("迴龍站") < html.index("超出預算太多")
+    assert html.count("），排在後面") == 1 and html.index("迴龍站") < html.index("大幅超出預算")
     ranked, short, months, html = built(small, home(3, rent=9000), large)
-    assert "最適合你" in board.headline(ranked, short, months)[0]                                            # 有預算內的就照常
+    assert "綜合排名第一" in board.headline(ranked, short, months)[0]                                            # 有預算內的就照常
     same = built(small, home(4, rent=15500, walk_station="萬隆", subsidy=None))
     assert board.headline(*same[:3])[0] == "兩間都超出預算" and "排在後面" not in same[3]
 
@@ -77,9 +77,9 @@ def test_hidden_cost_is_pointed_out():
 
 def test_board_shows_the_important_rows_first_and_nothing_twice():
     *_, html = built(home(1, pets="<b>"), home(2, rent=9000, ping=9.0, walk_station="萬隆", subsidy="刊登內容註明不可申請租補", only_for="限男性"))
-    for text in ("每月實際花費", "領到租補後", "和行情比", "到捷運站", "空間", "要注意的事", "六項評分", "限男性", "只看不一樣的"):
+    for text in ("每月實際花費", "領到租補後", "與行情比較", "到捷運站", "空間", "要注意的事", "六項評分", "限男性", "僅顯示差異"):
         assert text in html
-    assert html.index("每月實際花費") < html.index("領到租補後") < html.index("和行情比") < html.index("其他條件")
+    assert html.index("每月實際花費") < html.index("領到租補後") < html.index("與行情比較") < html.index("其他條件")
     more = html[html.index("其他條件"):html.index("六項評分")]
     assert "每月預估約" not in more and "坪數" not in more and ">捷運<" not in more and "一年總花費" in more
     assert html.count('role="columnheader"') == 2 and html.count('class="radar"') == 2 and "None" not in html and "nan" not in html
@@ -88,7 +88,7 @@ def test_board_shows_the_important_rows_first_and_nothing_twice():
 def test_missing_data_does_not_break_the_board():
     *_, html = built(home(1, ping=None, walk_m=None, walk_station=None, predicted_rent=None, rent_low=None, rent_high=None, subsidy=None), home(2, after_subsidy=True, social_housing="社會住宅"),
                      home(3, kind="雅房"), home(4, kind="整層住家", rent=30000))
-    assert "無法估算" in html and "不能比" in html and "開價已扣掉補助" in html and "--n:4" in html and "None" not in html
+    assert "無法估算" in html and "無法比較" in html and "開價已扣掉補助" in html and "--n:4" in html and "None" not in html
 
 
 def test_ai_letters_become_names():

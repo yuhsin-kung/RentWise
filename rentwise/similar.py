@@ -64,7 +64,7 @@ def compare(listing, similar):
     rent, others = float(listing["rent"]), similar["rent"]
     cheaper = int((others < rent).sum())
     dearer = int((others > rent).sum())
-    counts = [(cheaper, "更便宜"), (len(others) - cheaper - dearer, "同價"), (dearer, "更貴")]
+    counts = [(cheaper, "租金較低"), (len(others) - cheaper - dearer, "同價"), (dearer, "租金較高")]
     place = "開價最低" if rent < others.min() else "開價最高" if rent > others.max() else "其中 " + "、".join(f"{n} 間{word}" for n, word in counts if n)
     return f"附近 {len(similar)} 間相似房源開價 {int(others.min()):,}～{int(others.max()):,} 元，這間 {int(rent):,} 元，{place}"
 

@@ -129,11 +129,11 @@ def call_gemini(prompt, key, models=MODELS, instructions=INSTRUCTIONS, schema=Ai
         except Exception as e:      # 金鑰錯誤、額度用完、斷線、逾時、回傳格式不完整
             code = error_code(e)
             if "suspended" in str(e).lower():
-                raise AiUnavailable("這組 Gemini 金鑰所屬的 Google 專案已被停用，請到 Google AI Studio 查看原因。") from None
+                raise AiUnavailable("AI 服務所屬的 Google 專案已停用，請聯絡網站管理員。") from None
             if code in (401, 403) or "API key" in str(e):
-                raise AiUnavailable("Gemini 金鑰無效或沒有權限，請檢查設定。") from None
+                raise AiUnavailable("AI 服務的驗證或權限設定有誤，請聯絡網站管理員。") from None
             if code == 429:
-                problem = "今日免費額度可能已用完，或目前使用人數較多。請稍後再試。"
+                problem = "目前可能已達每日使用上限，或同時使用人數較多。請稍後再試。"
             elif code in (500, 503):
                 busy.append(model)
                 problem = "Gemini 目前忙碌中，請稍後再試。"
@@ -170,7 +170,7 @@ def has_words(text):
 
 # (說法, 原文要有什麼才能這樣說, 規則已確定時的代號, 沒有依據時改成)
 OVERSTATED = [(r"(?<!有)(?:無|沒有?|未設|缺乏)電梯", r"(?:無|沒有?)電梯", "stairs", "可能沒有電梯"),
-              (r"(?<!有)(?:無|沒有?|缺乏)(?:直接)?對外窗", risk.NO_WINDOW, "no_window", "窗戶可能沒有對外"),
+              (r"(?<!有)(?:無|沒有?|缺乏)(?:直接)?對外窗", risk.NO_WINDOW, "no_window", "窗戶可能未直接面向戶外"),
               (r"(?:要求|必須|需要?|須)(?:提供|檢附|出示|有)?(?:在職|工作)證明", r"(?:在職|工作)證明", "no_student", "可能需要提供工作證明")]
 
 
@@ -183,7 +183,7 @@ def hedge(words, text, report):
     return words
 
 
-DO_NOT_PAY = "房東要求看房前先付款，請先不要付款。"
+DO_NOT_PAY = "刊登要求在看房前付款，請勿匯款或支付訂金。"
 ABOUT_PAYING = re.compile(r"匯款|付款|支付|轉帳|訂金|定金|預付|先付|金流|金錢")
 
 

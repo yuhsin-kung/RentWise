@@ -112,7 +112,7 @@ def test_history_is_told_in_plain_words():
     events = [dict(at="2026-12-21 10:00:00", event="new", rent=13500, old_rent=None, note=None), dict(at="2026-12-25 10:00:00", event="price", rent=12800, old_rent=13500, note=None),
               dict(at="2026-12-26 10:00:00", event="terms", rent=12800, old_rent=None, note="押金")]
     out = ui.history(events, 12800)
-    assert "降價 700 元" in out and "出租條件有變：押金" in out and "本站首次看到" in out
+    assert "降價 700 元" in out and "出租條件異動：押金" in out and "本站首次收錄" in out
     assert ui.history(events[:1], 13500) == ""         # 沒變過就不列
 
 
@@ -154,7 +154,7 @@ def test_ago(text, said):
 def test_card_says_when_it_was_last_confirmed(monkeypatch):
     f = dict(last_seen_at="2026-12-26 18:00:00", unconfirmed=False)
     assert "18 小時前確認仍在刊登" in ui.fresh(f, NOW)
-    assert "建議先確認" in ui.fresh(f | {"unconfirmed": True}, NOW)
+    assert "請先確認" in ui.fresh(f | {"unconfirmed": True}, NOW)
     monkeypatch.setattr(paths, "FAKE", True)
     assert ui.fresh(f, NOW) == ""
 
@@ -192,7 +192,7 @@ def test_filters(site, want, expected):
 def test_detail_page_shows_the_history(site):
     assert "降價 2,000 元" in page(open_app(id="4"))
     assert 'class="history"' not in page(open_app(id="3"))
-    assert "最近一次核對清單時沒有看到這間" in page(open_app(id="6"))
+    assert "591 清單未列出此房源" in page(open_app(id="6"))
 
 
 def test_saved_page_tells_what_changed(site):
@@ -202,7 +202,7 @@ def test_saved_page_tells_what_changed(site):
     out = page(open_app(page="saved"))
     news = out[out.index('class="news"'):]
     news = news[:news.index("</div>")]
-    assert "收藏有 2 則變動" in news and "收藏後降了 2,000 元" in news and "已下架" in news and "沒變的" not in news
+    assert "收藏房源有 2 則異動" in news and "收藏後降了 2,000 元" in news and "已下架" in news and "沒變的" not in news
     assert "找相似房源" in out
 
 

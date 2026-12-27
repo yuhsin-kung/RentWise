@@ -86,8 +86,8 @@ def test_all_models_failing_gives_readable_reason(monkeypatch):
 
 
 @pytest.mark.parametrize("message,reason", [
-    ("Error code: 400 - API key not valid. Please pass a valid API key.", "金鑰無效"), ("Error code: 429 - quota", "免費額度"), 
-    ("Error code: 403 - Consumer has been suspended.", "已被停用")])
+    ("Error code: 400 - API key not valid. Please pass a valid API key.", "驗證或權限設定有誤"), ("Error code: 429 - quota", "每日使用上限"), 
+    ("Error code: 403 - Consumer has been suspended.", "專案已停用")])
 def test_error_messages_are_understandable(monkeypatch, message, reason):
     fake_client(monkeypatch, [RuntimeError(message), RuntimeError(message)])
     with pytest.raises(ai.AiUnavailable, match=reason):
@@ -127,11 +127,11 @@ WALK = "房間在五樓，爬樓梯當運動，窗戶面向走道，限正職上
 def test_guesses_are_not_written_as_facts():
     said = result(summary="位於五樓無電梯，沒有對外窗，且要求在職證明。", findings=[dict(category="房屋設備", title="五樓無電梯搬家累", level="明確提及", severity="中", quote="空氣好視野佳", note="因為沒有電梯")])
     report, _ = ai.analyze(WALK, key="k", call=lambda p, k: (said, "m"))
-    assert report.summary == "位於五樓可能沒有電梯，窗戶可能沒有對外，且可能需要提供工作證明。"
+    assert report.summary == "位於五樓可能沒有電梯，窗戶可能未直接面向戶外，且可能需要提供工作證明。"
     assert not any("無電梯" in x.title for x in report.findings)
 
 
-@pytest.mark.parametrize("text,said", [("五樓無電梯，採光好，近學校", "這間無電梯。"), (WALK, "可能沒有電梯，請確認有無電梯，看看有沒有電梯。")])
+@pytest.mark.parametrize("text,said", [("五樓無電梯，採光好，近學校", "這間無電梯。"), (WALK, "可能沒有電梯，請確認有無電梯，看看是否設有電梯。")])
 def test_stated_or_already_hedged_words_are_kept(text, said):
     assert ai.hedge(said, text, ai.risk.analyze(text)) == said
 

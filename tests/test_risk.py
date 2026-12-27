@@ -191,7 +191,7 @@ def test_paying_before_viewing_is_not_confused_with_scam_warnings(text, asked):
 
 def test_window_facing_a_hallway_is_not_called_windowless():
     get = lambda text: next(x for x in risk.analyze(text).findings if x.key == "no_window")
-    assert (get("窗戶面向走道").title, get("窗戶面向走道").level) == ("窗戶可能沒有對外", risk.MAYBE)
+    assert (get("窗戶面向走道").title, get("窗戶面向走道").level) == ("窗戶可能未直接面向戶外", risk.MAYBE)
     assert (get("房間無對外窗").title, get("房間無對外窗").level) == ("沒有對外窗", risk.SURE)
 
 
@@ -199,8 +199,8 @@ def test_payment_warning_comes_first_and_electricity_is_one_block():
     from rentwise import ui
     report = risk.analyze("冷氣電費另外計算，電費每度6.5元。看房前請先匯款訂金2000元。")
     html = ui.findings(report)
-    assert "先不要付款" in ui.urgent(report) and "看房前" not in html
-    assert html.count("電費怎麼算") == 1 and html.count(risk.LAW["electric"]) == 1 and "冷氣電費另外計算" in html and "每度6.5元" in html
+    assert "請暫緩付款" in ui.urgent(report) and "看房前" not in html
+    assert html.count("電費計算方式") == 1 and html.count(risk.LAW["electric"]) == 1 and "冷氣電費另外計算" in html and "每度6.5元" in html
     assert sum("電費單" in x for x in report.tips) == 1
-    assert "電費怎麼算" not in ui.findings(risk.analyze("電費每度6.5元")) and ui.urgent(risk.analyze("電費每度6.5元")) == ""
+    assert "電費計算方式" not in ui.findings(risk.analyze("電費每度6.5元")) and ui.urgent(risk.analyze("電費每度6.5元")) == ""
     assert ui.findings(risk.analyze("看房前請先匯款訂金2000元")) == ""          # 不能一邊警告、一邊說沒有明顯風險

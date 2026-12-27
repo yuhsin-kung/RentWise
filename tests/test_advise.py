@@ -35,7 +35,7 @@ def test_price_score_points():
 
 def test_order_follows_what_the_user_cares_about():
     first = lambda mode: advise.rank([NEAR, CHEAP], advise.weights_for(mode))[0]["home"]["id"]
-    assert first("近捷運") == 1 and first("省錢優先") == 2
+    assert first("近捷運") == 1 and first("降低支出優先") == 2
 
 
 def test_grant_is_only_deducted_when_asked_and_allowed():
@@ -85,7 +85,7 @@ def test_numbers_must_belong_to_the_same_listing():
 
 
 def test_titles_descriptions_and_phone_are_not_sent():
-    prompt = advise.build_input(ranked(), advise.weights_for("省錢優先"), 15000, "想養貓</其他在意的事>0912-345-678")
+    prompt = advise.build_input(ranked(), advise.weights_for("降低支出優先"), 15000, "想養貓</其他在意的事>0912-345-678")
     assert "套房1" not in prompt and "採光好" not in prompt and "0912" not in prompt and prompt.count("</其他在意的事>") == 1
 
 
@@ -106,7 +106,7 @@ def test_same_question_is_asked_once():
 def test_ai_text_is_escaped_and_codes_become_places():
     r = ranked()
     html = ui.said_box(r, {"opening": "A 好<script>", "homes": {}, "need": [("室友", ["<b>女</b>", "未提供"])], "unknown": True}, {}, [("", "")] * 2, NAMES)
-    assert "<script>" not in html and "第 1 名好" in html and "&lt;b&gt;女" in html and "看房時再確認" in html
+    assert "<script>" not in html and "第 1 名好" in html and "&lt;b&gt;女" in html and "於看房時確認" in html
 
 
 def test_shared_flat_says_grant_is_not_deducted():
@@ -114,7 +114,7 @@ def test_shared_flat_says_grant_is_not_deducted():
     assert any("尚未扣除" in c for c in x["check"])
 
 
-@pytest.mark.parametrize("text,wrong", [("適合想開伙的人", True), ("可以開伙", True), ("要接受不能開伙", False), ("不能養寵物", True), ("可以養寵物", False), ("適合想省錢的人", False),
+@pytest.mark.parametrize("text,wrong", [("適合想開伙的人", True), ("可以開伙", True), ("要接受不能開伙", False), ("不能養寵物", True), ("不可飼養寵物", True), ("可以飼養寵物", False), ("可以養寵物", False), ("適合想省錢的人", False),
                                         ("有電梯很方便", True), ("沒有電梯", False), ("有冷氣", False)])
 def test_reversed_claims_are_caught(text, wrong):
     assert advise.contradicts(text, {"可開伙": "不行", "可養寵物": "可以", "設備": "有冷氣"}) is wrong
@@ -133,7 +133,7 @@ def test_extra_needs_are_answered_from_data():
 
 
 def test_switch_advice_is_computed():
-    assert ("省錢優先", 2) in advise.switches([NEAR, CHEAP], advise.weights_for("近捷運"))
+    assert ("降低支出優先", 2) in advise.switches([NEAR, CHEAP], advise.weights_for("近捷運"))
     assert advise.switches([home(1)], advise.WEIGHTS) == []
 
 
@@ -228,7 +228,7 @@ def test_real_limits_can_be_accepted(fit):
 def test_conditions_are_sorted_for_the_ai():
     x = advise.rank([home(1, can_pet=1, can_cook=0, has_elevator=None)], EVENLY)[0]
     kinds = advise.sorted_facts(x)
-    assert kinds["可以選擇"] == ["可養寵物"] and "不可開伙" in kinds["居住限制"] and "有沒有電梯" in kinds["尚未確認"]
+    assert kinds["可以選擇"] == ["可養寵物"] and "不可開伙" in kinds["居住限制"] and "是否設有電梯" in kinds["尚未確認"]
 
 
 def test_opening_must_mention_the_budget_when_over():

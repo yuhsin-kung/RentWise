@@ -26,7 +26,7 @@ export default function ({ data, parentElement: root }) {
     top.className = "recent-top";
     clear.type = "button";
     clear.onclick = () => { write([]); draw(); };
-    top.append(text("h2", "最近看過"), clear);
+    top.append(text("h2", "近期瀏覽"), clear);
     for (const x of list) {
       const a = text("a", "", "near"), photo = text("div", "", "photo"), about = document.createElement("div"), rent = text("p", x.rent.toLocaleString("en-US"), "rent");
       a.href = `?${data.query ? `${data.query}&` : ""}id=${x.id}`;

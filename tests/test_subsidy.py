@@ -63,4 +63,4 @@ def test_subsidy_depending_on_review_is_not_a_no():
 def test_title_does_not_blame_the_landlord():
     from rentwise import ui
     html = ui.subsidy_box(subsidy.notice({"city": "新北市", "district": "蘆洲區", "rent": 12500, "description": "此物件租補不會過"}))
-    assert "這間不能申請租補" in html and "房東不讓" not in html
+    assert "刊登註明不可申請租金補貼" in html and "房東不讓" not in html

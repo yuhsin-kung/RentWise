@@ -12,13 +12,15 @@ def own_file(tmp_path, monkeypatch):
 def test_save_and_cancel():
     assert favorites.saved() == {}
     assert favorites.toggle(7, 12000, "套房") is True
-    assert favorites.saved()[7]["rent"] == 12000 and favorites.saved()[7]["compared"]
+    assert favorites.saved()[7]["rent"] == 12000 and not favorites.saved()[7]["compared"]      # 收藏歸收藏，要比較另外按
     assert favorites.toggle(7) is False and favorites.saved() == {}
 
 
 def test_newest_first_and_only_four_side_by_side():
     for n in range(1, 7):
         favorites.toggle(n)
+    for n in range(1, 5):
+        assert favorites.toggle_compare(n) is None
     kept = favorites.saved()
     assert list(kept) == [6, 5, 4, 3, 2, 1] and [n for n, x in kept.items() if x["compared"]] == [4, 3, 2, 1]
     assert favorites.toggle_compare(5) == favorites.FULL and not favorites.saved()[5]["compared"]
@@ -30,6 +32,8 @@ def test_actions_from_the_page():
     df = pd.DataFrame([{"id": 3, "rent": 9000, "title": "雅房"}])
     favorites.act("save:3", df)
     assert favorites.saved()[3]["title"] == "雅房"
+    favorites.act("compare:3", df)
+    assert favorites.saved()[3]["compared"]
     favorites.act("compare:3", df)
     assert not favorites.saved()[3]["compared"]
     for bad in ("save:99", "save:3;DROP", "delete:3", "", None):
@@ -79,7 +83,7 @@ def test_add_to_compare_saves_first_and_respects_the_limit():
     favorites.add_to_compare(9)
     assert not favorites.saved()[9]["compared"]                 # 移出比較，收藏留著
     for n in range(1, 5):
-        favorites.toggle(n)
+        favorites.add_to_compare(n)
     assert favorites.add_to_compare(9) == favorites.FULL and favorites.add_to_compare(20) == favorites.FULL
     assert 20 not in favorites.saved()                           # 放滿時不會偷偷收藏
 

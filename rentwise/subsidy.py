@@ -55,8 +55,8 @@ def student_amount(city, district):
 
 EXPLAIN = {
     YES: "刊登內容註明可申請，實際補貼資格仍以政府審查結果為準。",
-    NO: "建議先以未扣補貼的租金估算預算。租約不得禁止房客申請租補，房屋本身也須符合補貼規定。",
-    ROOFTOP: "房東寫可以，但這間是頂樓加蓋。115 年起新申請的不受理頂樓加蓋和違建，先當作拿不到來算預算。",
+    NO: "建議以尚未扣除補貼的租金估算支出。租約不得限制房客申請租金補貼，房屋本身仍須符合補貼規定。",
+    ROOFTOP: "刊登雖註明可申請租金補貼，但此房源為頂樓加蓋。自 115 年起，頂樓加蓋及違建不受理新申請。建議以未扣除補貼的租金估算支出。",
     MIXED: "刊登內容對租補的說明不一致，建議簽約前先確認房屋是否符合申請條件。",
     ASK: "房東表示租補需另行洽談。建議簽約前先釐清細節，並確認租約未限制房客申請。",
     UNKNOWN: "刊登內容未提及租補。租約不得禁止房客申請，建議簽約前確認房屋是否符合補貼規定。",
@@ -69,12 +69,12 @@ def notice(f):
     most = student_amount(f["city"], f["district"])
     text = EXPLAIN[result]
     if f.get("social_housing") == CONFIRMED:
-        text += "社會住宅包租代管的房客改領租金補貼後，原本的租金補助會停發，兩種不能同時領。"
+        text += "社會住宅包租代管的承租人改領租金補貼後，原租金補助將停發，兩者不得同時領取。"
     after = f["rent"] - most if result == YES and not f.get("after_subsidy") and f.get("social_housing") != CONFIRMED and f["rent"] > most else None
     return {"status": result, "quote": quote, "text": text, "most": most, "after": after, "source": SOURCE,
-            "conditions": [f"所得只看自己、配偶和未成年子女，不看父母。每人每月平均要低於 {INCOME[f['city']]:,} 元。",
-                           "自己、配偶和未成年子女名下都沒有房子。",
-                           "房東或屋主不能是自己的直系親屬，例如父母、祖父母。",
+            "conditions": [f"所得計算對象為本人、配偶及未成年子女，不含父母。每人每月平均所得須低於 {INCOME[f['city']]:,} 元。",
+                           "本人、配偶及未成年子女名下均無自有住宅。",
+                           "出租人或屋主不得為申請人的直系親屬，例如父母或祖父母。",
                            "承租套房或雅房也可申請，須備有租約並實際居住。",
-                           "不能同時領其他政府的住宅補助。"],
+                           "不得同時領取其他政府住宅補助。"],
             "note": f"金額和條件是 {YEAR} 年度的規定，受理到 {YEAR} 年 12 月 31 日，{NEXT} 年要重新申請。實際以政府審查為準。"}

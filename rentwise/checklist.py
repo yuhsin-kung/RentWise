@@ -10,7 +10,7 @@ from hashlib import sha1
 
 from rentwise import risk, social_housing
 
-PLACES = ["這間房源的看房重點", "浴室", "房間", "公共空間", "安全", "返家路線", "簽約前"]
+PLACES = ["看房確認重點", "浴室", "房間", "公共空間", "安全", "返家路線", "簽約前"]
 SHARED = ("雅房", "分租套房")       # 會和別人共用空間
 
 
@@ -47,7 +47,7 @@ ITEMS = [
     Item("hot_water", "浴室", "開熱水等一下，確認水溫穩定。"),
     Item("heater_gas", "浴室", "瓦斯熱水器要裝在室外通風處；裝在室內的，必須是強制排氣型。", "通風不良可能造成一氧化碳中毒。", must=True,
          when=lambda f: heater(f) == "瓦斯"),
-    Item("heater_electric", "浴室", "看電熱水器的容量，並把用電算進電費。", "電熱水器比較耗電。", when=lambda f: heater(f) == "電"),
+    Item("heater_electric", "浴室", "看電熱水器的容量，並把用電算進電費。", "使用電熱水器可能增加用電量。", when=lambda f: heater(f) == "電"),
     Item("heater_unknown", "浴室", "分清楚熱水器是瓦斯還是電熱：瓦斯的要裝在室外通風處，電熱的會增加電費。", "瓦斯熱水器若通風不良，可能造成一氧化碳中毒。",
          must=True, when=lambda f: heater(f) is None),
     Item("bath_air", "浴室", "確認浴室是否有窗戶，或抽風機能否正常運轉。", "洗完澡的濕氣排不掉，容易發霉。"),
@@ -70,25 +70,25 @@ ITEMS = [
     Item("parking", "公共空間", "確認機車停放位置、監視器設置情況及是否另收停車費。"),
     Item("housemates", "公共空間", "留意同層住了幾個人，以及房東是否同住。", "合住安排可能影響作息與隱私。", when=kind_unknown_or(*SHARED)),
 
-    Item("exits", "安全", "走一次逃生路線，確認至少有兩個方向可以離開。", must=True, covered=("basement",)),
-    Item("stairs_clear", "安全", "打開安全門，看樓梯間有沒有堆雜物。", "火災時請勿搭乘電梯，樓梯間應保持暢通。", must=True),
-    Item("extinguisher", "安全", "找到滅火器的位置和有效期限，房內要有住宅用火災警報器。"),
-    Item("locks", "安全", "測試大門及房門的門鎖，並先與房東確認入住後能否更換鎖芯。", "前房客可能還有鑰匙。", must=True),
-    Item("cameras", "安全", "看大門和樓梯間有沒有監視器。"),
+    Item("exits", "安全", "實際走訪逃生路線，確認至少有兩個疏散方向。", must=True, covered=("basement",)),
+    Item("stairs_clear", "安全", "開啟安全門，確認樓梯間是否堆放雜物。", "火災時請勿搭乘電梯，樓梯間應保持暢通。", must=True),
+    Item("extinguisher", "安全", "確認滅火器的位置及有效期限，並檢查房內是否裝設住宅用火災警報器。"),
+    Item("locks", "安全", "測試大門及房門的門鎖，並先與房東確認入住後能否更換鎖芯。", "前任房客可能仍持有鑰匙。", must=True),
+    Item("cameras", "安全", "確認大門及樓梯間是否設有監視器。"),
     Item("bed_beam", "安全", "留意床位上方的樑和吊燈，以及附近的高櫃，確認能否調整床位。", "可降低地震時物品掉落或家具傾倒造成的風險。"),
 
     Item("night_walk", "返家路線", "可在晚間走一次從車站返家的路線，觀察沿途照明與店家營業情況。", must=True),
     Item("food", "返家路線", "留意附近是否有便利商店和餐飲選擇。"),
     Item("garbage", "返家路線", "確認是否有垃圾代收服務，或查詢垃圾車的停靠時間。", when=lambda f: not risk.trash_pickup(text_of(f))),
 
-    Item("social_rules", "簽約前", "看房前先核對社會住宅的承租資格，並準備所得、財產和戶籍證明。", "不符合資格就不能承租。", must=True,
+    Item("social_rules", "簽約前", "看房前先核對社會住宅的承租資格，並準備所得、財產和戶籍證明。", "須符合資格方可承租。", must=True,
          when=lambda f: f.get("social_housing") == social_housing.CONFIRMED),
     Item("social_maybe", "簽約前", "建議看房前先確認是否須符合社會住宅的承租資格。", "刊登內容提到社會住宅，但未詳列承租條件。", must=True,
          when=lambda f: f.get("social_housing") == social_housing.POSSIBLE),
     Item("identity", "簽約前", "核對出租人的身分證件，以及權狀或授權文件。", "有助於確認對方是否有權出租房屋。", must=True, covered=("prepay", "too_cheap")),
-    Item("photos", "簽約前", "交屋時把牆面、地板和家電拍照存證。", "方便退租時核對屋況，減少押金爭議。", must=True),
+    Item("photos", "簽約前", "交屋時請拍照記錄牆面、地板及家電的狀況。", "方便退租時核對屋況，減少押金爭議。", must=True),
     Item("deposit_terms", "簽約前", "押金上限為 2 個月租金，建議在租約中註明金額及退還時間。", covered=("deposit",)),
-    Item("exit_terms", "簽約前", "看清楚提前退租的通知期限和賠償金額。", covered=("penalty", "lease", "long_lease")),
+    Item("exit_terms", "簽約前", "確認提前退租的通知期限及賠償金額。", covered=("penalty", "lease", "long_lease")),
     Item("pay_method", "簽約前", "建議在租約中註明租金是月繳、季繳或一次付清。", covered=("lump_sum",)),
     Item("house_rules", "簽約前", "確認訪客留宿、吸菸、包裹代收及牆面張貼的相關規定。"),
     Item("pet_terms", "簽約前", "可養的寵物種類、清潔費和違約金要寫進租約。", when=lambda f: f.get("can_pet") == 1, covered=("pet_conflict",)),

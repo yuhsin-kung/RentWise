@@ -23,7 +23,7 @@ TOTAL_MIN, TOTAL_STEP = 3000, 500           # 每月總支出上限；最右邊�
 RENT_BIN = 2000                             # 租金分布圖一格多寬
 
 # 顯示名稱 → 欄位。未知（NaN）不算符合，因為無法保證
-WANTS = {"可申請租補": "can_subsidy", "今日新上架": "new_today", "近期降價": "price_drop", "低於行情": "below_market", "近捷運": "near_metro", "近三天上架": "new_3days", "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
+WANTS = {"可申請租補": "can_subsidy", "近捷運": "near_metro", "低於行情": "below_market", "近期降價": "price_drop", "今日新上架": "new_today", "近三天上架": "new_3days", "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
          "有陽台": "has_balcony", "有洗衣機": "has_washer", "有對外窗": "has_window"}
 NEAR_MINUTES = 10
 CUT_DAYS = 14                               # 幾天內降過價算「近期降價」
@@ -35,7 +35,7 @@ AVOIDS = {"高於行情": lambda d: d["above_market"], "頂樓加蓋": lambda d:
 
 FLOORS = {"1 樓": (1, 1), "2～5 樓": (2, 5), "6～10 樓": (6, 10), "11 樓以上": (11, 999)}
 
-FULLEST, NEWEST, BELOW, CHEAPEST, CLOSEST = "資料完整的優先", "最新刊登", "低於行情幅度最大", "每月總支出由低到高", "通勤時間由短到長"
+FULLEST, NEWEST, BELOW, CHEAPEST, CLOSEST = "優先顯示資料完整的房源", "最新刊登", "低於行情幅度最大", "每月總支出由低到高", "通勤時間由短到長"
 SORTS = {FULLEST: ("filled", False), NEWEST: ("posted_at", False), CHEAPEST: ("monthly", True), "租金由低到高": ("rent", True), "坪數由大到小": ("ping", False), "每坪租金由低到高": ("price_per_ping", True),
          "捷運站由近到遠": ("walk_m", True), BELOW: ("deviation", True), CLOSEST: ("commute", True)}       # 通勤要先選目的地
 
