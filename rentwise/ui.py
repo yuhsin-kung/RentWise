@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from rentwise import costs, explain, location, paths, predict, relax, risk, roommates, store, subsidy
 from rentwise.paths import ROOT
-from rentwise.social_housing import CONFIRMED, POSSIBLE
+from rentwise.social_housing import CONFIRMED, remind
 from rentwise.walk import SPEED
 
 CSS_FILE = ROOT / "assets" / "style.css"
@@ -270,7 +270,7 @@ def cost_box(f, month, start, budget=None):
 
 
 def badge(f):
-    text = {CONFIRMED: "社會住宅，承租須符合資格", POSSIBLE: POSSIBLE}.get(f.get("social_housing"))
+    text = remind(f.get("social_housing"))
     return f'<span class="badge">{text}</span>' if text else ""
 
 
@@ -509,7 +509,7 @@ def spot(f, rating, href, why, saved=False, compared=False, cares=(), opened=Fal
     ping = f"{f['ping']:.0f} 坪" if f.get("ping") else "坪數未提供"
     listed = "".join(f"<li>{e(x)}</li>" for x in cares[:CARES]) + (f"<li>另有 {len(cares) - CARES} 件，到詳細頁查看</li>" if len(cares) > CARES else "")
     return (f'<div class="cell spotbox">{heart(f, saved)}<a class="spot" href="{e(href)}">{photo(f, "400x300")}<div><p class="rent">{number(f["rent"])}<small>元／月</small></p>'
-            f'<p class="why">{e(why)}</p><p>{e(f["kind"])}，{e(ping)}</p>{tags(f, rating, 0 if opened else len(cares))}{f'<ul class="cares">{listed}</ul>' if opened and cares else ""}</div></a>{compare_button(f, compared)}</div>')
+            f'<p class="why">{e(why)}</p><p>{e(f["kind"])}，{e(ping)}</p>{tags(f, rating, 0 if opened else len(cares))}{badge(f)}{f'<ul class="cares">{listed}</ul>' if opened and cares else ""}</div></a>{compare_button(f, compared)}</div>')
 
 
 def spot_bar(total, href):
@@ -584,8 +584,13 @@ def count(total, near="", updated=""):
 
 
 def stay(params):
-    """清除條件後，仍留在同一頁、同一種顯示方式。"""
-    return {k: params[k] for k in ("page", "view") if params.get(k)}
+    """清除條件後，仍留在同一頁、同一種顯示方式。費用設定不是搜尋條件，也留著。"""
+    return {k: params[k] for k in ("page", "view", *costs.KEYS) if params.get(k)}
+
+
+def cost_basis(text, usual=""):
+    """每月總支出用什麼算的。usual：改回一般用量的網址，沒改過設定就不給。"""
+    return f'<p class="hint basis">每月總支出計算方式：{e(text)}。{f'<a href="{e(usual)}">改用一般用量</a>' if usual else ""}</p>'
 
 
 def fold():

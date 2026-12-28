@@ -63,11 +63,16 @@ def conditions(city=None):
             "不能同時承租其他社會住宅或政府出租住宅；已經在領其他政府住宅補貼的，多半要先放棄。"]
 
 
+def remind(status):
+    """各頁共用的一句提醒。只是可能的，不能寫得像確定；沒有提到就是空字串。"""
+    return {CONFIRMED: "社會住宅，承租須符合資格", POSSIBLE: "可能是社會住宅，請先確認承租資格"}.get(status, "")
+
+
 def notice(status, city=None):
     """給詳情頁用：標示、說明、資格、來源。一般房源回傳 None。"""
     if status not in (CONFIRMED, POSSIBLE):
         return None
     text = ("承租這間社會住宅須符合資格，租金不與一般房源比較。" if status == CONFIRMED
             else "刊登內容提到社會住宅，但未說明承租資格。建議看房前先確認是否開放一般身分申請。")
-    return {"label": "社會住宅，承租須符合資格" if status == CONFIRMED else POSSIBLE, "text": text,
+    return {"label": remind(status), "text": text,
             "conditions": conditions(city), "note": "以上為一般條件，實際資格以各期計畫公告及業者審查結果為準。", "source": SOURCE}

@@ -83,7 +83,7 @@ def test_load_hides_what_should_not_be_shown(db):
     ({"rent": (0, 10000)}, {2, 4}), ({"rent": (16000, store.RENT_MAX)}, {1, 3, 9}), ({"walk_minutes": 10}, {1, 3, 4, 9}), ({"stations": ["東門"], "city": "新北市"}, {3}),
     ({"min_ping": 5}, {1, 2, 3, 4}), ({"wants": ["可養寵物"]}, {2}), ({"wants": ["有對外窗"]}, set()),
     ({"wants": ["低於預估範圍"]}, {2}), ({"wants": ["近捷運"]}, {1, 3, 4, 9}), ({"avoids": ["高於預估範圍"]}, {1, 2, 4, 9}),
-    ({"avoids": ["限女性"]}, {2}), ({"avoids": ["社會住宅"]}, {1, 2, 3, 9})])
+    ({"avoids": ["限女性"]}, {2}), ({"avoids": ["已確認的社會住宅"]}, {1, 2, 3, 9})])
 def test_search(db, filters, expected):
     assert set(store.search(store.load(db), **filters)["id"]) == expected
 
@@ -983,7 +983,7 @@ def test_market_link_finds_exactly_the_same_homes(busy):
     from urllib.parse import parse_qs
     query = parse_qs(html_lib.unescape(re.search(r'<a href="\?([^"]*)">查看這些房源', html)[1]))
     found = page(open_app(**query))
-    assert f"符合條件的房源 {said} 間" in found and "排除開價已扣補助" in found and "排除社會住宅" in found
+    assert f"符合條件的房源 {said} 間" in found and "排除開價已扣補助" in found and "排除已確認的社會住宅" in found
     app = open_app(page="market", look="整層住家")
     assert not app.exception
 
@@ -1000,14 +1000,14 @@ def test_research_status_does_not_wait_for_591(db, monkeypatch):
 
 def test_recommendations_follow_the_cost_settings(busy, monkeypatch):
     """改過合租人數等設定後，推薦、詳細頁和理由用同一套數字；沒改過就不重算。"""
-    from rentwise import quiz, recommend
+    from rentwise import quiz
     with sqlite3.connect(busy) as conn:
         conn.execute("UPDATE listings SET kind = '整層住家', rent = 36000, ping = 36, female_only = NULL WHERE id = 100")
         conn.execute("INSERT INTO predictions VALUES (100, 36000, 30000, 42000)")
     conn.close()
-    shown, times, real = [], [], recommend.with_costs
+    shown, times, real = [], [], store.with_costs
     monkeypatch.setattr(quiz, "show", lambda data, done: shown.append(data))
-    monkeypatch.setattr(recommend, "with_costs", lambda *a: (times.append(1), real(*a))[1])
+    monkeypatch.setattr(store, "with_costs", lambda *a: (times.append(1), real(*a))[1])
     open_app(page="match", w="35-25-15-10-15", budget="15000")
     assert not times and shown[-1]["own"] == "" and 100 not in [x["id"] for x in shown[-1]["homes"]] and not shown[-1]["homes"][0]["spend"]
     ask = dict(budget="15000", w="35-25-15-10-15", share="3", extra="500")
@@ -1036,3 +1036,84 @@ def test_saved_cards_use_the_same_costs_as_the_fit(busy):
     assert f'<span>每月</span>總支出約 <b>{paid_by():,}</b>' in cards() and "每人<span>每月</span>" not in cards()
     shared = dict(share="3", extra="500")
     assert f'每人<span>每月</span>總支出約 <b>{paid_by(**shared):,}</b>' in cards(**shared)
+
+
+def test_total_filter_follows_the_cost_settings(busy, monkeypatch):
+    """搜尋的每月總支出跟著費用設定，和詳細頁同一個數字；月租篩選不受影響；推薦共用同一份計算。"""
+    from rentwise import quiz
+    with sqlite3.connect(busy) as conn:
+        conn.execute("UPDATE listings SET kind = '整層住家', rent = 36000, ping = 36 WHERE id = 100")
+    conn.close()
+    times, real = [], store.with_costs
+    monkeypatch.setattr(store, "with_costs", lambda *a: (times.append(1), real(*a))[1])
+    monkeypatch.setattr(quiz, "show", lambda data, done: None)
+    ask = dict(share="3", extra="500")
+    card = lambda html: 'id=100"' in html
+    assert not card(page(open_app(total="15000", n="96"))) and not times
+    html = page(open_app(total="15000", n="96", **ask))
+    cost = paid(page(open_app(id="100", **ask)))
+    assert card(html) and f"每人<span>每月</span>總支出約 <b>{cost:,}</b>" in html and cost <= 15000
+    assert "整層住家 3 人合租（顯示每人金額）" in html and "每人每月用電平常 100 度" in html and "其他費用每月 500 元" in html
+    assert not card(page(open_app(rent=["0", "15000"], n="96", **ask)))          # 月租篩選看刊登的金額
+    plain = page(open_app(total="15000"))
+    assert "每月總支出計算方式：1 人；每月用電平常 100 度" in plain and "改用一般用量" not in plain
+    usual = re.search(r'<a href="([^"]*)">改用一般用量', html)[1]
+    assert "share" not in usual and "extra" not in usual and "total=15000" in usual
+    times.clear()
+    open_app(total="15000", **ask)
+    monkeypatch.setattr("streamlit.cache_resource.clear", lambda: None)          # 接著開的頁面留著快取
+    open_app(page="match", w="35-25-15-10-15", budget="15000", **ask)
+    open_app(page="fix", total="15000", kind="整層住家", **ask)
+    assert len(times) == 1                                  # 推薦和找房健檢用搜尋算好的那一份
+
+
+def test_health_check_counts_with_the_same_costs(busy):
+    """找房健檢的間數和搜尋頁同一個基準，還原時不會改掉費用設定。"""
+    from rentwise import relax
+    with sqlite3.connect(busy) as conn:
+        conn.execute("UPDATE listings SET kind = '整層住家', rent = 36000, ping = 36 WHERE id = 100")
+    conn.close()
+    ask = dict(total="13000", kind="整層住家", share="3")
+    found = page(open_app(**ask))
+    assert "符合條件的房源 1 間" in found and "符合條件的房源 1 間" not in page(open_app(**{**ask, "share": "1"}))
+    for name in ("fix", "plans"):
+        html = page(open_app(page=name, **ask))
+        assert "整層住家 3 人合租" in html and "share=3" in html
+    assert relax.pack({"total": ["9000"], "share": ["3"]}) == "total=9000" and relax.before({"was": ["total=9000&share=3"]}) == {"total": ["9000"]}
+    assert "share=3" in ui.link(ui.stay({"share": ["3"], "total": ["9000"]})) and "total" not in ui.stay({"share": ["3"], "total": ["9000"]})
+
+
+@pytest.mark.parametrize("status, said, other", [("社會住宅", "社會住宅，承租須符合資格", "可能是社會住宅，"), ("可能是社會住宅", "可能是社會住宅，請先確認承租資格", "社會住宅，承租須符合資格"), (None, None, "社會住宅，")])
+def test_social_housing_is_said_the_same_way_everywhere(busy, monkeypatch, status, said, other):
+    """確認的不推薦；可能的保留並標示；一般的不提。每一頁說法相同。"""
+    from rentwise import favorites, quiz
+    shown = []
+    monkeypatch.setattr(quiz, "show", lambda data, done: shown.append(data))
+    with sqlite3.connect(busy) as conn:
+        conn.execute("UPDATE listings SET social_housing = NULL")
+        conn.execute("UPDATE listings SET social_housing = ?, rent = 9000 WHERE id = 100", (status,))
+    conn.close()
+    favorites.toggle(100), favorites.toggle(101)
+    open_app(page="match", w="100-0-0-0-0", budget="15000")
+    mine = [x for x in shown[-1]["homes"] if x["id"] == 100]
+    assert bool(mine) == (status != "社會住宅") and (not mine or (said or "無") in mine[0]["miss"] or said is None)
+    clean = lambda html: html.replace("可能是社會住宅的會保留並標示", "")
+    for html in (page(open_app(n="96")), page(open_app(id="100")), page(open_app(page="saved"))):
+        assert (said is None or said in html) and other not in clean(html)
+
+
+def test_compare_uses_the_weights_from_the_recommendations(busy):
+    """在個人推薦拉過比重，比較頁和詳細頁的適合度都要一樣；想看別的重點仍可以改。"""
+    from rentwise import favorites
+    favorites.toggle(100), favorites.toggle(101)
+    fit = lambda html: re.search(r"適合度 <b>(\d+)</b>", html)[1]
+    ask = dict(budget="18000", w="80-5-5-5-5", share="2", extra="300")
+    saved = page(open_app(page="saved", **ask))
+    one = lambda **more: fit(page(open_app(id="100", **{**ask, **more})))
+    card = lambda html: re.search(r'id=100".*?適合度 <b>(\d+)</b>', html[html.index("可查看房源"):], re.S)[1]
+    assert "比重和個人推薦相同" in saved and card(saved) == one(page="match") == one() == one(page="saved")
+    even = page(open_app(page="saved", care="均衡考量", **ask))
+    assert "比重和個人推薦相同" not in even and card(even) == one(page="saved", care="均衡考量") != card(saved)
+    mine = {"w_預算": "0", "w_近捷運": "10", "w_空間": "0", "w_設備": "0", "w_安心": "0", "care": "自訂比重"}
+    assert card(page(open_app(page="saved", **ask, **mine))) == one(page="saved", **mine)
+    assert "和個人推薦相同" not in page(open_app(page="saved", budget="18000", w="35-25-15-10-15"))

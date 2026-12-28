@@ -162,7 +162,7 @@ def conditions_page():
     """只用真實房源。主要發現會跟著條件改變，所以和圖表一起在瀏覽器裡算。"""
     data = market_data(paths.APP_DB, store.version(paths.APP_DB))
     used, listed = len(data["homes"]["r"]), data["repeats"]["shown"]
-    head(used=used, note=f"網站共收錄 {listed:,} 則房源。本頁排除社會住宅及開價已扣除補助的 {listed - used:,} 則刊登，共納入 {used:,} 則進行市場分析。")
+    head(used=used, note=f"網站共收錄 {listed:,} 則房源。本頁排除已確認的社會住宅及開價已扣除補助的 {listed - used:,} 則刊登，共納入 {used:,} 則進行市場分析。")
     frame.charts("conditions", data)
     insight("conditions", data)
 

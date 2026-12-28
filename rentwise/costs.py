@@ -69,6 +69,16 @@ def water_amount(quote):
 USUAL = dict(normal=NORMAL, summer=SUMMER, people=1, extra=0, tap=TAP, days=0, fare=FARE, wash=0)
 
 
+KEYS = ("kwh", "hot", "tap", "share", "days", "fare", "wash", "extra")          # 費用試算在網址上的參數
+
+
+def basis(s):
+    """每月總支出用什麼算的：人數和用量一定寫，其他有填才寫。"""
+    extra = [f"每週通勤 {s['days']} 天、每天 {s['fare']:,} 元"] * bool(s["days"]) + [f"自助洗衣每月 {s['wash']} 次"] * bool(s["wash"]) + [f"其他費用每月 {s['extra']:,} 元"] * bool(s["extra"])
+    who = f"整層住家 {s['people']} 人合租（顯示每人金額），其他房型 1 人" if s["people"] > 1 else "1 人"
+    return "；".join([who, f"{'每人' if s['people'] > 1 else ''}每月用電平常 {s['normal']} 度、夏天 {s['summer']} 度，用水 {s['tap']} 度", *extra])
+
+
 def told(s):
     """使用者改過哪些設定，寫成一句話；都和預設一樣是空字串。"""
     parts = [("people", f"整層住家 {s['people']} 人合租"), ("normal", f"平常每月用電 {s['normal']} 度"), ("summer", f"夏天每月用電 {s['summer']} 度"), ("tap", f"每月用水 {s['tap']} 度"),

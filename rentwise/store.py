@@ -29,7 +29,7 @@ WAIT = 600                                  # 秒；更新資料時，舊的最�
 MADE_BY = ["store", "costs", "crawl_591", "location", "risk", "roommates", "social_housing", "subsidy", "walk"]       # 這些程式有改，整理好的檔案就要重算
 # 這裡未知的會留下來，只排除確定的
 AVOIDS = {"高於預估範圍": lambda d: d["above_market"], "頂樓加蓋": lambda d: d["is_rooftop_addition"] == 1, "限女性": lambda d: d["only_for"] == "限女性",
-          "社會住宅": lambda d: d["social_housing"] == CONFIRMED, "開價已扣補助": lambda d: d["after_subsidy"].astype(bool)}
+          "已確認的社會住宅": lambda d: d["social_housing"] == CONFIRMED, "開價已扣補助": lambda d: d["after_subsidy"].astype(bool)}
 
 FLOORS = {"1 樓": (1, 1), "2～5 樓": (2, 5), "6～10 樓": (6, 10), "11 樓以上": (11, 999)}
 
@@ -134,6 +134,9 @@ def filled(df):
     return sum(x.astype(int) for x in known)
 
 
+OWN = ["monthly", "monthly_grant", "monthly_silent", "people"]          # 跟著費用設定變的欄位
+
+
 def add_monthly(df, **settings):
     """每一間的每月總支出。沒給 settings 就用一人的預設用量估算，和詳細頁一開始顯示的數字相同；給了就照使用者的費用設定算。
 
@@ -148,6 +151,14 @@ def add_monthly(df, **settings):
     df["monthly"] = pd.Series([round(m["average"], -1) for m in months], index=df.index, dtype=float).where(known)
     df["monthly_grant"] = pd.Series([m["grant"] for m in months], index=df.index, dtype=float)
     df["monthly_silent"] = ["、".join(m["silent"]) for m in months]
+
+
+def with_costs(df, settings):
+    """照使用者的費用設定重算每一間，算法和詳細頁同一套。兩萬多間要兩三秒，由 app.py 記住結果。"""
+    out = df.copy()
+    add_monthly(out, **settings)
+    out["people"] = np.where(out["kind"] == "整層住家", settings["people"], 1)
+    return out[OWN]
 
 
 def match(df, city=None, districts=(), kinds=(), rent=(0, RENT_MAX), stations=(), walk_minutes=None, min_ping=0, wants=(), avoids=(), mates=(), total=None, aid=False, within=None, floor=None):

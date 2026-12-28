@@ -28,7 +28,7 @@ DOTS = 700                        # 散佈圖最多畫幾間，太多會變成�
 CONFIG = {"displayModeBar": False, "scrollZoom": False, "doubleClick": False}
 
 
-LEFT_OUT = ["社會住宅", "開價已扣補助"]          # 行情不算的刊登，名稱和 store.AVOIDS 一樣，連到搜尋時一起帶過去
+LEFT_OUT = ["已確認的社會住宅", "開價已扣補助"]          # 行情不算的刊登，名稱和 store.AVOIDS 一樣，連到搜尋時一起帶過去
 
 
 def fair(df, kind=None, city=None, districts=()):

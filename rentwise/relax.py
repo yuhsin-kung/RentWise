@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlencode
 import numpy as np
 import pandas as pd
 
-from rentwise import paths, store, transit
+from rentwise import costs, paths, store, transit
 from rentwise.walk import to_xy
 
 LOCK, KEEP, FREE = 2, 1, 0
@@ -22,7 +22,7 @@ IMPORTANCE = {LOCK: "必要", KEEP: "優先保留", FREE: "可放寬"}
 ANY = "不限"
 WALKS = {ANY: None, "5 分鐘內": 5, "10 分鐘內": 10, "15 分鐘內": 15, "20 分鐘內": 20}
 PINGS = {ANY: 0, "5 坪以上": 5, "8 坪以上": 8, "10 坪以上": 10, "15 坪以上": 15, "20 坪以上": 20, "30 坪以上": 30}
-LOCKED_FIRST = {"rent", "total", "kind", "want:可養寵物", "avoid:限女性", "avoid:社會住宅"}         # 一開始就設成不能改的
+LOCKED_FIRST = {"rent", "total", "kind", "want:可養寵物", "avoid:限女性", "avoid:已確認的社會住宅"}         # 一開始就設成不能改的
 ENOUGH = 5              # 至少要多到幾間才算有選擇
 MOST = 3                # 一次最多改幾項；真的不夠才再多
 HEAVY = 10              # 盡量保留的，成本算幾倍
@@ -66,12 +66,12 @@ def read(params):
 def before(params):
     """套用改法前的搜尋條件，存在網址的 was。沒有就是 None。"""
     text = _one(params, "was")
-    return {k: v for k, v in parse_qs(text).items() if k not in MINE} if text else None
+    return {k: v for k, v in parse_qs(text).items() if k not in (*MINE, *costs.KEYS)} if text else None
 
 
 def pack(params):
-    """目前的搜尋條件存成一行字，還原時用。"""
-    return urlencode({k: v for k, v in params.items() if k not in MINE}, doseq=True)
+    """目前的搜尋條件存成一行字，還原時用。費用設定不算，還原時沿用當時的。"""
+    return urlencode({k: v for k, v in params.items() if k not in (*MINE, *costs.KEYS)}, doseq=True)
 
 
 # ---------- 地區 ----------

@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from rentwise import costs, location, risk, risk_ai, roommates, subsidy, ui
+from rentwise.social_housing import remind
 from rentwise.walk import SPEED
 
 # 五個項目和預設比重，來自企劃書
@@ -111,8 +112,8 @@ def judge(f, budget=BUDGET, with_grant=False, settings=None):
         check.append("合租補貼須另行計算，此處尚未扣除")
     if f.get("only_for"):
         check.append(f["only_for"])
-    if f.get("social_housing"):
-        check.append("社會住宅，承租須符合資格")
+    if social := remind(f.get("social_housing")):
+        check.append(social)
     return {"home": f, "scores": {k: round(v) for k, v in scores.items()}, "facts": facts, "check": check, "cost": cost, "grant": grant, "warnings": warnings,
             "budget": budget, "gap": gap, "level": budget_level(cost, budget)}
 

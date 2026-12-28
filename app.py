@@ -10,7 +10,6 @@ from rentwise import advise, alive, board, checklist, compare, costs, explain, f
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
-COST_KEYS = ("kwh", "hot", "tap", "share", "days", "fare", "wash", "extra")          # 費用試算在網址上的參數
 ANY, WALKS, PINGS = relax.ANY, relax.WALKS, relax.PINGS
 BACK = {"saved": "回到收藏", "market": "回到行情", "match": "回到推薦結果"}
 PRICES = [(0, 8000), (8000, 12_000), (12_000, 18_000), (18_000, 30_000)]     # 租金常用價位
@@ -32,6 +31,30 @@ def with_commute(df, changed):
     if place not in transit.places():
         return df
     return df.assign(**commutes(changed, place, df), commute_to=transit.short(place))
+
+
+@st.cache_resource(max_entries=8, show_spinner="正在依你的費用設定重新計算")
+def own_costs(changed, settings):
+    """改過費用設定才需要。搜尋、找房健檢和推薦共用這一份，換學校、預算或條件時不用再算。"""
+    return store.with_costs(listings(changed), dict(settings))
+
+
+def with_own_costs(df, settings):
+    """把每月總支出換成使用者的費用設定。沒改過就用整理好的，不重算。"""
+    if settings == costs.USUAL:
+        return df
+    own = own_costs(store.version(APP_DB), tuple(settings.items()))
+    return df.drop(columns=[x for x in store.OWN if x in df]).join(own)
+
+
+def uses_total():
+    """目前的搜尋有沒有用到每月總支出。沒用到就不必重算。"""
+    return total_limit() is not None or store.CHEAPEST in picked("sort")
+
+
+def cost_basis(settings):
+    """每月總支出用什麼算的，改過設定就附上改回一般用量的連結。"""
+    return ui.cost_basis(costs.basis(settings), ui.link({k: v for k, v in params().items() if k not in (*costs.KEYS, "n")}) if settings != costs.USUAL else "")
 
 
 @st.cache_resource(max_entries=4, show_spinner=False)
@@ -264,7 +287,8 @@ def filters(df, pool):
                 for low, high in PRICES:
                     st.button(f"{low:,}～{high:,}" if low else f"{high:,} 以下", key=f"price_{high}", on_click=set_rent, args=(low, high))
             limit = st.slider("每月總支出上限", store.TOTAL_MIN, store.RENT_MAX, store.RENT_MAX, store.TOTAL_STEP, format="localized", key="total",
-                              help="總支出另估管理費、水電、瓦斯和網路，以一人的平均用量計算。滑到最右側即可取消上限。", **bound)
+                              help="總支出另估管理費、水電、瓦斯和網路。滑到最右側即可取消上限。", **bound)
+            st.html(cost_basis(cost_settings()))
             total = limit if limit < store.RENT_MAX else None
         with d.popover(target_label(), key="target_box", width="stretch"):
             to = target_input()
@@ -360,6 +384,9 @@ def search_page(df, bundle, updated):
         st.html(ui.hero(len(df), int(df["below_market"].sum()), ui.link({}, want="低於預估範圍")))
     words, everything = typed(), df
     df = with_words(store.version(APP_DB), tuple(picked("to") or ()), tuple(alive.gone().items()), words, df) if words else df
+    settings = cost_settings()
+    if uses_total():
+        df = with_own_costs(df, settings)
     if on_map and picked("to"):
         st.html(ui.fold())
     chosen = filters(everything, df)
@@ -373,6 +400,9 @@ def search_page(df, bundle, updated):
     place = place if place in transit.places() else None
     if study := research():
         study.searched(chosen, place, words)
+    by_total = chosen["total"] is not None or sort == store.CHEAPEST
+    if by_total:
+        st.html(cost_basis(settings))
     if view == MAP and not place and not chosen["districts"]:
         total.html(ui.count(int(store.match(df, **chosen).sum()), updated=updated))
         st.html(ui.map_start(params(), [(x, transit.short(x).removesuffix("外雙溪校區")) for x in transit.popular()]) + ui.footer(updated))
@@ -389,7 +419,7 @@ def search_page(df, bundle, updated):
     here = params()
     then = relax.before(here)
     if then is not None and (changes := relax.differences(here, then)):
-        st.html(ui.relaxed(changes, ui.link(then)))
+        st.html(ui.relaxed(changes, ui.link({**then, **{k: v for k, v in here.items() if k in costs.KEYS}})))
     if len(found) < relax.ENOUGH and not where and len(relax.said(here)) > 1:         # 地圖有自己的範圍，那邊拉大範圍就好
         st.html(ui.ask_relax(ui.link(here, id=None, n=None, page="fix"), few=len(found)))
         if found.empty:
@@ -401,7 +431,6 @@ def search_page(df, bundle, updated):
         map_section(found, place, chosen, bundle, near)
         st.html(ui.footer(updated))
         return
-    by_total = sort == store.CHEAPEST or chosen["total"] is not None
     others = {}
     if then is not None:            # 從找房健檢過來的，疑似同一間的合併成一張卡片，間數才會和剛才看到的一樣
         same = same_homes(store.version(APP_DB), tuple(alive.gone().items()), everything).reindex(found.index)
@@ -419,12 +448,17 @@ def search_page(df, bundle, updated):
         items.append(ui.card(f, rating_of(f, bundle), ui.link(here, id=f["id"]), f["id"] in kept, by_total, bool(chosen["mates"]), more))
     st.html(ui.homes(items))
     if by_total:
-        st.caption("每月總支出含租金、管理費、水電、瓦斯和網路，以一人的平均用量估算。標示「起」的房源有費用未列出。開價已扣除補助的房源無法估算，設定總支出上限時不會顯示。")
+        st.caption("每月總支出含租金、管理費、水電、瓦斯和網路。標示「起」的房源有費用未列出。開價已扣除補助的房源無法估算，設定總支出上限時不會顯示。")
     if len(found) > count and count < 240 and st.button("瀏覽更多房源", key="more"):
         st.query_params["n"] = str(count + PAGE)
         st.rerun()
     recent_homes()
     st.html(ui.footer(updated))
+
+
+def with_total(df):
+    """找房健檢有設總支出上限時，間數要和搜尋頁同一個基準。"""
+    return with_own_costs(df, cost_settings()) if uses_total() else df
 
 
 def relaxing(df):
@@ -437,9 +471,10 @@ def relaxing(df):
 
 def fix_page(df, bundle, updated):
     """找房健檢第一步：哪些條件不能改。"""
+    df = with_total(df)
     found, marks, same = relaxing(df)
     here = params()
-    st.html(ui.health_top("哪些條件對你最重要？", ui.link(here, page=None, pick=None)))
+    st.html(ui.health_top("哪些條件對你最重要？", ui.link(here, page=None, pick=None)) + (cost_basis(cost_settings()) if uses_total() else ""))
     if not found:
         st.html('<p>你還沒有設定搜尋條件。請先回到搜尋結果，選擇地區、租金或設備。</p>')
         return st.html(ui.footer(updated))
@@ -456,16 +491,18 @@ def fix_page(df, bundle, updated):
 
 def plans_page(df, bundle, updated):
     """找房健檢第二步：比較幾種改法。每一種都連到套用自己條件的搜尋結果。"""
+    df = with_total(df)
     found, marks, same = relaxing(df)
+    basis = cost_basis(cost_settings()) if uses_total() else ""
     here, was = params(), relax.pack(params())
     again, back = ui.link(here, page="fix"), ui.link(here, page=None, pick=None)
     plans, now = relax.plans(df, found, marks, same) if found else ([], 0)
     if plans:
-        st.html(ui.health_top(f"有 {len(plans)} 種調整方式" if len(plans) > 1 else "這樣調整，可以增加選擇", back)
+        st.html(ui.health_top(f"有 {len(plans)} 種調整方式" if len(plans) > 1 else "這樣調整，可以增加選擇", back) + basis
                 + ui.plans(plans, found, marks, now, [ui.link(relax.applied(here, found, x.combo), was=was) for x in plans], again))
     else:
         loose = [(found[j], n, ui.link(here, pick="".join(str(relax.FREE if i == j else m) for i, m in enumerate(marks)))) for j, n in relax.unlock(df, found, marks, same) if n > now]
-        st.html(ui.health_top(f"保留所有必要條件時，最多找到 {now:,} 間", back) + ui.locks(loose, now, again))
+        st.html(ui.health_top(f"保留所有必要條件時，最多找到 {now:,} 間", back) + basis + ui.locks(loose, now, again))
     st.html(ui.footer(updated))
 
 
@@ -608,7 +645,7 @@ def market_page(df, bundle, updated):
             st.html(ui.lead(f"台北市從 {market.season_name(first['season'])}到 {market.season_name(last['season'])}，租金{'漲' if change >= 0 else '跌'}了 {abs(change):.0f}%。"))
             chart(market.index_chart(index), "index_chart")
             st.caption("臺北市政府公布的住宅租金指數，只有台北市，不分房型。資料來源：臺北市政府地政局，臺北市資料大平臺。")
-    st.container(key="market_note").caption("除了租金指數，本頁數字都依虛構的示範房源計算，不代表實際行情。" if paths.FAKE else "本頁依 591 目前的刊登開價計算，不含社會住宅和開價已扣除補助的房源，重複刊登已排除。實際成交價可能不同。")
+    st.container(key="market_note").caption("除了租金指數，本頁數字都依虛構的示範房源計算，不代表實際行情。" if paths.FAKE else "本頁依 591 目前的刊登開價計算，不含已確認的社會住宅和開價已扣除補助的房源，重複刊登已排除。實際成交價可能不同。")
     st.html(ui.footer(updated))
 
 
@@ -671,7 +708,8 @@ def fit_of(f, here):
             budget = min(200_000, max(3000, int(float(first("budget")))))
         except (ValueError, OverflowError):
             budget = advise.BUDGET
-        weights = advise.weights_for(first("care") if first("care") in advise.MODES else advise.EVEN)
+        level = lambda k, w: min(10, int(x)) if (x := first(f"w_{k}").removesuffix(".0")).isdecimal() and len(x) < 4 else round(w / 5)          # 比較頁自訂的比重
+        weights = care_weights(first("care") if first("care") in cares() else cares()[0], {k: level(k, w) for k, w in advise.WEIGHTS.items()})
         x = advise.rank([f], weights, budget, aid, settings)[0]
     else:
         weights = dict(zip(advise.WEIGHTS, quiz.read_weights(first("w")) or advise.WEIGHTS.values()))
@@ -717,14 +755,14 @@ def compare_section(side, bundle, kept, here):
         budget, aid = budget_input(a), aid_input(b)
         mode, custom = care_input()
         settings = cost_inputs(side)
-    weights = advise.weights_for(mode, custom)
+    weights = care_weights(mode, custom)
     ranked = advise.rank(side, weights, budget, aid, settings)
     homes = [x["home"] for x in ranked]
     ratings, months, short = [rating_of(f, bundle) for f in homes], [costs.monthly(f, **settings) for f in homes], board.names(homes)
     groups, silent = compare.table(homes, ratings, [x["warnings"] for x in ranked], settings)
     title, why = board.headline(ranked, short, months)
     with top:
-        care = "" if mode == advise.EVEN else f"，{mode}"
+        care = "" if mode == advise.EVEN else "，比重和個人推薦相同" if mode == FOLLOW else f"，{mode}"
         st.html(f'<h1 class="page">{ui.e(title)}</h1><p class="bwhy">{ui.e(why)}</p><p class="bset">以{f"到{transit.short(place)}、" if place else ""}每月住房總預算 {budget:,} 元計算{"，扣掉租補" if aid else ""}{care}</p>')
         if over := advise.all_over(ranked):
             st.html(ui.over_budget(over[1], search_link(budget, aid)))
@@ -743,11 +781,29 @@ def place_index():
     return list(transit.places()).index(place) if place in transit.places() else None
 
 
+FOLLOW = "和個人推薦相同"
+
+
+def own_share():
+    """在個人推薦拉過的比重；沒拉過或和預設一樣是 None。"""
+    values = quiz.read_weights((picked("w") or [""])[0])
+    return dict(zip(advise.WEIGHTS, values)) if values and values != list(advise.WEIGHTS.values()) else None
+
+
+def cares():
+    """比較時可以選的重點，第一個是預設。在個人推薦拉過比重就先沿用，兩頁的適合度才會相同。"""
+    return [FOLLOW] * bool(own_share()) + list(advise.MODES)
+
+
+def care_weights(mode, custom=None):
+    return advise.weights_for(advise.CUSTOM, own_share()) if mode == FOLLOW else advise.weights_for(mode, custom)
+
+
 def care_input():
-    mode = st.segmented_control("找房時，你最在意什麼？", list(advise.MODES), default=advise.EVEN, key="care", required=True, bind="query-params")
+    mode = st.segmented_control("找房時，你最在意什麼？", cares(), default=cares()[0], key="care", required=True, bind="query-params")
     custom = None
     if mode == advise.CUSTOM:
-        custom = {k: c.slider(k, 0, 10, round(w / 5), key=f"w_{k}") for c, (k, w) in zip(st.columns(5, gap="medium"), advise.WEIGHTS.items())}
+        custom = {k: c.slider(k, 0, 10, round(w / 5), key=f"w_{k}", bind="query-params") for c, (k, w) in zip(st.columns(5, gap="medium"), advise.WEIGHTS.items())}
         if not any(custom.values()):
             st.caption("各項比重皆為 0，目前採用預設比重。")
     return mode, custom
@@ -791,15 +847,7 @@ def how_scored(ranked, weights, extra=False):
 
 @st.cache_resource(max_entries=60, show_spinner=False)
 def quiz_data(changed, place, budget, only, aid, homes, settings, _df, _bands):
-    if dict(settings) != costs.USUAL:
-        _df = _df.drop(columns=["monthly", "monthly_grant", "monthly_silent"]).join(own_costs(changed, settings, _df, _bands), how="inner")
-    return quiz.prepare(_df, _bands, place, budget, only, aid, homes)
-
-
-@st.cache_resource(max_entries=8, show_spinner="正在依你的費用設定重新計算")
-def own_costs(changed, settings, _df, _bands):
-    """改過費用設定才需要。只和設定有關，換學校、預算或條件時不用再算。"""
-    return recommend.with_costs(_df, _bands, dict(settings))
+    return quiz.prepare(with_own_costs(_df, dict(settings)), _bands, place, budget, only, aid, homes)
 
 
 def match_page(df, bundle, updated):
@@ -829,10 +877,10 @@ def match_page(df, bundle, updated):
     if weights is None:
         st.html(ui.explore_invite())
     quiz.show({**data, "start": 3 if weights else 1, "place": place, "short": transit.short(place).removesuffix("外雙溪校區"), "budget": budget, "weights": weights or list(advise.WEIGHTS.values()), "set": quiz.read_set(first("set")) if weights else [],
-               "only": only, "aid": aid, "own": costs.told(settings), "usual": ui.link({k: v for k, v in here.items() if k not in COST_KEYS}), "saved": list(favorites.saved()), "query": ui.link({k: v for k, v in here.items() if k not in ("id", "w", "set", "n")})[1:]}, done)
+               "only": only, "aid": aid, "own": costs.told(settings), "usual": ui.link({k: v for k, v in here.items() if k not in costs.KEYS}), "saved": list(favorites.saved()), "query": ui.link({k: v for k, v in here.items() if k not in ("id", "w", "set", "n")})[1:]}, done)
     if scores is not None:
         words_section(df, scores, weights, budget, aid, settings)
-        st.caption(f"社會住宅、開價已扣除補助、開價明顯偏低，地圖位置可能標錯，以及沒有照片的房源不列入推薦。{'通勤時間為估算值，實際時間請以地圖為準。' if place else ''}")
+        st.caption(f"已確認的社會住宅、開價已扣除補助、開價明顯偏低，地圖位置可能標錯，以及沒有照片的房源不列入推薦。可能是社會住宅的會保留並標示。{'通勤時間為估算值，實際時間請以地圖為準。' if place else ''}")
     st.html(ui.footer(updated))
 
 

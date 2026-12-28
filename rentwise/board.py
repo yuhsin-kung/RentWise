@@ -1,6 +1,7 @@
 """比較頁：先說哪一間最適合，再把 2～4 間並排。排名由 advise 計算，每一格的文字和「最省」由 compare.table 判斷。"""
 
 from rentwise import advise, compare, costs, location, predict, subsidy, ui
+from rentwise.social_housing import remind
 from rentwise.ui import amount, e, number
 
 CLOSE = 3                 # 前兩名差幾分以內，就說分數很接近
@@ -142,8 +143,8 @@ def against(f, rating):
 def watch(x):
     f = x["home"]
     items = [w.replace("無電梯，需走樓梯至", "沒電梯，走到") for w in x["warnings"]] + [f["only_for"]] * bool(f.get("only_for"))
-    if f.get("social_housing"):
-        items.append("社會住宅，承租須符合資格")
+    if social := remind(f.get("social_housing")):
+        items.append(social)
     if f.get("after_subsidy") and not any("補助" in w for w in items):
         items.append("開價已扣除補助")
     return "<ul>" + "".join(f"<li>{e(w)}</li>" for w in items) + "</ul>" if items else "<p>從刊登內容未找到明確提醒</p>"

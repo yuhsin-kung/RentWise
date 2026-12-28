@@ -5,6 +5,7 @@ import streamlit as st
 
 from rentwise import advise, predict, recommend, store, subsidy, transit, ui
 from rentwise.paths import ROOT
+from rentwise.social_housing import remind
 
 FOLDER = ROOT / "assets" / "match"
 LOW, HIGH, STEP = 3000, 40_000, 500       # 預算滑桿
@@ -68,6 +69,7 @@ def misses(f, score, place):
     out = [text for key, text in words.items() if score[key] < advise.WEAK]
     status = f.get("subsidy") or subsidy.UNKNOWN
     out += ["刊登未提及租補"] if status == subsidy.UNKNOWN else ["租補待確認"] if status in (subsidy.MIXED, subsidy.ASK) else ["刊登註明不接受租補或資格待確認"] if status != subsidy.YES else []
+    out += [social] if (social := remind(f.get("social_housing"))) else []
     return out + ([f"未列出{f['monthly_silent']}"] if f.get("monthly_silent") else [])
 
 

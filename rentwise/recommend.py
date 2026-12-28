@@ -40,14 +40,6 @@ def scored(df, budget, aid=False):
     return out
 
 
-def with_costs(df, bands, settings):
-    """照使用者的費用設定重算可以推薦的房源，算法和詳細頁同一套。一萬多間約需一兩秒，由 app.py 記住結果。"""
-    out = distinct(eligible(df, bands)).copy()
-    store.add_monthly(out, **settings)
-    out["people"] = np.where(out["kind"] == "整層住家", settings["people"], 1)
-    return out[["monthly", "monthly_grant", "monthly_silent", "people"]]
-
-
 def distinct(df):
     """推薦名單用的：要有照片，同一棟同價的只留一間。"""
     df = df[df["images"].fillna("").str.contains("http")]
