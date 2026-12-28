@@ -8,9 +8,7 @@ from rentwise import marketing, segments
 RECENT, ALL = "最近 30 天", "全部期間"
 DAYS = 30
 RENTS = {"未滿 8 千": (0, 8000), "8 千–1.2 萬": (8000, 12000), "1.2–1.6 萬": (12000, 16000), "1.6–2 萬": (16000, 20000), "2–3 萬": (20000, 30000), "3 萬以上": (30000, 10 ** 9)}
-BUDGETS = {"未滿 1 萬": (0, 10000), "1–1.5 萬": (10000, 15000), "1.5–2 萬": (15000, 20000), "2–3 萬": (20000, 30000), "3 萬以上": (30000, 10 ** 9)}
 EQUIPMENT = {"陽台": "has_balcony", "電梯": "has_elevator", "可開伙": "can_cook", "可養寵物": "can_pet"}
-STEPS = {"看過房源": "click", "收藏": "favorite", "加入比較": "compare", "前往 591": "open_591"}
 WEEK = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"]
 FEWEST = 30         # 看過的房源比這少，比例不可靠，不列出來
 
@@ -47,37 +45,9 @@ def people(events, action=None):
     return (events if action is None else events[events["action"] == action])["user_id"].nunique()
 
 
-def totals(events):
-    """四個重點數字。收藏轉換率是看過房源的人裡，有幾成收藏過。"""
-    lookers = events.loc[events["action"] == "click", "user_id"].unique()
-    savers = events.loc[events["action"] == "favorite", "user_id"].unique()
-    return {"people": people(events), "views": int((events["action"] == "click").sum()), "saves": int((events["action"] == "favorite").sum()),
-            "rate": len(np.intersect1d(lookers, savers)) / len(lookers) * 100 if len(lookers) else None}
-
-
 def daily(events, start, end):
     """每天幾人，沒人來的那天是 0。"""
     return events.groupby("day")["user_id"].nunique().reindex(pd.date_range(start, end), fill_value=0)
-
-
-def funnel(events):
-    """每一步都要做過前面幾步才算，所以人數只會越來越少。"""
-    left, out = None, {}
-    for name, action in STEPS.items():
-        did = set(events.loc[events["action"] == action, "user_id"])
-        left = did if left is None else left & did
-        out[name] = len(left)
-    return out
-
-
-def areas(events, homes, count=6):
-    seen = events.loc[events["action"] == "click", "listing_id"].map(homes.set_index("id")["district"])
-    return seen.value_counts().head(count)
-
-
-def in_bands(values, bands):
-    """每個級距幾人，沒人的也列出來。"""
-    return pd.Series({name: int(((values >= low) & (values < high)).sum()) for name, (low, high) in bands.items()})
 
 
 def pairs(events, homes):

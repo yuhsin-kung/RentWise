@@ -9,7 +9,7 @@ import streamlit_webrtc
 from streamlit.testing.v1 import AppTest
 
 from rentwise import emotion, insights, marketing, paths, segments, simulate
-from rentwise.marketing import REAL, SIMULATED
+from rentwise.marketing import REAL
 
 DEMO = paths.ROOT / "demo" / "demo.db"
 END = date(2026, 12, 26)
@@ -34,19 +34,13 @@ def test_filters():
     assert set(insights.among(EVENTS, HOMES, rent="2–3 萬", people=["B"])["user_id"]) == {"B"}        # 2 萬整算在 2–3 萬
 
 
-def test_window_and_totals():
+def test_window_and_days():
     now, before = insights.window(EVENTS, pd.Timestamp(END), insights.RECENT)
     assert set(now["user_id"]) == {"A", "B"} and set(before["user_id"]) == {"C"}
-    assert insights.totals(now) == {"people": 2, "views": 3, "saves": 1, "rate": 50}
     assert insights.window(EVENTS, pd.Timestamp(END), insights.ALL)[1] is None
     assert insights.window(now, pd.Timestamp(END), insights.RECENT)[1] is None           # 前一段沒有資料就不比
-    assert insights.totals(EVENTS.iloc[:1])["rate"] is None
     days = insights.daily(now, pd.Timestamp("2026-12-19"), pd.Timestamp(END))
     assert list(days) == [0, 1, 0, 0, 0, 0, 0, 1]
-
-
-def test_funnel_needs_every_step_before():
-    assert insights.funnel(EVENTS) == {"看過房源": 3, "收藏": 2, "加入比較": 0, "前往 591": 0}      # B 沒收藏就比較，不算
 
 
 def test_visits_are_counted_once_by_start_time():
@@ -120,7 +114,7 @@ st.navigation([home, *pages], position="hidden").run()
     return page
 
 
-@pytest.mark.parametrize("name, words", [("overview", "曾收藏"), ("behaviour", "造訪最多"), ("groups", "依瀏覽與收藏紀錄分成"), ("value", "改良版 RFM"), ("mood", "目前資料不足"), ("strategy", "各族群的找房體驗"), ("trial", "目前資料不足"), ("conditions", "哪些租屋條件最難被滿足？")])
+@pytest.mark.parametrize("name, words", [("overview", "使用者平常如何找房子？"), ("behaviour", "造訪最多"), ("groups", "依瀏覽與收藏紀錄分成"), ("value", "改良版 RFM"), ("mood", "目前資料不足"), ("strategy", "各族群的找房體驗"), ("trial", "目前資料不足"), ("conditions", "哪些租屋條件最難被滿足？")])
 def test_every_page_opens(ready, name, words):
     page = visit(name)
     assert words in text(page)
@@ -130,12 +124,12 @@ def test_every_page_opens(ready, name, words):
 
 
 def test_filters_change_the_numbers(ready):
-    page = visit()
+    page = visit("behaviour")
     whole = text(page)
     page.selectbox(key="bo_period").set_value(insights.ALL).run()
-    assert "全部期間有 400 位使用者" in text(page) and "比前 30 天" in whole and "比前 30 天" not in text(page)
+    assert not page.exception and text(page) != whole
     page.selectbox(key="bo_group").set_value(1).run()
-    assert not page.exception and "全部期間有 400 位使用者" not in text(page)
+    assert not page.exception
     page.selectbox(key="bo_area").set_value("大安區").run()
     page.selectbox(key="bo_rent").set_value("3 萬以上").run()
     assert not page.exception
@@ -143,8 +137,7 @@ def test_filters_change_the_numbers(ready):
 
 def test_nothing_matches(ready, monkeypatch):
     monkeypatch.setattr(insights, "among", lambda events, *a, **k: events.iloc[:0])
-    for name in ("overview", "behaviour"):
-        assert "換個條件試試" in text(visit(name))
+    assert "換個條件試試" in text(visit("behaviour"))
 
 
 @pytest.mark.parametrize("name", ["overview", "behaviour", "groups", "value"])
@@ -159,13 +152,14 @@ def test_real_people_are_kept_apart(ready, name):
     said = text(visit(name, source="真人", group=2))          # 剛才在模擬資料選過族群，真人沒有分群
     assert "資料來源：真人研究</b><span>1 位" in said and "資料來源：模擬使用者" not in said
     assert {"overview": "1 位體驗者，0 位完成三個步驟", "behaviour": "暫時無法計算可靠的比例", "groups": "需要 100 位看過至少", "value": "--source real"}[name] in said
+    if name == "overview":          # 不到 5 位只列人數
+        assert "滿 5 位才計算比例" in said and "查看房源<b>1 位" in said and "%" not in said.split("各項操作人數")[1]
 
 
 def test_old_grouping_is_not_mixed_with_new_people(ready):
     kept = json.loads(paths.CLUSTERS_FILE.read_text(encoding="utf-8"))
     paths.CLUSTERS_FILE.write_text(json.dumps(kept | {"計算時間": "2020-01-01T00:00:00"}), encoding="utf-8")
     assert "還沒有分群結果" in text(visit("groups"))
-    assert "還沒有分群結果" in text(visit())
 
 
 def test_missing_files_say_what_to_do(ready, monkeypatch):

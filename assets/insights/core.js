@@ -37,7 +37,7 @@ function toggleTable(button) {
   button.setAttribute("aria-expanded", String(!tabs.hidden));
 }
 
-const finding = (title, more = "") => `<section class="find" aria-live="polite"><small>主要發現</small><h2>${title}</h2>${more ? `<p>${more}</p>` : ""}</section>`;
+const finding = (title, ...more) => `<section class="find" aria-live="polite"><small>主要發現</small><h2>${title}</h2>${more.filter(Boolean).map((x) => `<p>${x}</p>`).join("")}</section>`;
 const points = (list) => `<ul>${list.map((x) => `<li>${x}</li>`).join("")}</ul>`;
 const reading = (can, cannot) => `<section class="read"><h2>數據解讀</h2><div><h3>可以看出</h3>${points(can)}</div><div><h3>還不能說明的事</h3>${points(cannot)}</div></section>`;
 const method = (list) => `<details class="how"><summary>研究方法與限制</summary>${points(list)}</details>`;

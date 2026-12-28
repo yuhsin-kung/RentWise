@@ -226,6 +226,7 @@ uv run python -m rentwise.segments         # K-Means 分群和 RFM
 
 附錄有瀏覽與收藏、服務改善建議、表情模型示範和舊版看房研究。
 
+- **行為總覽**：`rentwise/journey.py` 計算、`assets/insights/overview.js` 畫圖。依時間先後計算找房流程，再把每次搜尋的條件和個人偏好放到目前的真實房源重算，找出結果不到 12 間的搜尋和最有效的放寬方式，算法和市場條件分析相同。點選行政區與房型，會帶著條件到市場條件分析。真人不到 5 位時只列操作人數。
 - **市場條件分析**：`rentwise/conditions.py` 準備房源，`assets/insights/conditions.js` 在瀏覽器裡篩選和畫圖，一選就更新。排除社會住宅和開價已扣除補助的刊登。多種條件的試算和重複刊登的影響是固定試算，房源更新後會重算。
 - **共用框架**：`rentwise/frame.py` 是研究問題、資料來源和主要發現，`assets/insights/core.js` 是各頁圖表共用的零件。
 - **使用者資料的頁面**：`rentwise/backstage.py` 是畫面，`rentwise/insights.py` 是計算。看過不到 30 間的比例不可靠，不列出來。重新產生模擬資料後要再跑一次分群。

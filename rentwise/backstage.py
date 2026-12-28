@@ -9,7 +9,7 @@ from functools import partial
 import pandas as pd
 import streamlit as st
 
-from rentwise import camera, conditions, emotion, findings, frame, insights, marketing, paths, segments, store, strategy, ui
+from rentwise import camera, conditions, emotion, findings, frame, insights, journey, market, marketing, paths, segments, store, strategy, ui
 from rentwise.findings import HAPPY, NAMES, SAME, UNHAPPY
 from rentwise.market import CONFIG, INK, LIGHT, LINE, MAIN, SOFT, _figure
 from rentwise.marketing import REAL, SIMULATED
@@ -37,7 +37,7 @@ KEPT = ["bo_group_pick", "bo_source", "bo_period", "bo_area", "bo_rent", "bo_gro
 
 @st.cache_data(show_spinner="正在讀取房源", max_entries=1)
 def homes(path, changed):
-    return marketing.homes(path)[["id", "district", *insights.EQUIPMENT.values()]]
+    return marketing.homes(path)[["id", "district", "kind", "walk_m", *insights.EQUIPMENT.values()]]
 
 
 @st.cache_data(show_spinner="正在讀取使用紀錄", max_entries=2)
@@ -175,34 +175,6 @@ def conditions_page():
 
 # ---------- 使用者行為、分群、活躍度 ----------
 
-def kpis(now, before):
-    def one(name, value, unit, change, by="%"):
-        if value is None:
-            return f'<div><dt>{name}</dt><dd><b>–</b></dd></div>'
-        said = "" if change is None else "和前 30 天一樣" if round(change) == 0 else f'{"↑" if change > 0 else "↓"} 比前 30 天{"多" if change > 0 else "少"} {abs(change):.0f}{by}'
-        return f'<div><dt>{name}</dt><dd><b>{value:,.0f}</b>{unit}</dd><p>{said}</p></div>'
-    grow = lambda k: (now[k] / before[k] - 1) * 100 if before and before[k] else None
-    rate = now["rate"] - before["rate"] if before and None not in (now["rate"], before["rate"]) else None
-    st.html('<dl class="kpis">' + one("不同使用者", now["people"], " 人", grow("people")) + one("開啟房源詳細頁", now["views"], " 次", grow("views")) + one("收藏", now["saves"], " 次", grow("saves"))
-            + one("看過房源者的收藏比例", now["rate"], "%", rate, " 個百分點") + "</dl>")
-
-
-def trend_chart(days):
-    fig = _figure(330, l=4, r=16, t=12, b=4)
-    fig.add_scatter(x=days.index, y=days, mode="lines", line=dict(color=MAIN, width=2.5), fill="tozeroy", fillcolor="rgba(43,79,124,.08)", hovertemplate="%{x|%m/%d}：%{y} 人<extra></extra>")
-    fig.update_xaxes(tickformat="%m/%d", nticks=6)
-    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=4, rangemode="tozero")
-    fig.update_layout(hovermode="x")
-    return fig
-
-
-def ring_chart(count, names):
-    fig = _figure(210, l=0, r=0, t=0, b=0)
-    fig.add_pie(labels=[names[i][0] for i in count.index], values=count, hole=.66, sort=False, marker=dict(colors=[names[i][1] for i in count.index], line=dict(color="#fff", width=3)), textinfo="none", hovertemplate="%{label}：%{value} 人，%{percent}<extra></extra>")
-    fig.add_annotation(text=f"<b style='font-size:24px'>{count.sum():,}</b><br>人", showarrow=False, font=dict(size=14))
-    return fig
-
-
 def progress_table(people):
     """真人每一位做到哪一步。"""
     def cell(count, full):
@@ -215,67 +187,42 @@ def progress_table(people):
     st.html(f'<div class="wrap"><table class="grid"><tr><th>代號</th><th>自由找房</th><th>你有多懂租</th><th>舊版看房研究</th><th>表情統計</th><th>推薦評分</th></tr>{rows}</table></div>')
 
 
+@st.cache_data(show_spinner="正在整理找房紀錄", max_entries=2)
+def journey_data(source, path, changed, homes_path, homes_changed, names):
+    """使用者行為總覽的全部數字。房源和行政區順序用市場條件分析同一份，兩頁的間數才會一樣。"""
+    data, wide = records(source, path, changed), market_data(homes_path, homes_changed)
+    order, fair = [x["n"] for x in wide["areas"]], market.fair(store.ready(homes_path))
+    fair = fair[fair["district"].isin(order) & fair["kind"].isin(marketing.KINDS)]
+    return journey.build(data, places(), fair, order, names, ["all"] if source == REAL else list(journey.PERIODS)) | {"market": {k: wide["scenarios"][k] for k in ("all", "rows")}, "real": source == REAL}
+
+
 def overview():
+    """切換期間和族群都在瀏覽器裡，所以主要發現也在那裡寫。真人不到 5 位時，只列操作人數。"""
     people = None
     if SOURCES[st.session_state["bo_source"]] == REAL and not (data := everyone())["users"].empty:
-        people = findings.progress(data)
-        head(f"{len(people)} 位體驗者，{people['done'].sum()} 位完成三個步驟")
-        progress_table(people)
-        if data["events"].empty:
-            quiet("目前還沒有找房紀錄。")
+        people, used = findings.progress(data), data["events"]["user_id"].nunique()
+        said = f"{len(people)} 位體驗者，{people['done'].sum()} 位完成三個步驟"
+        if used >= journey.FEWEST_PEOPLE:
+            head()
+        else:
+            head(said, label="目前狀態")
+            progress_table(people)
+            title("各項操作人數", f"目前 {used} 位有找房紀錄，滿 {journey.FEWEST_PEOPLE} 位才計算比例。")
+            did = data["events"].groupby("action")["user_id"].nunique()
+            st.html('<ul class="did">' + "".join(f"<li>{name}<b>{did.get(action, 0)} 位</b></li>" for name, action in journey.FLOW.items()) + "</ul>")
             return
-    got = opened()
-    if not got:
+    elif not opened():
         return
-    source, data = got
-    spot, names = places(), group_names(source, data)
-    top = st.container(key="top")
-    now, before, start, end = filters(data, spot, names)
-    total = insights.totals(now)
-    period = "近 30 天" if st.session_state["bo_period"] == insights.RECENT else "全部期間"
-    with top:
-        said = f"{period}有 {total['people']:,} 位使用者" + (f"，看過房源的人有 {total['rate']:.0f}% 曾收藏" if total["rate"] is not None else "")
-        if people is None:
-            head(said)
-        else:
-            title(said)
-    if now.empty:
-        quiet("這些條件下沒有使用紀錄，換個條件試試。")
-        return
-    kpis(total, insights.totals(before) if before is not None else None)
-    users = now["user_id"].unique()
-    left, right = st.columns([1.75, 1], gap="large")
-    with left:
-        title("每天有多少位使用者", f"{start:%Y/%m/%d} 到 {end:%Y/%m/%d}，同一人當天只算一次")
-        chart(trend_chart(insights.daily(now, start, end)), "trend")
-    with right:
-        clusters = data["customer_clusters"]
-        count = clusters.loc[clusters["user_id"].isin(users), "cluster"].value_counts().sort_index()
-        missing = len(users) - count.sum()
-        title("使用者的行為分群", f"另有 {missing:,} 人的瀏覽紀錄不足，未納入分群" if missing and names else "")
-        if names and len(count):
-            chart(ring_chart(count, names), "ring")
-            st.html('<ul class="ring">' + "".join(f'<li><i style="background:{names[i][1]}"></i>{ui.e(names[i][0])}<b>{v / count.sum() * 100:.0f}%</b></li>' for i, v in count.items()) + "</ul>")
-        else:
-            quiet("還沒有分群結果。")
-    one, two, three = st.columns(3, gap="large")
-    with one:
-        title("最常瀏覽的行政區", "開啟詳細頁的次數")
-        area = insights.areas(now, spot)
-        if len(area):
-            chart(bars(area.index, area, [f"{v:,}" for v in area], [True] * len(area), "瀏覽次數："), "areas")
-        else:
-            quiet("目前沒有瀏覽紀錄。")
-    with two:
-        told = data["users"].loc[data["users"]["user_id"].isin(users), "budget"].dropna()
-        title("月租預算", "人數" + (f"，另有 {len(users) - len(told):,} 人未填" if len(told) < len(users) else ""))
-        count = insights.in_bands(told, insights.BUDGETS)
-        chart(bars(count.index, count, [f"{v:,}" for v in count], [True] * len(count), "人數："), "budget")
-    with three:
-        title("各項操作人數", "百分比以看過房源的人計算。後一項只計入也做過前幾項的人，不代表操作的先後順序。")
-        steps = insights.funnel(now)
-        most = max(1, next(iter(steps.values())))
-        st.html('<ol class="funnel">' + "".join(f'<li><span>{n}</span><b>{v:,} 人</b><em>{v / most * 100:.0f}%</em><i style="width:{v / most * 100:.1f}%"></i></li>' for n, v in steps.items()) + "</ol>")
+    else:
+        head()
+    source = SOURCES[st.session_state["bo_source"]]
+    changed = paths.MARKETING_DB.stat().st_mtime
+    data = records(source, str(paths.MARKETING_DB), changed)
+    names = {n: name for n, (name, _) in group_names(source, data).items()}
+    frame.charts("overview", journey_data(source, str(paths.MARKETING_DB), changed, paths.APP_DB, store.version(paths.APP_DB), names))
+    if people is not None:
+        title(said)
+        progress_table(people)
 
 
 def equipment_chart(rates, say="{:.1f}", unit="%"):

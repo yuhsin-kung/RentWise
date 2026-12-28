@@ -96,3 +96,22 @@
 [data-testid="stExpandSidebarButton"] > * { display: none !important; }
 [data-testid="stExpandSidebarButton"]::before { content: ""; width: 17px; height: 13px; background: linear-gradient(var(--main) 0 0) 0 0 / 100% 2px, linear-gradient(var(--main) 0 0) 0 50% / 100% 2px, linear-gradient(var(--main) 0 0) 0 100% / 100% 2px; background-repeat: no-repeat; }
 [data-testid="stExpandSidebarButton"]::after { content: "研究選單"; }
+
+/* ---------- 使用者行為總覽 ---------- */
+.bar { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 4px 0 14px; } .bar > * { display: flex; align-items: center; gap: 10px; } .bar span { font-size: 15px; color: var(--soft); }
+.ins .bar select { padding: 6px 12px; border: 1px solid #c3d3e4; border-radius: 10px; background: #fff; font-size: 15px; }
+.stApp .ins .kpis { margin-top: 22px; } .ins .kpis div:first-child { padding-left: 0; }
+.blocks { display: grid; gap: 60px; margin-top: 40px; } .blocks[hidden] { display: none; } .blocks > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 26px; border-top: 1px solid var(--line); }
+.ins .part .plain { font-size: 16px; }
+.liked .kindbar { position: relative; display: block; height: 10px; margin-top: 3px; } .liked i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: var(--main); } .liked td + td + td i { background: #85a9ca; } .liked u { position: absolute; top: -4px; height: 18px; border-left: 2px dashed #b8611a; }
+.stApp .liked th, .stApp .liked td { width: 27%; padding-right: 28px; } .stApp .liked th:first-child, .stApp .liked td:first-child { width: 19%; padding-right: 12px; }
+.ins .pairs button { display: grid; grid-template-columns: 1fr 1.5fr 1.5fr auto; gap: 4px 24px; align-items: center; width: 100%; padding: 11px 8px; border-bottom: 1px solid var(--line); transition: background .12s; } .ins .pairs button:hover { background: var(--pale); }
+.stApp .pairs small { display: block; margin: 0; font-size: 14px; color: var(--soft); } .pairs .do { font-size: 14px; color: var(--main); text-decoration: underline; text-underline-offset: 3px; }
+.todo { margin-top: 60px; padding-top: 26px; border-top: 1px solid var(--line); } .stApp .todo h2 { margin: 0; font-size: 20px; color: var(--main); } .stApp .todo > p { color: var(--soft); } .stApp .todo td { width: 25%; padding-block: 13px; font-size: 16px; }
+
+@container (max-width: 700px) {
+  .ins .kpis div:nth-child(3) { padding-left: 0; }
+  .stApp .fig .liked table { min-width: 0; } .stApp .liked th, .stApp .liked td { padding-right: 12px; }
+  .ins .pairs button { grid-template-columns: minmax(0, 1fr); padding-block: 16px; }
+  .stApp .todo thead { display: none; } .stApp .todo tr, .stApp .todo td { display: block; width: auto; } .stApp .todo tr { padding: 14px 0; border-bottom: 1px solid var(--line); } .stApp .todo td { padding: 3px 0; border: 0; } .stApp .todo td:nth-child(2)::before { content: "可以測試　"; color: var(--soft); } .stApp .todo td:nth-child(3)::before { content: "需要留意　"; color: var(--soft); } .stApp .todo td:nth-child(4)::before { content: "怎麼驗證　"; color: var(--soft); }
+}
