@@ -735,10 +735,10 @@ def gone_note(near):
     return f'<p class="gone-note"><b>這間已經下架了</b>剛才向 591 確認，已找不到這則刊登，可能已出租或下架。{more}</p>'
 
 
-def fit(x, names, weights, to, budget, change):
-    """這間對你的適合度。平常只有一行，按了才看五項各幾分。x：advise.rank 的一筆；change：改預算和比重的連結。"""
+def fit(x, names, weights, to, budget, change, own=False):
+    """這間對你的適合度。平常只有一行，按了才看五項各幾分。x：advise.rank 的一筆；change：改預算和比重的連結；own：使用者改過費用試算。"""
     bars = "".join(f'<span>{e(name)}</span><em>{w}%</em><i style="--at:{x["scores"][k]}%"></i><b>{x["scores"][k]} 分</b>' for name, (k, w) in zip(names, weights.items()))
-    basis = f"依每月住房總預算 {number(budget)} 元{f'、到{to}' if to else ''}計算"
+    basis = f"依每月住房總預算 {number(budget)} 元{f'、到{to}' if to else ''}計算{'，已套用你調整的費用設定' if own else ''}"
     return (f'<details class="fit"><summary><span>適合度 <b>{x["total"]}</b></span><u></u></summary><div class="fitbars">{bars}</div><p><a href="{e(change)}">改總預算和比重</a></p></details>'
             f'<p class="fitnote">{e(basis)}{f"<em>{e(x["over"])}</em>" if x["over"] else ""}</p>')
 

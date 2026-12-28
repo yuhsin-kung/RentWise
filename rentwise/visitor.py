@@ -36,7 +36,8 @@ def _read():
     status, who, number, plan = (kept.get(k) for k in ("status", "user_id", "next", "plan"))
     who = who if isinstance(who, str) and CODE.fullmatch(who) else None
     status = status if status in (YES, PAUSED) and who or status in (NEW, NO) else NEW
-    return {"status": status, "user_id": who if status in (YES, PAUSED) else None, "next": number if type(number) is int and number > 0 else 1, "plan": plan if status in (YES, PAUSED) and _is_plan(plan) else None}
+    return {"status": status, "user_id": who if status in (YES, PAUSED) else None, "next": number if type(number) is int and number > 0 else 1, "plan": plan if status in (YES, PAUSED) and _is_plan(plan) else None,
+            **{k: n if type(n := kept.get(k)) is int and n > 0 else 0 for k in ("guest", "guests")}}          # 第幾位輪流體驗的訪客（0 是這台電腦原本的使用者）、總共到第幾位
 
 
 def _is_plan(plan):
@@ -67,10 +68,54 @@ def on():
     return status() == YES
 
 
+def shelf():
+    """收藏和最近看過要放在誰名下：代號，或換人之後沒有參加的訪客；None 是這台電腦原本的使用者。"""
+    if paths.DEMO:
+        return None
+    now = _read()
+    return now["user_id"] or (_guest(now["guest"]) if now["guest"] else None)
+
+
+def _guest(number):
+    return f"guest-{number:02d}"
+
+
+def _shelf_file(name):
+    return paths.FAVORITES_DB.with_name(f"favorites-{name}.db") if name else paths.FAVORITES_DB
+
+
 def favorites_file():
-    """每位體驗者的收藏分開放；沒有參加的用原本的收藏。"""
-    code = who()
-    return paths.FAVORITES_DB.with_name(f"favorites-{code}.db") if code else paths.FAVORITES_DB
+    """每位體驗者的收藏分開放；沒換過人時用原本的收藏。"""
+    return _shelf_file(shelf())
+
+
+def visiting():
+    """現在是不是換人之後、沒有參加研究的訪客。"""
+    return not paths.DEMO and who() is None and _read()["guest"] > 0
+
+
+def _clear_guests(*numbers):
+    """訪客沒有代號，換人後就回不去了，收藏不留。刪不掉也不影響下一位，因為編號不會重複。"""
+    for number in numbers:
+        if number:
+            try:
+                _shelf_file(_guest(number)).unlink(missing_ok=True)
+            except OSError:
+                log_file.warning("訪客的收藏沒有刪掉", exc_info=True)
+
+
+def _empty_shelf():
+    """給下一位一個空的收藏，回傳要寫進 visitor.json 的內容。原本的收藏不動。"""
+    now = _read()
+    number = max(now["guest"], now["guests"]) + 1
+    _clear_guests(now["guest"], number)
+    return {"guest": number, "guests": number}
+
+
+def go_home():
+    """結束輪流體驗，回到這台電腦原本的收藏。"""
+    _clear_guests(_read()["guest"])
+    _write(status=NO, user_id=None, plan=None, guest=0)
 
 
 # ---------- 試測和正式研究 ----------
@@ -122,8 +167,8 @@ def resume():
 
 
 def next_person():
-    """換下一位：重新問一次要不要參加。上一位的資料留著。"""
-    _write(status=NEW, user_id=None, plan=None)
+    """換下一位：重新問一次要不要參加，收藏從空的開始。有代號的，資料留著。"""
+    _write(status=NEW, user_id=None, plan=None, **_empty_shelf())
 
 
 def forget():
@@ -134,7 +179,7 @@ def forget():
     with marketing.connect() as db:
         db.execute("DELETE FROM users WHERE user_id = ? AND source = ?", (code, marketing.REAL))
     own.unlink(missing_ok=True)
-    _write(status=NO, user_id=None, plan=None)
+    _write(status=NO, user_id=None, plan=None, **_empty_shelf())
 
 
 # ---------- 記錄 ----------

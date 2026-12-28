@@ -929,3 +929,70 @@ def test_model_page_is_reachable_and_hides_fake_homes(db, monkeypatch):
     monkeypatch.setattr(paths, "FAKE", True)
     app = open_app(page="model")
     assert len(app.get("plotly_chart")) == 1 and "591" not in page(app)
+
+
+# ---------- 驗收後補的跨功能檢查 ----------
+
+def over(html):
+    """適合度旁邊寫的超出比例，沒有超出是 0。"""
+    m = re.search(r"超出預算 (\d+)%", html)
+    return int(m[1]) if m else 0
+
+
+def paid(html):
+    return int(re.search(r"每月總支出約<b>([\d,]+)", html)[1].replace(",", ""))
+
+
+@pytest.mark.parametrize("entry", [{}, {"page": "match"}, {"page": "saved"}])
+def test_fit_uses_the_same_costs_as_the_price_card(db, entry):
+    """整層住家分租後，每月總支出和超出預算的比例要一起變，從哪個入口進來都一樣。"""
+    seen = []
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE listings SET kind = '整層住家', rent = 39800, ping = 30, female_only = NULL WHERE id = 1")
+    conn.close()
+    for people in ("1", "2", "3"):
+        html = page(open_app(id="1", budget="15000", share=people, extra="500", **entry))
+        assert over(html) == max(0, round((paid(html) - 15000) / 150)), (people, paid(html))
+        assert "已套用你調整的費用設定" in html
+        seen.append(over(html))
+    assert seen[0] > 100 > seen[1] > 0 == seen[2]
+
+
+def test_fit_follows_the_inputs_right_away(db):
+    app = open_app(id="1", budget="17000")
+    assert over(page(app)) == 0 and "已套用你調整的費用設定" not in page(app)
+    app.number_input(key="extra").set_value(9000).run()
+    assert over(page(app)) > 40
+    app.number_input(key="extra").set_value(0).run()
+    app.number_input(key="days").set_value(5).run()
+    app.number_input(key="fare").set_value(500).run()          # 通勤費也要算進去
+    assert over(page(app)) > 40
+
+
+def test_market_link_finds_exactly_the_same_homes(busy):
+    """行情不算社會住宅和開價已扣補助的，連到搜尋後間數要相同。"""
+    from rentwise import market
+    assert set(market.LEFT_OUT) <= set(store.AVOIDS)
+    more = [listing(200, rent=12000, social_housing="社會住宅"), listing(201, rent=12000, description="雙租補後$12000 (實際$16000)")]
+    with sqlite3.connect(busy) as conn:
+        pd.DataFrame(more).to_sql("listings", conn, index=False, if_exists="append")
+    conn.close()
+    assert store.load(busy).set_index("id").loc[201, "after_subsidy"]
+    html = page(open_app(page="market"))
+    said = int(re.search(r"元，有 ([\d,]+) 間符合", html)[1])
+    from urllib.parse import parse_qs
+    query = parse_qs(html_lib.unescape(re.search(r'<a href="\?([^"]*)">查看這些房源', html)[1]))
+    found = page(open_app(**query))
+    assert f"符合條件的房源 {said} 間" in found and "排除開價已扣補助" in found and "排除社會住宅" in found
+    app = open_app(page="market", look="整層住家")
+    assert not app.exception
+
+
+def test_research_status_does_not_wait_for_591(db, monkeypatch):
+    from rentwise import study
+    order = []
+    line = study.line
+    monkeypatch.setattr(study, "line", lambda: (order.append("line"), line()))
+    monkeypatch.setattr(alive, "check", lambda number: (order.append("591"), (alive.UNSURE, "2026-12-27 01:00:00"))[1])
+    app = open_app(id="1")
+    assert order == ["line", "591"] and "目前未參加研究" in page(app) and "目前無法確認" in captions(app)

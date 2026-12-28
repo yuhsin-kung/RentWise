@@ -52,7 +52,13 @@ def phase():
 
 @st.dialog("確定換下一位體驗嗎？")
 def confirm_swap():
-    st.html(f"<p>{visitor.who()} 的紀錄和收藏會保留，但換人後不能再用這個代號繼續。下一位同意後會取得新代號。</p>")
+    if code := visitor.who():
+        said = f"{code} 的紀錄和收藏會保留，但換人後不能再用這個代號繼續。下一位同意後會取得新代號。"
+    elif visitor.visiting():
+        said = "你沒有參加研究，這次的收藏會刪除，無法復原。下一位會從空的收藏開始。"
+    else:
+        said = "這台電腦原本的收藏會保留，下一位看不到，也會從空的收藏開始。之後可以在「我的紀錄」回到原本的收藏。"
+    st.html(f"<p>{said}</p>")
     no, yes = st.columns(2)
     if no.button("取消", key="swap_no", width="stretch"):
         st.rerun()
@@ -212,7 +218,7 @@ def line():
         text, on = f"已暫停研究記錄，代號 {code}", ""
     else:
         text, on = "目前未參加研究", ""
-    st.html(f'<p class="recording{on}"><i></i>{text}{'<a href="?page=try">體驗流程</a>' if code else ""}<a href="?page=mine">{"我的紀錄" if code else "參加研究"}</a></p>')
+    st.html(f'<p class="recording{on}"><i></i>{text}{'<a href="?page=try">體驗流程</a>' if code else ""}<a href="?page=mine">{"我的紀錄" if code else "參加研究或換人"}</a></p>')
 
 
 # ---------- 我的紀錄 ----------
@@ -250,6 +256,11 @@ def change_person():
     fresh()
 
 
+def back_home():
+    visitor.go_home()
+    fresh()
+
+
 def told(now):
     """偏好寫成一句話。"""
     parts = [now["identity"], f"{now['budget']:,} 元以內" if now["budget"] else None, "、".join(now["districts"]), f"步行 {round(now['max_walk_m'] / SPEED)} 分鐘內到捷運" if now["max_walk_m"] else None, "、".join(now["needs"])]
@@ -269,6 +280,11 @@ def mine():
             st.html('<h1 class="page">我的紀錄</h1><p>你目前沒有參加研究，所以沒有研究紀錄。</p>')
             if st.button("查看參加說明", key="join"):
                 consent()
+            with st.container(key="mine_box"):
+                if option("換下一位體驗", "多人輪流使用這台電腦時，換人後會重新詢問是否參加，看不到你的收藏", "換下一位", "swap"):
+                    confirm_swap()
+                if visitor.visiting():
+                    option("結束輪流體驗", "刪除這次的收藏，回到這台電腦原本的收藏", "回到原本的收藏", "home", on_click=back_home)
             return
         n = visitor.summary()
         at = datetime.fromisoformat(n["consent_at"]).strftime("%m/%d %H:%M 同意記錄") if n["consent_at"] else ""

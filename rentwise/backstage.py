@@ -500,6 +500,11 @@ def told(parts, given=None):
     st.html(f'<div class="reading">{out}</div>')
 
 
+# 上方可以改條件、洞察卻不會跟著變的頁面，要在標題下面直接說
+FIXED = {"overview": "本段洞察依預設分析條件（近 30 天、全部使用者）產生，不會隨上方篩選條件變動。",
+         "conditions": "本段洞察依預設分析條件（頁面一開始的範例條件和固定試算）產生，不會隨上方篩選條件變動。"}
+
+
 def insight(page, data=None, real=False):
     """每一頁最後的 AI 數據洞察。這一塊出錯時，不能影響前面的圖表。data 是這一頁算好的數據。"""
     terms(page)
@@ -514,7 +519,7 @@ def insight(page, data=None, real=False):
         except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):        # 數據少了一項，圖表照常
             st.html('<h2>AI 數據洞察</h2><p class="soft">目前的數據不足以整理成洞察，請參考上方的圖表。</p>')
             return
-        st.html('<h2>AI 數據洞察</h2><p class="soft">由 Gemini 協助解讀這一頁算好的數據。它是閱讀輔助，不是研究結論，請以圖表和數據為準。</p>')
+        st.html('<h2>AI 數據洞察</h2><p class="soft">由 Gemini 協助解讀這一頁算好的數據。它是閱讀輔助，不是研究結論，請以圖表和數據為準。</p>' + (f'<p class="fixed">{FIXED[page]}</p>' if page in FIXED else ""))
         spot, kept = st.empty(), reader.last(page)
         if kept:
             with spot.container():
@@ -531,8 +536,7 @@ def insight(page, data=None, real=False):
                     with spot.container():
                         told(kept["out"], kept["facts"])
                 st.warning(f"{problem}上方的圖表和分析不受影響。")
-        note = {"conditions": "以頁面一開始的範例條件和固定試算為準，不會隨你選的條件改變。", "overview": "以近 30 天的全部使用者為準，不會隨你選的期間和族群改變。"}.get(page, "")
-        st.html(f'<details><summary>查看傳送給 Gemini 的內容</summary><p class="note">只傳送下列彙整統計，不含代號、個人紀錄、影像或真人研究結果。{note}</p><pre>{ui.e(reader.build_input(page, given))}</pre></details>')
+        st.html(f'<details><summary>查看傳送給 Gemini 的內容</summary><p class="note">只傳送下列彙整統計，不含代號、個人紀錄、影像或真人研究結果。</p><pre>{ui.e(reader.build_input(page, given))}</pre></details>')
 
 
 # ---------- 服務改善建議 ----------

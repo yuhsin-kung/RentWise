@@ -323,3 +323,58 @@ def test_camera_keeps_one_average_for_each_step(homes, guest, monkeypatch):
 
 def test_see_needs_consent(homes):
     assert "請先查看說明" in page(open_app(page="see"))
+
+
+# ---------- 輪流體驗時，沒有參加的人收藏也要分開 ----------
+
+def test_guests_never_see_each_other(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "FAVORITES_DB", tmp_path / "favorites.db")
+    favorites.toggle(1, 9000, "原本的")
+    visitor.next_person()
+    assert favorites.saved() == {}                      # 還沒回答要不要參加，就已經看不到
+    visitor.decline()
+    favorites.toggle(2, 9000, "甲"); favorites.toggle(3, 9000, "甲")
+    first, shelf = visitor.favorites_file(), visitor.shelf()
+    visitor.next_person()
+    assert visitor.agree() == "R-01" and favorites.saved() == {} and not first.exists()
+    favorites.toggle(4, 9000, "試測")
+    visitor.next_person()
+    visitor.decline()
+    assert favorites.saved() == {} and visitor.shelf() != shelf and visitor.visiting()
+    assert (tmp_path / "favorites-R-01.db").exists()          # 有代號的收藏留著
+    visitor.go_home()
+    assert list(favorites.saved()) == [1] and not visitor.visiting() and visitor.shelf() is None
+    visitor.next_person()
+    assert visitor.shelf() not in (None, shelf)              # 號碼不重複用
+
+
+def test_deleting_does_not_reveal_the_original_favourites(guest):
+    visitor.next_person(); visitor.decline(); visitor.go_home()
+    favorites.toggle(1, 9000, "原本的")
+    visitor.agree()
+    visitor.forget()
+    assert visitor.status() == visitor.NO and favorites.saved() == {}
+    visitor.go_home()
+    assert list(favorites.saved()) == [1]
+
+
+@pytest.mark.parametrize("bad", [-1, "1", 1.5, True, None, "../../x"])
+def test_a_broken_guest_number_means_the_original(tmp_path, monkeypatch, bad):
+    monkeypatch.setattr(paths, "FAVORITES_DB", tmp_path / "favorites.db")
+    paths.VISITOR_FILE.write_text(json.dumps({"status": "no", "guest": bad, "guests": bad}), encoding="utf-8")
+    assert visitor.favorites_file() == paths.FAVORITES_DB
+
+
+def test_someone_who_declined_can_hand_over_and_go_home(db):  # noqa: F811
+    favorites.toggle(1, 16000, "原本的")
+    at = press(open_app(page="mine"), "swap")
+    assert "這台電腦原本的收藏會保留" in page(at) and visitor.status() == visitor.NO
+    press(at, "swap_yes")
+    assert visitor.status() == visitor.NEW
+    press(at, "consent_no")
+    assert "收藏</span><b>1</b>" not in page(at)
+    favorites.toggle(3, 30000, "訪客的")
+    at = press(open_app(page="mine"), "swap")
+    assert "這次的收藏會刪除" in page(at)
+    press(open_app(page="mine"), "home")
+    assert list(favorites.saved()) == [1]

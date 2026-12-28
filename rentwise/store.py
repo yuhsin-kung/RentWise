@@ -29,7 +29,7 @@ WAIT = 600                                  # 秒；更新資料時，舊的最�
 MADE_BY = ["store", "costs", "crawl_591", "location", "risk", "roommates", "social_housing", "subsidy", "walk"]       # 這些程式有改，整理好的檔案就要重算
 # 這裡未知的會留下來，只排除確定的
 AVOIDS = {"高於預估範圍": lambda d: d["above_market"], "頂樓加蓋": lambda d: d["is_rooftop_addition"] == 1, "限女性": lambda d: d["only_for"] == "限女性",
-          "社會住宅": lambda d: d["social_housing"] == CONFIRMED}
+          "社會住宅": lambda d: d["social_housing"] == CONFIRMED, "開價已扣補助": lambda d: d["after_subsidy"].astype(bool)}
 
 FLOORS = {"1 樓": (1, 1), "2～5 樓": (2, 5), "6～10 樓": (6, 10), "11 樓以上": (11, 999)}
 

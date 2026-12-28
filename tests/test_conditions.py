@@ -3,6 +3,7 @@
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 import subprocess
 
 import pandas as pd
@@ -124,7 +125,7 @@ def test_scenarios_only_judge_searches_that_had_too_few():
 
 
 def test_repeats_keep_the_two_rates_apart(tmp_path, shown, monkeypatch):
-    with sqlite3.connect(tmp_path / "a.db") as db:
+    with closing(sqlite3.connect(tmp_path / "a.db")) as db, db:
         db.execute("CREATE TABLE listings (district, kind, rent, is_duplicate, listed, is_outlier, is_commercial)")
         db.executemany("INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?)", [("大安區", "雅房", 10000, 0, 1, 0, 0)] * 20 + [("大安區", "雅房", 20000, 1, 1, 0, 0)] * 21 + [("信義區", "雅房", 9000, 0, 1, 0, 0)] * 30 + [("大安區", "雅房", 1, 0, 0, 0, 0), ("大安區", "雅房", 1, 0, 1, 1, 0)])
     monkeypatch.setattr(relax, "alike", lambda df: pd.Series([1, 1, 2]))

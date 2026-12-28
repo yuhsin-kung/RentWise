@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 import zipfile
 
 import numpy as np
@@ -54,7 +55,7 @@ def project(tmp_path, monkeypatch):
 def test_crawl_to_prediction(project):
     folder, app = project
     clean.main()
-    with sqlite3.connect(app) as db:
+    with closing(sqlite3.connect(app)) as db, db:
         listings, moi = pd.read_sql("SELECT * FROM listings", db), pd.read_sql("SELECT * FROM moi_rentals", db)
     assert len(listings) == 160                       # 待抓取的不會混進來
     assert listings["can_pet"].isna().all()           # 可議 = 未知
@@ -71,7 +72,7 @@ def test_crawl_to_prediction(project):
     bundle = predict.load_model(folder / "m.joblib")
     small, large = predict.predict_rent(bundle, listings.assign(ping=[5.0, 13.0] * 80))[:2]
     assert small < large
-    with sqlite3.connect(app) as db:
+    with closing(sqlite3.connect(app)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM predictions WHERE rent_low < predicted_rent AND predicted_rent < rent_high").fetchone()[0] == 159
         assert db.execute("SELECT COUNT(*) FROM predictions").fetchone()[0] == 159   # 房型矛盾的不給預估
 

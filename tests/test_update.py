@@ -1,6 +1,7 @@
 """新房源優先、下架偵測、改價與背景更新。假網站，不連網。"""
 
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -236,11 +237,11 @@ def test_new_homes_get_predictions_and_old_ones_stay(tmp_path, monkeypatch):
     monkeypatch.setattr(predict, "load_model", lambda path: {"bands": {"全部": [-.2, -.1, .1, .2]}})
     monkeypatch.setattr(predict, "predict_rent", lambda bundle, df: pd.Series(20000.0, df.index))
     base = dict(kind="雅房", rent=9000, is_outlier=0, is_duplicate=0, is_commercial=0, kind_conflict=None)
-    with sqlite3.connect(app) as raw:
+    with closing(sqlite3.connect(app)) as raw, raw:
         clean.replace_table(raw, "listings", pd.DataFrame([{**base, "id": 1}, {**base, "id": 2}, {**base, "id": 3, "is_outlier": 1}]))
         clean.replace_table(raw, "predictions", pd.DataFrame({"id": [1], "predicted_rent": [10000.0]}))
     assert update.fill_predictions() == 1
-    with sqlite3.connect(app) as raw:
+    with closing(sqlite3.connect(app)) as raw, raw:
         assert raw.execute("SELECT id, predicted_rent, rent_low, rent_high FROM predictions ORDER BY id").fetchall() == [
             (1, 10000, 9000, 11000), (2, 20000, 18000, 22000)]
 

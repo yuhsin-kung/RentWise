@@ -6,6 +6,7 @@
 
 import re
 import sqlite3
+from contextlib import closing
 
 import numpy as np
 import pandas as pd
@@ -25,6 +26,9 @@ OTHER = "#c9822a"
 FAR = 30                          # 捷運散佈圖畫到走幾分鐘
 DOTS = 700                        # 散佈圖最多畫幾間，太多會變成一團
 CONFIG = {"displayModeBar": False, "scrollZoom": False, "doubleClick": False}
+
+
+LEFT_OUT = ["社會住宅", "開價已扣補助"]          # 行情不算的刊登，名稱和 store.AVOIDS 一樣，連到搜尋時一起帶過去
 
 
 def fair(df, kind=None, city=None, districts=()):
@@ -170,7 +174,7 @@ def kinds_table(df):
 
 def rent_index(path):
     """台北市政府的住宅租金指數（全市）。沒有這張表就回傳空的。"""
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='rent_index'").fetchone():
             return pd.DataFrame(columns=["season", "rent_index"])
         out = pd.read_sql("SELECT season, rent_index FROM rent_index WHERE kind='全市'", db)

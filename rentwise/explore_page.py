@@ -53,7 +53,7 @@ def card(f, pair, side):
 
 def view(S, homes, pool):
     """目前畫面要的資料。homes 是以編號為索引的房源。"""
-    stage, out = S["stage"], {"stage": S["stage"], "turn": S["turn"], "who": visitor.who() or ""}
+    stage, out = S["stage"], {"stage": S["stage"], "turn": S["turn"], "who": visitor.shelf() or ""}
     if stage == "start":
         cover = homes.loc[COVER] if COVER in homes.index else pool.iloc[0] if len(pool) else None
         return {**out, "photo": pictures(cover)[0] if cover is not None else "", "enough": len(pool) > 0}

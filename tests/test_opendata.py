@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 
 import numpy as np
 import pytest
@@ -39,7 +40,7 @@ def test_clock(raw, expected):
 
 def test_import_cleans_dirty_rows(around, files):
     assert around.stops["place"].tolist() == ["近的", "遠的"]    # 多餘逗號修好，壞座標排除
-    with sqlite3.connect(files / "app.db") as db:
+    with closing(sqlite3.connect(files / "app.db")) as db, db:
         assert db.execute("SELECT * FROM rent_index").fetchall() == [
             ("公寓", "107Q3", 83.85, None, 801), ("全市", "115Q2", 110.14, .6, 1462)]
 

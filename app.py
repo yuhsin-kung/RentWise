@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime
+from functools import partial
 
 import streamlit as st
 
@@ -84,7 +85,7 @@ def recent_homes(seen=None, most=5):
     about = {"id": int(seen["id"]), "title": ui.title_of(seen), "rent": int(seen["rent"]), "about": f"{seen['district']}・{seen['kind']}", "photo": (store.photos(seen, "400x300") or [""])[0]} if seen else None
     with st.container(key="recent_seen" if seen else "recent_box"):
         recent((ROOT / "assets" / "recent" / "recent.js").stat().st_mtime)(
-            key="recent_seen_at" if seen else "recent", data={"who": visitor.who(), "seen": about, "most": most, "query": ui.link({k: v for k, v in params().items() if k not in ("id", "n")})[1:]})
+            key="recent_seen_at" if seen else "recent", data={"who": visitor.shelf(), "seen": about, "most": most, "query": ui.link({k: v for k, v in params().items() if k not in ("id", "n")})[1:]})
 
 
 def params():
@@ -578,11 +579,12 @@ def market_page(df, bundle, updated):
         return st.html(ui.footer(updated))
     s = market.overview(found)
     top.html(f'<h1 class="page">{ui.e(place)}{ui.e(kind)}的刊登月租 <span class="nowrap">{round(s["low"], -2):,.0f}～{round(s["high"], -2):,.0f} 元</span></h1>')
-    # 連過去的條件只留地區、房型和預算，間數才會接近這裡寫的
-    query = ui.link({"to": params().get("to", []), "district": chosen, "rent": [0, min(budget, store.RENT_MAX)]}, kind=kind, city=city)
+    # 連過去的條件只留地區、房型和預算，並排除行情不算的刊登，間數才會和這裡寫的一樣
+    query = ui.link({"to": params().get("to", []), "district": chosen, "rent": [0, min(budget, store.RENT_MAX)], "avoid": market.LEFT_OUT}, kind=kind, city=city)
+    see = "查看這些房源" if budget < store.RENT_MAX else "查看不限租金的房源"          # 搜尋的租金拉到最右邊是不限，不能說是同一批
     with st.container(key="part_rent"):
         share = market.affordable(found["rent"], budget)
-        st.html(ui.lead(f"月租上限 {budget:,} 元，有 {int((found['rent'] <= budget).sum()):,} 間符合，占 {share * 100:.0f}%。標題列出的是中間 50% 的刊登開價。", f' <a href="{ui.e(query)}">查看這些房源</a>'))
+        st.html(ui.lead(f"月租上限 {budget:,} 元，有 {int((found['rent'] <= budget).sum()):,} 間符合，占 {share * 100:.0f}%。標題列出的是中間 50% 的刊登開價。", f' <a href="{ui.e(query)}">{see}</a>'))
         chart(market.rent_chart(found["rent"], kind, budget), "rent_chart")
         st.html(ui.market_numbers(s))
         with st.expander("更多統計數字"):
@@ -654,7 +656,11 @@ def cost_settings(f):
 
 
 def fit_of(f, here):
-    """這間的適合度。預算和比重跟著上一頁：從比較頁來就用那邊的設定，其他用個人推薦的，沒設定過用預設。"""
+    """這間的適合度。預算和比重跟著上一頁：從比較頁來就用那邊的設定，其他用個人推薦的，沒設定過用預設。
+
+    費用一律用這一頁的試算設定，才會和價格卡片上的每月總支出一致。
+    """
+    settings = cost_settings(f)
     first = lambda key: (here.get(key) or [""])[0]
     place, aid = first("to") if first("to") in transit.places() else "", first("aid") == "true"
     budget = quiz.read_budget(first("budget") or total_limit())
@@ -664,14 +670,14 @@ def fit_of(f, here):
         except (ValueError, OverflowError):
             budget = advise.BUDGET
         weights = advise.weights_for(first("care") if first("care") in advise.MODES else advise.EVEN)
-        x = advise.rank([f], weights, budget, aid, cost_settings(f))[0]
+        x = advise.rank([f], weights, budget, aid, settings)[0]
     else:
         weights = dict(zip(advise.WEIGHTS, quiz.read_weights(first("w")) or advise.WEIGHTS.values()))
-        x, all_of = advise.rank([f], weights, budget, aid)[0], sum(weights.values())
-        x["total"] = (2 * sum(x["scores"][k] * w for k, w in weights.items()) + all_of) // (2 * all_of)      # 進位和推薦頁一樣，分數才會相同
+        x, all_of = advise.rank([f], weights, budget, aid, settings)[0], sum(weights.values())
+        x["total"] = (2 * sum(x["scores"][k] * w for k, w in weights.items()) + all_of) // (2 * all_of)      # 進位和推薦頁一樣，沒改過用量時分數才會相同
     names = quiz.NAMES if place else [*quiz.NAMES[:1], "捷運近", *quiz.NAMES[2:]]
     change = ui.link({k: v for k, v in here.items() if k not in ("id", "page", "care")}, page="match", budget=str(quiz.read_budget(budget)), w=first("w") or "-".join(map(str, advise.WEIGHTS.values())))
-    return ui.fit(x, names, weights, transit.short(place).removesuffix("外雙溪校區") if place else "", budget, change)
+    return ui.fit(x, names, weights, transit.short(place).removesuffix("外雙溪校區") if place else "", budget, change, own=settings != costs.USUAL)
 
 
 def add_to_compare(f):
@@ -1089,6 +1095,7 @@ TITLES = dict(PARTS)
 
 
 def detail_page(df, bundle, number, updated):
+    """回傳還要問 591 的動作，由 site() 等整頁都顯示了再做。"""
     here, away = params(), alive.gone()
     st.html(f'<a class="back" href="{ui.e(ui.link(here, id=None))}">{BACK.get((here.get("page") or [""])[0], "回到搜尋結果")}</a>')
     match = df[df["id"] == number] if number is not None else df.iloc[:0]
@@ -1164,14 +1171,14 @@ def detail_page(df, bundle, number, updated):
             st.html(ui.similar_rows(near, [similar.differences(f, o) for o in near], here))
     st.html(ui.footer(updated))
     if not paths.DEMO:
-        ask_591(int(f["id"]), status, source, asked, len(others) > 0)
+        asked.caption("正在確認 591 是否仍有這則刊登…")
+        return partial(ask_591, int(f["id"]), status, source, asked, len(others) > 0)
     elif not paths.FAKE:
         asked.caption(f"資料更新於 {updated}，之後可能已出租。聯絡前請先點選上方按鈕，確認刊登是否還在。")
 
 
 def ask_591(number, status, source, asked, near):
     """頁面先顯示，再當場問 591 這間還在不在，不用等。"""
-    asked.caption("正在確認 591 是否仍有這則刊登…")
     state, at = alive.check(number)
     if state == alive.GONE:
         status.html(ui.gone_note(near))
@@ -1230,6 +1237,7 @@ def site():
                 trial.rate(df, everything)
             return
     card_actions(df)
+    later = None
     here, links = None if "id" in st.query_params else st.query_params.get("page", ""), page_links()
     st.html(ui.nav(len(favorites.saved()), "match" if here == "explore" else here, links))
     if here == "explore":
@@ -1238,7 +1246,7 @@ def site():
         st.html(ui.footer(updated))
     elif "id" in st.query_params:
         text = st.query_params["id"]
-        detail_page(everything, bundle, int(text) if text.isdecimal() and len(text) < 16 else None, updated)
+        later = detail_page(everything, bundle, int(text) if text.isdecimal() and len(text) < 16 else None, updated)
     elif study and here == "mine":
         study.mine()
     elif here in PAGES:
@@ -1247,6 +1255,8 @@ def site():
         search_page(df, bundle, updated)
     if study:
         study.line()
+    if later:           # 591 可能要等好幾秒，研究狀態和入口要先看得到
+        later()
 
 
 def main():

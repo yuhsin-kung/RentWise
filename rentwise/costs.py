@@ -65,6 +65,10 @@ def water_amount(quote):
     return fixed(re.sub(r"(?:1|一|毎)\s*人", "每人", re.sub(r"[^\w/$]", "", m[1]))) if m and not re.search(r"水電|瓦斯|管理|補貼|網路", quote) else None
 
 
+# monthly() 沒有另外設定時的用量
+USUAL = dict(normal=NORMAL, summer=SUMMER, people=1, extra=0, tap=TAP, days=0, fare=FARE, wash=0)
+
+
 def bill(kwh, hot):
     """一戶一個月用這麼多度的電費。"""
     total, start = 0, 0

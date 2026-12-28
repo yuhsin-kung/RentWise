@@ -217,3 +217,17 @@ def test_rules_follow_the_numbers():
 
 def test_every_page_has_its_words():
     assert set(reader.FACTS) == set(reader.SCOPE) == set(backstage.TERMS)
+
+
+@pytest.mark.parametrize("words, good", [
+    ("租得懂適合先測試提供房源比較的功能來協助下一步。", False), ("租得懂可以考慮新增找房健檢功能。", False),
+    ("租得懂可以考慮在房源比較之後，提示下一步可以聯絡看房。", True), ("租得懂可以考慮提供找房健檢的功能說明。", True)])
+def test_existing_features_are_not_suggested_again(words, good):
+    from rentwise.marketing import SIMULATED
+    assert reader.fine(reader.Line(text=words, facts=[1]), [[SIMULATED, "模擬使用者減少最多的步驟是比較。"]], "meaning", "overview") is good
+
+
+@pytest.mark.parametrize("name, said", [("overview", "近 30 天、全部使用者"), ("conditions", "範例條件和固定試算")])
+def test_fixed_scope_is_written_under_the_title(ready, gemini, name, said):  # noqa: F811
+    html = text(visit(name))
+    assert html.index("AI 數據洞察</h2>") < html.index("不會隨上方篩選條件變動") < html.index("查看傳送給 Gemini 的內容") and said in html
