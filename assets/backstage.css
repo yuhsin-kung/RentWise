@@ -35,14 +35,8 @@
 .stApp .kpis p { font-size: 14px; color: var(--soft); }
 .did li { max-width: 320px; display: flex; align-items: center; font-size: 15px; line-height: 1.9; }
 .did b { margin-left: auto; }
-.key i, .groups h3 i { flex: none; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; }
+.key i { flex: none; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; }
 .key span { margin-right: 18px; font-size: 14px; color: var(--soft); white-space: nowrap; }
-.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-top: 6px; }
-.groups > div { padding: 16px 20px; border-radius: 16px; background: var(--pale); font-size: 15px; }
-.stApp .groups h3 { margin: 0; font-size: 17px; }
-.groups .big b { font-size: 28px; line-height: 1.4; }
-.groups .big span { margin-left: 10px; color: var(--soft); }
-.stApp .sub { margin-top: 6px; font-size: 15px; font-weight: 500; }
 .seg { width: 100%; margin-top: 4px; border-collapse: collapse; }
 .seg th { padding: 6px 16px 6px 0; font-size: 14px; font-weight: 400; text-align: left; color: var(--soft); white-space: nowrap; }
 .seg td { padding: 9px 16px 9px 0; border-top: 1px solid var(--line); }
@@ -73,7 +67,6 @@
   .kpis dd b { font-size: 28px; }
   .seg .b { display: none; }
   .seg td, .seg th { padding-right: 10px; font-size: 15px; }
-  .groups { grid-template-columns: 1fr; }
 }
 
 /* 看內容區有多寬，不看視窗：左邊選單打開時，同樣的視窗少 220px */

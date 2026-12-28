@@ -2,6 +2,9 @@
 const C = { ink: "#22344a", soft: "#586a7e", line: "#d8e3ec", main: "#2b4f7c", light: "#c3d3e4", warm: "#b8611a", green: "#237a53", mint: "#bfe0cf", blue: "#2f6db3", orange: "#cd8230" };
 const N = (v) => Math.round(v).toLocaleString("en-US");
 const P = (v, digits = 1) => v.toFixed(digits) + "%";
+const whole = (v) => (Number.isInteger(v) ? N(v) : v.toFixed(1));
+const part = (a, b) => (b ? (a / b) * 100 : 0);
+const pc = (a, b) => `${Math.round(part(a, b))}%`;
 const signed = (v, digits = 0) => (v > 0 ? "＋" : v < 0 ? "−" : "") + (digits ? Math.abs(v).toFixed(digits) : N(Math.abs(v)));
 const quantile = (list, p) => { const s = [...list].sort((a, b) => a - b), i = (s.length - 1) * p, low = Math.floor(i); return s[low] + (s[Math.ceil(i)] - s[low]) * (i - low); };
 

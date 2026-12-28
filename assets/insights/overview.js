@@ -1,9 +1,6 @@
 /* 使用者行為總覽。每個「族群-期間」的數字由 Python 算好一次送來（rentwise/journey.py），切換時直接換一份。 */
 const WEEK = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"], MARKET = "rw_conditions", MIN_LIFT = 5;
-const whole = (v) => (Number.isInteger(v) ? N(v) : v.toFixed(1));
 const about = (v) => (v < 10 ? v.toFixed(1) : N(v));
-const part = (a, b) => (b ? (a / b) * 100 : 0);
-const pc = (a, b) => `${Math.round(part(a, b))}%`;
 const dayOf = (start, i) => { const d = new Date(`${start}T00:00`); d.setDate(d.getDate() + i); return d; };
 const short = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
 /* 最有效的放寬方式。只適用一小部分搜尋的不算，例如很少人要求開伙 */

@@ -115,3 +115,22 @@
   .ins .pairs button { grid-template-columns: minmax(0, 1fr); padding-block: 16px; }
   .stApp .todo thead { display: none; } .stApp .todo tr, .stApp .todo td { display: block; width: auto; } .stApp .todo tr { padding: 14px 0; border-bottom: 1px solid var(--line); } .stApp .todo td { padding: 3px 0; border: 0; } .stApp .todo td:nth-child(2)::before { content: "可以測試　"; color: var(--soft); } .stApp .todo td:nth-child(3)::before { content: "需要留意　"; color: var(--soft); } .stApp .todo td:nth-child(4)::before { content: "怎麼驗證　"; color: var(--soft); }
 }
+
+/* ---------- 租屋族群分析 ---------- */
+.dot { display: inline-block; width: 12px; height: 12px; margin-right: 9px; border-radius: 50%; } .dim { opacity: .4; }
+.clans { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; } .ins .clans button { display: grid; gap: 2px; padding: 16px 20px; border: 2px solid transparent; border-radius: 16px; background: var(--pale); transition: border-color .12s; }
+.ins .clans button:hover { border-color: #c3d3e4; } .ins .clans [aria-pressed="true"] { border-color: var(--main); background: #fff; } .clans .name { font-size: 17px; font-weight: 700; } .clans .many { color: var(--soft); } .clans .many b { margin-right: 6px; font-size: 32px; line-height: 1.3; color: var(--main); font-variant-numeric: tabular-nums; } .clans .trait { font-size: 15px; }
+.stApp .who td, .stApp .who th { white-space: nowrap; } .stApp .scale table { max-width: 760px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 48px; } .two.wide { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.ins .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 56px; } .stApp .ways h4 { margin: 0; } .ins .ways article > p { font-size: 14px; color: var(--soft); } .stApp .ways ul { margin-top: 6px; }
+.ins .ways li { display: grid; grid-template-columns: 150px minmax(0, 1fr) 44px; gap: 12px; align-items: center; padding: 6px 0; line-height: 1.4; } .stApp .ways small { display: block; margin: 0; font-size: 14px; color: var(--soft); } .ins .ways li i { height: 14px; border-radius: 3px; background: #eef3f7; } .ins .ways li u { display: block; height: 100%; border-radius: 3px; background: #a9c1d8; } .ins .ways .best u { background: var(--main); } .ins .ways li b { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; } .ins .ways .best b, .ways .best span { font-weight: 700; } .stApp .ways .best small { font-weight: 400; }
+.ins .why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 40px; margin: 0; } .why dt { font-weight: 700; } .why dd { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 4px 0 0; } .why dd span { font-size: 14px; color: var(--soft); } .why dd b { display: block; font-size: 24px; line-height: 1.4; color: var(--main); font-variant-numeric: tabular-nums; } .stApp .why p { font-size: 14px; color: var(--soft); }
+.stApp .todo.five td { width: 21%; } .stApp .todo.five td:first-child { width: 16%; }
+@container (max-width: 900px) { .two, .two.wide { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 700px) {
+  .ins .ways, .ins .why { grid-template-columns: minmax(0, 1fr); } .ins .ways li { grid-template-columns: 128px minmax(0, 1fr) 42px; }
+  .clans { grid-template-columns: 1fr 1fr; gap: 10px; } .ins .clans button { align-content: start; padding: 13px 14px; } .clans .name { font-size: 16px; } .clans .many b { font-size: 28px; }
+  .stApp .fig .scale table { min-width: 0; } .stApp .scale th, .stApp .scale td { padding-right: 10px; font-size: 14px; }
+  .stApp .fig .who table { min-width: 0; } .stApp .who thead { display: none; } .stApp .who tr, .stApp .who td { display: block; } .stApp .who tr { padding: 12px 0; border-bottom: 1px solid var(--line); } .stApp .who td { padding: 2px 0; border: 0; } .stApp .who td + td { display: flex; justify-content: space-between; } .who td[data-name]::before { content: attr(data-name); color: var(--soft); }
+  .stApp .todo.five td, .stApp .todo.five td:first-child { width: auto; } .stApp .todo.five td:nth-child(2)::before { content: "困難　"; } .stApp .todo.five td:nth-child(3)::before { content: "現有功能　"; } .stApp .todo.five td:nth-child(4)::before { content: "可以測試　"; } .stApp .todo.five td:nth-child(5)::before { content: "需要留意　"; color: var(--soft); }
+}

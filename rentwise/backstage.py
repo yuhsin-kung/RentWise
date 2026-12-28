@@ -9,7 +9,7 @@ from functools import partial
 import pandas as pd
 import streamlit as st
 
-from rentwise import camera, conditions, emotion, findings, frame, insights, journey, market, marketing, paths, segments, store, strategy, ui
+from rentwise import camera, conditions, emotion, findings, frame, groups, insights, journey, market, marketing, paths, segments, store, strategy, ui
 from rentwise.findings import HAPPY, NAMES, SAME, UNHAPPY
 from rentwise.market import CONFIG, INK, LIGHT, LINE, MAIN, SOFT, _figure
 from rentwise.marketing import REAL, SIMULATED
@@ -19,10 +19,6 @@ SOURCES = {"模擬": SIMULATED, "真人": REAL}
 COLORS = ["#2b6cb0", "#e39a2d", "#2f9e6e", "#a8457f"]      # 檢查過色盲也分得出來；超過四群時其餘用灰色，靠名稱分
 OTHER = "#8a97a5"
 BLUES = [[0, "#f3f7fb"], [.5, "#8fb0d1"], [1, MAIN]]
-AROUND = [[0, "#c8742a"], [.5, "#f2f3f5"], [1, "#2b6cb0"]]
-SHORT = {"rent": None, "budget": "預算", "ping": "坪數", "seconds": "看多久", "save_rate": "收藏", "compares": "比較", "walk_m": "離捷運", "elevator": "電梯", "balcony": "陽台", "pet": "寵物"}
-ADVICE = {"低預算小坪數": "可先試排租金較低的雅房和分租套房", "高預算大坪數": "可先試排坪數較大的整層住家", "重視電梯陽台": "可先試排有電梯和陽台的房源", "不挑電梯陽台": "可先試排無電梯、租金較低的房源", "找可養寵物": "可提供可養寵物的快速篩選", "不養寵物": "寵物條件不必放在最前面",
-          "離捷運遠也看": "可先試排離捷運較遠、租金較低的房源", "要離捷運近": "可先試排離捷運較近的房源", "看得仔細": "可完整列出費用和條件", "看得快": "可把照片和租金放在前面", "常收藏比較": "可提供房源比較的入口", "少收藏比較": "可先顯示少量、較符合條件的房源"}
 ACTIONS = {"高價值活躍顧客": "優先顯示新上架的房源", "忠誠顧客": "提供比較和費用試算", "潛力顧客": "推薦條件相近的房源", "新進顧客": "協助設定偏好、認識租補", "流失風險顧客": "提供收藏房源的降價資訊", "沉睡顧客": "可能已找到房，先確認是否仍有需求"}
 # 畫面上的說法。資料庫和分群報告裡的名稱不變，存過的分群結果才對得起來
 KIND_SAID = {"高價值活躍顧客": "近期活躍、預算 2 萬以上", "忠誠顧客": "近期活躍、預算未滿 2 萬", "潛力顧客": "近期來過、造訪較少", "新進顧客": "近 14 天首次造訪", "流失風險顧客": "14～29 天未造訪", "沉睡顧客": "30 天以上未造訪"}
@@ -294,32 +290,18 @@ def behaviour():
             chart(bars(["看過 AI 避雷", "沒看過"], [looked, not_yet], [f"{looked:.1f}%", f"{not_yet:.1f}%"], [True, False], "收藏率"), "risk")
 
 
-def scatter_chart(clusters, names, weights):
-    fig = _figure(420, l=8, r=8, t=8, b=8)
-    shown = clusters.sample(min(len(clusters), 1000), random_state=1)      # 點太密看不清楚
-    for n, (name, color) in names.items():
-        part = shown[shown["cluster"] == n]
-        fig.add_scatter(x=part["pc1"], y=part["pc2"], mode="markers", marker=dict(size=7, color=color, opacity=.6), hovertemplate=name + "<extra></extra>")
-    (left, right), (down, up) = [map(worded, insights.ends({k: v[i] for k, v in weights.items()})) for i in (0, 1)]
-    fig.update_xaxes(showticklabels=False, title_text=f"← {left}　　{right} →")
-    fig.update_yaxes(showticklabels=False, title_text=f"← {down}　　{up} →")
-    return fig
-
-
-def tried_chart(tried, column, chosen):
-    fig = _figure(180, l=4, r=16, t=26, b=4)
-    mark = [k == chosen for k in tried["k"]]
-    fig.add_scatter(x=tried["k"], y=tried[column], mode="lines+markers", line=dict(color="#8fa9c4", width=2), marker=dict(size=[13 if m else 8 for m in mark], color=[MAIN if m else "#8fa9c4" for m in mark], opacity=1), hovertemplate="%{x} 群：%{y}<extra></extra>")
-    fig.add_annotation(x=chosen, y=tried.loc[tried["k"] == chosen, column].iloc[0], text=f"<b>{chosen} 群</b>", showarrow=False, yshift=20, xshift=12)
-    fig.update_xaxes(dtick=1)
-    fig.update_yaxes(showgrid=True, gridcolor=LINE, nticks=4, tickformat=",")
-    return fig
-
-
 def enough_people(data):
     """看過夠多不同房源的有幾人。"""
     seen = data["events"][data["events"]["action"] == "click"].groupby("user_id")["listing_id"].nunique()
     return int((seen >= segments.FEWEST_HOMES).sum())
+
+
+@st.cache_data(show_spinner="正在整理分群結果", max_entries=2)
+def groups_data(source, path, changed, homes_path, homes_changed, kept, names):
+    """租屋族群分析的全部數字。找房困難直接用使用者行為總覽算好的，兩頁才會一樣。"""
+    trips = journey_data(source, path, changed, homes_path, homes_changed, {n: name for n, (name, _) in names.items()})["parts"]
+    axes = [[worded(x) for x in insights.ends({k: v[i] for k, v in kept["PCA權重"].items()})] for i in (0, 1)]
+    return groups.build(records(source, path, changed), marketing.homes(homes_path), market.fair(store.ready(homes_path)), kept, names, trips, axes)
 
 
 def groups_page():
@@ -332,29 +314,8 @@ def groups_page():
         head("還沒有分群結果", label="目前狀態")
         quiet("請先執行 uv run python -m rentwise.segments。" if source == SIMULATED else f"需要 {segments.FEWEST_PEOPLE} 位看過至少 {segments.FEWEST_HOMES} 間房源的真人，目前還缺 {max(0, segments.FEWEST_PEOPLE - enough_people(data))} 位。達到人數後，仍需檢查分群是否穩定。")
         return
-    groups, names = kept["各群"], looks(kept["各群"])
-    head(f"{kept['人數']:,} 位使用者，依瀏覽與收藏紀錄分成 {kept['群數']} 群")
-    st.html('<div class="groups">' + "".join(
-        f'<div><h3><i style="background:{names[g["cluster"]][1]}"></i>{ui.e(names[g["cluster"]][0])}</h3><p class="big"><b>{g["人數"]:,}</b> 人<span>{g["人數"] / kept["人數"] * 100:.0f}%</span></p><p>平均月租預算 {g["平均"]["租金預算"]:,.0f} 元</p>'
-        f'<p>{ui.e(ADVICE[g["name"].split("、")[0]])}</p></div>' for g in groups) + "</div>")
-    left, right = st.columns([1.75, 1], gap="large")
-    with left:
-        title("使用者行為分布", "每個點代表一位使用者。把多項行為投影成平面後，不同群可能重疊。")
-        key(names.values())
-        chart(scatter_chart(data["customer_clusters"], names, kept["PCA權重"]), "people")
-    with right:
-        tried = pd.DataFrame(kept["試過的群數"])
-        near = [str(k) for k in tried["k"] if abs(k - kept["手肘法建議"]) <= 1 and k > 2]
-        title(f"為什麼分 {kept['群數']} 群")
-        st.html(f'<h3 class="sub">手肘法：建議 {kept["手肘法建議"]} 群</h3>')
-        chart(tried_chart(tried, "組內平方和", kept["手肘法建議"]), "elbow")
-        st.html(f'<h3 class="sub">輪廓係數：{"、".join(near)} 群裡，{kept["群數"]} 群最高</h3>')
-        chart(tried_chart(tried, "輪廓係數", kept["群數"]), "outline")
-    title("各群與整體平均的差異", "藍色高於平均，橘色低於平均，單位是標準差")
-    columns = {segments.FEATURES[c]: say for c, say in SHORT.items() if say}
-    z = pd.DataFrame([g["和整體差幾個標準差"] for g in groups])[list(columns)].to_numpy()
-    with st.container(key="wide_profile"):
-        chart(heat(z, list(columns.values()), [names[g["cluster"]][0] for g in groups], [[f"{v:+.1f}" if round(v, 1) else "0" for v in row] for row in z], 36 + 50 * len(groups), AROUND, -2.2, 2.2), "profile")
+    head()
+    frame.charts("groups", groups_data(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime, paths.APP_DB, store.version(paths.APP_DB), kept, looks(kept["各群"])))
 
 
 def value_page():
@@ -615,7 +576,7 @@ def show(run, here, links):
 
 BOTH = "both"               # 可以切換模擬和真人的頁面
 # 網址 → (選單上的名字, 這頁要回答的問題, 資料來源)
-TITLES = {"overview": ("行為總覽", "使用者平常如何找房子？", BOTH), "groups": ("租客分群", "不同租屋族群重視什麼？", BOTH), "value": ("活躍度分析", "不同活躍程度的使用者有什麼差異？", BOTH), "conditions": ("市場條件分析", "哪些租屋條件最難被滿足？", frame.HOMES),
+TITLES = {"overview": ("行為總覽", "使用者平常如何找房子？", BOTH), "groups": ("租客分群", "不同租屋族群重視哪些條件？找房困難是否不同？", BOTH), "value": ("活躍度分析", "不同活躍程度的使用者有什麼差異？", BOTH), "conditions": ("市場條件分析", "哪些租屋條件最難被滿足？", frame.HOMES),
           "trial": ("推薦成效研究", "加入行為與表情資訊，推薦會更符合喜好嗎？", REAL), "behaviour": ("瀏覽與收藏", "哪些房源比較常被收藏？", BOTH), "strategy": ("服務改善建議", "各族群的找房體驗可以怎麼改善？", BOTH), "emotion": ("表情模型示範", "表情模型如何判讀畫面？", None),
           "mood": ("舊版看房研究", "看到開價和預估租金後，評分如何改變？", REAL)}
 MENU = {"": [(overview, "overview"), (groups_page, "groups"), (value_page, "value"), (conditions_page, "conditions"), (trial_page, "trial")],

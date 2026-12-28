@@ -102,22 +102,34 @@ def name_groups(centers):
     return names
 
 
+def scaled(table):
+    """取對數再標準化，每項特徵的影響才會一樣大。"""
+    ready = table.copy()
+    ready[SKEWED] = np.log1p(ready[SKEWED])
+    return StandardScaler().fit_transform(ready)
+
+
+def fit(x, k, seed=SEED):
+    return KMeans(k, n_init=10, random_state=seed).fit(x)
+
+
+def numbered(labels, table):
+    """編號依預算由低到高，重跑時順序才固定。"""
+    order = table["budget"].groupby(labels).median().sort_values().index
+    return pd.Series(labels, table.index).map({old: new for new, old in enumerate(order, 1)})
+
+
 def cluster(table):
     """回傳 (每人的群和平面座標, 報告)。群數用輪廓係數決定，手肘法一起列出來對照。"""
     if len(table) < FEWEST_PEOPLE:
         raise ValueError(f"只有 {len(table)} 人的資料夠用，至少要 {FEWEST_PEOPLE} 人才分得出穩定的群。")
-    ready = table.copy()
-    ready[SKEWED] = np.log1p(ready[SKEWED])
-    x = StandardScaler().fit_transform(ready)
-    fit = lambda k, seed=SEED, data=x: KMeans(k, n_init=10, random_state=seed).fit(data)
-    models = {k: fit(k) for k in TRIED}
+    x = scaled(table)
+    models = {k: fit(x, k) for k in TRIED}
     inertia = [models[k].inertia_ for k in TRIED]
     outline = {k: silhouette_score(x, models[k].labels_) for k in TRIED}
     best = choose(list(TRIED), inertia, outline)
 
-    # 編號依預算由低到高，重跑時順序才固定
-    order = table["budget"].groupby(models[best].labels_).median().sort_values().index
-    labels = pd.Series(models[best].labels_, table.index).map({old: new for new, old in enumerate(order, 1)})
+    labels = numbered(models[best].labels_, table)
     centers = pd.DataFrame(x, table.index, table.columns).groupby(labels).mean()
     names = dict(zip(centers.index, name_groups(centers)))
 
@@ -125,7 +137,7 @@ def cluster(table):
     rng, same = np.random.default_rng(SEED), []
     for i in range(10):
         part = rng.choice(len(x), int(.8 * len(x)), replace=False)
-        same.append(adjusted_rand_score(labels.iloc[part], fit(best, i, x[part]).labels_))
+        same.append(adjusted_rand_score(labels.iloc[part], fit(x[part], best, i).labels_))
 
     pca = PCA(2, random_state=SEED)
     flat = pca.fit_transform(x)
