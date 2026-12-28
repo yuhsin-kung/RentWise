@@ -125,9 +125,8 @@ def test_numbers_from_known_people(tmp_path):
     table, same, total = findings.agreement(felt)
     assert total == 42 == table.to_numpy().sum() and 0 <= same <= 42
     tests = findings.compared(data["experiments"])
-    scores = findings.arm_scores(tests)
-    assert len(scores) == 7 and len(findings.arm_scores(findings.compared(data["experiments"], ["A", "B"]))) == 8
-    assert findings.favourites(scores).sum() >= 7 and list(findings.by_position(tests)) == ["第 1 到 3 間", "第 4 到 6 間", "第 7 到 9 間"] and findings.shared(tests) == 0
+    assert len(findings.arm_scores(tests)) == 7 and len(findings.arm_scores(findings.compared(data["experiments"], ["A", "B"]))) == 8
+    assert list(findings.by_position(tests)) == ["第 1 到 3 間", "第 4 到 6 間", "第 7 到 9 間"]
 
 
 def test_a_home_taken_down_midway_does_not_block_finishing(guest):  # noqa: F811
@@ -257,15 +256,13 @@ def test_real_pages_show_results(ready):  # noqa: F811
     said = text(visit("overview", source="真人"))
     assert "8 位體驗者，8 位完成三個步驟" in said and "6 間，只比較 A 和 B" in said
     assert "開價高於預估範圍的房源，評分下降最多" in text(visit("mood")) and "42 次中有" in text(visit("mood"))
-    said = text(visit("trial"))
-    assert "真人資料：7 位完成三種推薦的評分" in said and "另有 1 位沒有 C 的評分" in said
 
 
 def test_few_people_get_no_conclusion(ready):  # noqa: F811
     people.add(2, 0)
     import streamlit as st
     st.cache_data.clear()
-    assert "目前只有 2 位完成評分" in text(visit("trial")) and "目前資料不足" in text(visit("mood"))
+    assert "目前資料不足" in text(visit("mood"))
 
 
 # ---------- Gemini ----------

@@ -9,8 +9,8 @@ from functools import partial
 import pandas as pd
 import streamlit as st
 
-from rentwise import activity, camera, conditions, emotion, findings, frame, groups, insights, journey, market, marketing, paths, segments, store, strategy, ui
-from rentwise.findings import HAPPY, NAMES, SAME, UNHAPPY
+from rentwise import activity, camera, conditions, effects, emotion, findings, frame, groups, insights, journey, market, marketing, paths, segments, store, strategy, ui
+from rentwise.findings import HAPPY, SAME, UNHAPPY
 from rentwise.market import CONFIG, INK, LIGHT, LINE, MAIN, SOFT, _figure
 from rentwise.marketing import REAL, SIMULATED
 from rentwise.showcase import bars
@@ -25,7 +25,7 @@ GROUP_SAID = {"高預算大坪數": "預算和坪數較高", "低預算小坪數
 ANY_AREA, ANY_RENT = "全部地區", "全部租金"
 BAND_COLORS = {"高於預估範圍": "#a63d17", "在預估範圍內": MAIN, "低於預估範圍": "#1f6b45"}
 MOOD_COLORS = {HAPPY: (MAIN, "#fff"), SAME: ("#d5dfe9", INK), UNHAPPY: ("#dda27f", INK)}
-KEPT = ["bo_group_pick", "bo_source", "bo_period", "bo_area", "bo_rent", "bo_group"]       # 換頁後要記得的選擇。找房那邊也有叫 rent 的元件，所以加上 bo_ 分開
+KEPT = ["bo_group_pick", "bo_study", "bo_source", "bo_period", "bo_area", "bo_rent", "bo_group"]       # 換頁後要記得的選擇。找房那邊也有叫 rent 的元件，所以加上 bo_ 分開
 
 
 @st.cache_data(show_spinner="正在讀取房源", max_entries=1)
@@ -427,57 +427,33 @@ def mood_homes_page():
             quiet(few)
 
 
-# ---------- 推薦實驗 ----------
+# ---------- 推薦成效研究 ----------
 
-def lanes(tests, scores):
-    """每種方式一列：每個人一個點，深色直線是平均。"""
-    at, saves = lambda v: (v - 1) / 4 * 100, findings.arm_saves(tests)
-    out = '<div class="lane top2"><span>推薦方式</span><div class="scale"><span>1 分</span><span>3 分</span><span>5 分</span></div><span>平均評分</span><span>願意收藏</span></div>'
-    for arm in scores:
-        before, dots = {}, ""
-        for code, v in scores[arm].items():             # 同分的人上下錯開，不會疊成一點
-            n = before[round(v, 3)] = before.get(round(v, 3), -1) + 1
-            dots += f'<i style="left:{at(v):.1f}%;margin-top:{-6.5 + (n + 1) // 2 * (9 if n % 2 else -9):.1f}px" title="{ui.e(code)}：{v:.1f} 分"></i>'
-        out += f'<div class="lane"><div><b>{NAMES[arm][0]}</b><p class="note">{NAMES[arm][1]}</p></div><div class="rail">{dots}<u style="left:{at(scores[arm].mean()):.1f}%"></u></div><strong>{scores[arm].mean():.1f}</strong><strong>{saves[arm]:.0f}%</strong></div>'
-    st.html(f'<div class="lanes">{out}</div>')
+@st.cache_data(show_spinner="正在整理研究結果", max_entries=1)
+def study_data(path, changed):
+    return effects.build(effects.load(REAL)) | {"real": True}
 
 
-def compare_words(gap):
-    return "差不多" if abs(gap) < findings.CLOSE else f"{'高' if gap > 0 else '低'} {abs(gap):.1f} 分"
+@st.cache_data(show_spinner=False, max_entries=1)
+def rehearsal_data(path, changed):
+    return json.loads(paths.REHEARSAL_FILE.read_text(encoding="utf-8"))
 
 
 def trial_page():
-    tests = findings.compared(data := everyone()["experiments"])
-    two = findings.compared(data, ["A", "B"])
-    arms = findings.ARMS if tests["user_id"].nunique() >= findings.FEWEST or tests["user_id"].nunique() == two["user_id"].nunique() else ["A", "B"]
-    tests = tests if len(arms) == 3 else two
-    if tests.empty:
-        few_people(["A 條件篩選、B 條件＋偏好與行為、C B＋照片階段表情的平均評分", "各種推薦中，願意收藏的比例", "觀看順序與平均評分"], "需要體驗者完成推薦房源的評分。每個人都評同樣幾種推薦，順序隨機，評分前不會說明是哪一種。")
-        return
-    scores = findings.arm_scores(tests)[arms]
-    mean, people = scores.mean(), len(scores)
-    gain = mean["B"] - mean["A"]
-    if people < findings.FEWEST:
-        head(f"目前只有 {people} 位完成評分，還看不出穩定差異")
+    """真人研究和模擬演練分開看，一定先看到真人的。演練只用來檢查方法，不是研究結果。"""
+    st.session_state.setdefault("bo_study", REAL)
+    page, question, _ = TITLES["trial"]
+    real = st.session_state["bo_study"] == REAL
+    made = None if real or not paths.REHEARSAL_FILE.exists() else rehearsal_data(str(paths.REHEARSAL_FILE), paths.REHEARSAL_FILE.stat().st_mtime)
+    switch = partial(st.segmented_control, "資料來源", [REAL, SIMULATED], key="bo_study", required=True, label_visibility="collapsed", format_func=lambda x: {REAL: "真人研究", SIMULATED: "模擬演練"}[x])
+    frame.top(page, question, REAL if real else SIMULATED, switch, made["people"] if made else None, "這裡是推薦研究的演練，評分和表情由程式產生，不是研究結果。" if made else "")
+    if real:
+        frame.charts("trial", study_data(str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime if paths.MARKETING_DB.exists() else 0))
+    elif made:
+        frame.charts("trial", made)
     else:
-        head("加入偏好和行為後，平均評分和條件篩選相近" if abs(gain) < findings.CLOSE else f"加入偏好和行為後，平均評分比條件篩選{compare_words(gain)}")
-    others = two["user_id"].nunique() - people
-    st.html(f'<p class="sim">真人資料：{people} 位完成{"三種" if len(arms) == 3 else "A 和 B 兩種"}推薦的評分。人數較少，僅供初步觀察。{f"另有 {others} 位沒有 C 的評分，未列入這次比較，也不計為 0 分。" if others else ""}</p>')
-    if len(arms) == 3 and people >= findings.FEWEST:
-        gap, alike = mean["C"] - mean["B"], findings.shared(tests)
-        said = f"和 B 的 {mean['B']:.1f} 分相近" if abs(gap) < findings.CLOSE else f"比 B 的 {mean['B']:.1f} 分{compare_words(gap)}"
-        st.html(f'<p>加入表情資訊後，評分有差異嗎？C 平均 {mean["C"]:.1f} 分，{said}{"，目前看不出表情資訊帶來提升" if gap < findings.CLOSE else ""}。兩種各選 {findings.PICKS} 間，{f"平均有 {alike:.1f} 間相同" if alike else "沒有重複"}。</p>')
-    lanes(tests, scores)
-    st.html('<p class="note">每個淡色點代表一位體驗者，深色直線是平均。</p>')
-    left, right = st.columns(2, gap="large")
-    with left:
-        title("各種推薦獲得最高分的人數", "同分時分別計入，所以總數可能超過體驗人數")
-        top = findings.favourites(scores)
-        chart(bars([NAMES[k][0] for k in arms], [top[k] for k in arms], [f"{top[k]} 人" for k in arms], [True] * len(arms), "最高分："), "top")
-    with right:
-        title("觀看順序與推薦評分的關係", "依觀看順序計算平均評分。如果差距較大，解讀推薦結果時需要考慮順序影響。")
-        order = findings.by_position(tests)
-        chart(bars(order, order.values(), [f"{v:.1f}" for v in order.values()], [True] * len(order), "平均"), "order")
+        frame.finding("還沒有演練資料", label="目前狀態")
+        quiet("請先執行 uv run python -m rentwise.rehearsal。")
 
 
 # ---------- 行銷策略 ----------
@@ -564,7 +540,7 @@ def show(run, here, links):
 BOTH = "both"               # 可以切換模擬和真人的頁面
 # 網址 → (選單上的名字, 這頁要回答的問題, 資料來源)
 TITLES = {"overview": ("行為總覽", "使用者平常如何找房子？", BOTH), "groups": ("租客分群", "不同租屋族群重視哪些條件？找房困難是否不同？", BOTH), "value": ("活躍度分析", "使用者目前有多活躍？還在找房嗎？", BOTH), "conditions": ("市場條件分析", "哪些租屋條件最難被滿足？", frame.HOMES),
-          "trial": ("推薦成效研究", "加入行為與表情資訊，推薦會更符合喜好嗎？", REAL), "behaviour": ("瀏覽與收藏", "哪些房源比較常被收藏？", BOTH), "strategy": ("服務改善建議", "各族群的找房體驗可以怎麼改善？", BOTH), "emotion": ("表情模型示範", "表情模型如何判讀畫面？", None),
+          "trial": ("推薦成效研究", "個人化推薦更符合需求嗎？表情資訊有額外幫助嗎？", REAL), "behaviour": ("瀏覽與收藏", "哪些房源比較常被收藏？", BOTH), "strategy": ("服務改善建議", "各族群的找房體驗可以怎麼改善？", BOTH), "emotion": ("表情模型示範", "表情模型如何判讀畫面？", None),
           "mood": ("舊版看房研究", "看到開價和預估租金後，評分如何改變？", REAL)}
 MENU = {"": [(overview, "overview"), (groups_page, "groups"), (value_page, "value"), (conditions_page, "conditions"), (trial_page, "trial")],
         "附錄": [(behaviour, "behaviour"), (strategy_page, "strategy"), (emotion_page, "emotion"), (mood_homes_page, "mood")]}

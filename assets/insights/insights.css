@@ -145,3 +145,14 @@
   .versus { grid-template-columns: minmax(0, 1fr); gap: 18px; } .versus > div { padding: 0; } .versus > div + div { padding: 18px 0 0; border-left: 0; border-top: 1px solid var(--line); } .stApp .versus p { font-size: 18px; }
   .stApp .fig .five-types table { min-width: 0; } .stApp .five-types thead { display: none; } .stApp .five-types tr, .stApp .five-types td { display: block; } .stApp .five-types tr { padding: 12px 0; border-bottom: 1px solid var(--line); } .stApp .five-types td { padding: 2px 0; border: 0; } .stApp .five-types td[data-name] { display: flex; gap: 6px; } .five-types td[data-name]::before { content: attr(data-name); flex: 1; color: var(--soft); }
 }
+
+/* ---------- 推薦成效研究 ---------- */
+.four { margin-top: 36px; } .stApp .four h2 { margin: 0; font-size: 20px; color: var(--main); } .stApp .four td { padding-block: 14px; font-size: 16px; } .stApp .four td:first-child, .stApp .four td:last-child { white-space: nowrap; } .stApp .four td:nth-child(2) { width: 32%; }
+.tag { padding: 3px 11px; border-radius: 8px; font-size: 14px; font-style: normal; font-weight: 500; background: #eef2f6; color: #4b5d71; } .tag.early { background: #fdf0dc; color: #7d3f0c; } .tag.up { background: #dcefe3; color: #1c6741; } .tag.down { background: #f8e3dc; color: #8f3212; }
+.num { display: inline-block; width: 30px; height: 30px; margin-right: 12px; border-radius: 50%; background: var(--main); color: #fff; font-size: 16px; line-height: 30px; text-align: center; vertical-align: 2px; }
+.sim-bar { align-items: center; margin-top: 18px; } .sim-bar p { font-size: 15px; color: var(--soft); }
+.stApp .todo.rules td { width: 38%; } .stApp .todo.rules td:first-child { width: 24%; }
+@container (max-width: 700px) {
+  .stApp .four thead { display: none; } .stApp .four tr, .stApp .four td { display: block; } .stApp .four tr { padding: 14px 0; border-bottom: 1px solid var(--line); } .stApp .four td, .stApp .four td:nth-child(2) { width: auto; padding: 3px 0; border: 0; }
+  .stApp .todo.rules td, .stApp .todo.rules td:first-child { width: auto; } .stApp .todo.rules td:nth-child(2)::before { content: "寫法　"; } .stApp .todo.rules td:nth-child(3)::before { content: "建議　"; }
+}

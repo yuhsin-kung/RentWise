@@ -130,23 +130,8 @@ def arm_scores(tests):
     return tests.groupby(["user_id", "arm"])["liking"].mean().unstack()
 
 
-def arm_saves(tests):
-    return tests.groupby("arm")["would_save"].mean() * 100
-
-
-def favourites(scores):
-    """每種方式是幾個人的最高分，同分都算。"""
-    return scores.round(6).eq(scores.round(6).max(axis=1), axis=0).sum()
-
-
 def by_position(tests):
     """依看到的順序，每三間一組的平均評分。同一間只算一次。"""
     once = tests.drop_duplicates(["user_id", "listing_id"])
     group = (once["position"] - 1) // PICKS
     return {f"第 {PICKS * g + 1} 到 {PICKS * g + PICKS} 間": float(v) for g, v in once.groupby(group)["liking"].mean().items()}
-
-
-def shared(tests):
-    """「再加上表情」選的，平均每人有幾間和「加上偏好和行為」一樣。一樣越多，越看不出差別。"""
-    sets = tests.groupby(["user_id", "arm"])["listing_id"].agg(set).unstack()
-    return float(np.mean([len(b & c) for b, c in zip(sets["B"], sets["C"])]))

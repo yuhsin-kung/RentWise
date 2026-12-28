@@ -114,7 +114,7 @@ st.navigation([home, *pages], position="hidden").run()
     return page
 
 
-@pytest.mark.parametrize("name, words", [("overview", "使用者平常如何找房子？"), ("behaviour", "造訪最多"), ("groups", "找房困難是否不同？"), ("value", "還在找房嗎？"), ("mood", "目前資料不足"), ("strategy", "各族群的找房體驗"), ("trial", "目前資料不足"), ("conditions", "哪些租屋條件最難被滿足？")])
+@pytest.mark.parametrize("name, words", [("overview", "使用者平常如何找房子？"), ("behaviour", "造訪最多"), ("groups", "找房困難是否不同？"), ("value", "還在找房嗎？"), ("mood", "目前資料不足"), ("strategy", "各族群的找房體驗"), ("trial", "資料來源：真人研究"), ("conditions", "哪些租屋條件最難被滿足？")])
 def test_every_page_opens(ready, name, words):
     page = visit(name)
     assert words in text(page)

@@ -97,6 +97,16 @@ def interest(mine):
     return {k: v for k, v in points.items() if v > 0}
 
 
+ACTS = {"瀏覽": ["click", "view"], "收藏": ["favorite", "unfavorite"], "比較": ["compare"], "本人作答": []}       # 每種行為算哪些紀錄；作答是評分和偏好探索裡的選擇
+
+
+def by_act(mine):
+    """每種行為單獨看時的份量。只用來分析哪種行為有幫助，不影響推薦。沒有做過的不列。"""
+    none = {k: v.iloc[:0] for k, v in mine.items()}
+    out = {name: interest({**none, "events": mine["events"][mine["events"]["action"].isin(actions)]} if actions else {**mine, "events": none["events"]}) for name, actions in ACTS.items()}
+    return {name: points for name, points in out.items() if points}
+
+
 def nearest_group(mine, homes):
     """這個人最像模擬資料裡的哪一群，回傳那一群的平均。真人太少，自己分不出穩定的群。看過的房源太少、還沒分過群都是 None。"""
     me = segments.features(mine["users"], mine["events"], homes)
@@ -206,7 +216,8 @@ def choose(df, likes, mine, seen, group=None, rng=random):
                **{k: number(parts[k][i]) if k in parts and k not in missing else None for k in ("behaviour", "cluster", "base", "expression", "final")},
                **{f"{k}_z": number(even(parts[k])[i]) if k in parts and k not in missing else None for k in ("behaviour", "cluster", "base", "expression")},
                "room": json.dumps(((room.loc[i] - room.mean()) / scale).tolist())} for i in chosen]
-    detail = {"rules": {"weight": WEIGHT, "liked": LIKED, "long": LONG, "group": GROUP, "moods": MOODS, "flat": FLAT, "mood_share": MOOD_SHARE, "picks": PICKS, "room": ROOM}, "wishes": {k: likes.get(k) for k in ("budget", "kinds", "districts", "max_walk_m", "needs")},
+    acts = {name: even(liking(about, taste)) for name, part in by_act(mine).items() if (taste := profile(part, known, None)) is not None}
+    detail = {"acts": {name: {str(ids[i]): number(z[i]) for i in chosen} for name, z in acts.items()}, "rules": {"weight": WEIGHT, "liked": LIKED, "long": LONG, "group": GROUP, "moods": MOODS, "flat": FLAT, "mood_share": MOOD_SHARE, "picks": PICKS, "room": ROOM}, "wishes": {k: likes.get(k) for k in ("budget", "kinds", "districts", "max_walk_m", "needs")},
               "points": points, "group": None if group is None else {k: number(v) for k, v in group.items()}, "sd": sd, "mean": {k: number(v.mean()) for k, v in parts.items()},
               "room": list(room.columns), "room_cov": spread, "moods": moods}
     run = {"version": VERSION, "seed": seed, "level": level, "pool": len(pool), "cluster": None if group is None or group.name is None else int(group.name), "emotion": emotion, "detail": json.dumps(detail, ensure_ascii=False)}
