@@ -35,7 +35,7 @@ TAG, NAME = "live-data", "live.bin"
 URL = f"https://github.com/yuhsin-kung/RentWise/releases/download/{TAG}/{NAME}"
 KEY = "RENTWISE_DATA_KEY"
 FOLDER = paths.ROOT / "data" / "live"
-CHECK, RETRY = 1800, 300        # 多久看一次有沒有新資料；失敗時隔多久再試（秒）
+CHECK, RETRY = 600, 300        # 多久看一次有沒有新資料；失敗時隔多久再試（秒）
 GONE = "[聯絡方式已移除]"
 RESULT = paths.ROOT / "data" / "live.json"
 KEEP = .8                       # 比上次少兩成以上就不自動發布，多半是抓取或清洗出錯
@@ -84,6 +84,8 @@ def export(target):
         homes = pd.read_sql("SELECT * FROM listings WHERE listed = 1 AND is_duplicate = 0 AND is_outlier = 0 AND is_commercial = 0", db)
         guesses = pd.read_sql("SELECT * FROM predictions", db)
         index = pd.read_sql("SELECT * FROM rent_index", db)
+        have = {x[0] for x in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        extra = {name: pd.read_sql(f"SELECT * FROM {name}", db) for name in ("events", "pulse") if name in have}
     homes = alive.still_here(homes, alive.gone()).copy()          # 在自己的電腦上確認過已下架的也不放
     for column in ("title", "description", "extra"):
         homes[column] = homes[column].astype(object).map(scrub)
@@ -97,6 +99,10 @@ def export(target):
         homes.to_sql("listings", db, index=False)
         guesses[guesses["id"].isin(homes["id"])].to_sql("predictions", db, index=False)
         index.to_sql("rent_index", db, index=False)
+        for name, table in extra.items():       # 異動歷史只放看得到的房源；市場動態是各區每天的間數，沒有個別房源
+            (table[table["id"].isin(homes["id"])] if "id" in table else table).to_sql(name, db, index=False)
+        if "events" in extra:
+            db.execute("CREATE INDEX events_of ON events (id)")
     return len(homes)
 
 
@@ -259,7 +265,7 @@ def main():
     if not args.check:
         upload(content)
         note({"published": f"{datetime.now():%Y-%m-%d %H:%M}", "count": count})
-        print("已上傳，公開網站 30 分鐘內會換上。")
+        print("已上傳，公開網站 10 分鐘內會換上。")
 
 
 if __name__ == "__main__":

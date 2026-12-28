@@ -9,7 +9,7 @@ import time
 import streamlit as st
 
 from rentwise import explore, paths, relax, store, ui, visitor
-from rentwise.paths import APP_DB, ROOT
+from rentwise.paths import ROOT
 
 FOLDER = ROOT / "assets" / "explore"
 COVER = 22567474                    # 開始頁的照片
@@ -275,7 +275,7 @@ def waiting(watch, playing):
 def page(df, everything):
     state = st.session_state
     S = state.setdefault("explore", explore.new())
-    whole = pool_of((store.version(APP_DB), len(everything)), everything)
+    whole = pool_of((store.version(paths.APP_DB), len(everything)), everything)
     pool, homes = whole[whole["id"].isin(df["id"])], whole.set_index("id", drop=False)
 
     def done():

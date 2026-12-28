@@ -6,7 +6,7 @@ from functools import partial
 
 import streamlit as st
 
-from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, quiz, recommend, relax, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui, visitor
+from rentwise import advise, alive, board, checklist, compare, costs, explain, favorites, location, market, paths, predict, pulse, quiz, recommend, relax, rent_map, risk, risk_ai, roommates, showcase, similar, social_housing, store, subsidy, transit, ui, visitor
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
@@ -266,6 +266,30 @@ def place_label(where):
     return area if not typed() else f"「{typed()}」" + ("" if area == ANY else f"，{area}")
 
 
+# 篩選面板裡的分類。同一個條件在外面那排也有，兩邊會一起變
+GROUPS = {"money": ("可申請租補", "低於預估範圍", "近期降價"), "way": ("近捷運",), "room": ("有電梯", "有陽台", "有洗衣機", "有對外窗"), "life": ("可養寵物", "可開伙"), "state": ("今日新上架", "近三天上架")}
+
+
+def want_group(title, group):
+    """面板裡的一類條件，選了就同步到外面那一排。"""
+    names, key = GROUPS[group], f"want_{group}"
+
+    def sync():
+        now = [x for x in picked("want") if x not in names] + list(st.session_state[key] or [])
+        st.session_state["want"] = [x for x in store.WANTS if x in now]
+
+    st.session_state[key] = [x for x in names if x in picked("want")]
+    st.pills(title, names, selection_mode="multi", key=key, on_change=sync)
+
+
+def clear_filters():
+    """清掉面板裡的條件；地點、房型和租金在外面，不動。"""
+    for key in ("walk", "ping", "floor"):
+        st.session_state[key] = ANY
+    for key in ("want", "station", "mates", "avoid"):
+        st.session_state[key] = []
+
+
 def filters(df, pool):
     """搜尋條件。都綁在網址上，換頁和看完詳細頁回來條件還在。pool：先用關鍵字篩過的房源，間數從這裡數。"""
     bound = {"bind": "query-params"}
@@ -296,18 +320,28 @@ def filters(df, pool):
             st.caption("通勤時間為估算，包含步行、等車與轉乘，部分路段以公車或 YouBike 的平均速度計算。實際時間請以地圖為準。")
     with st.container(key="quick", horizontal=True, vertical_alignment="center"):
         wants = st.pills("必要條件", list(store.WANTS), selection_mode="multi", key="want", label_visibility="collapsed", **bound)
-        extra = [x for k in ("walk", "ping", "floor") for x in picked(k) if x != ANY] + [x for k in ("station", "mates", "avoid") for x in picked(k)]
-        with st.popover(f"更多條件 {len(extra)}" if extra else "更多條件", key="more_box", on_change="rerun"):
-            left, right = st.columns(2)
-            walk_to = f"步行至{to.removeprefix('捷運')}" if to in transit.places() and to not in transit.SCHOOLS else "步行至捷運站"
-            walk = left.selectbox(walk_to, list(WALKS), key="walk", **bound)
-            ping = right.selectbox("坪數", list(PINGS), key="ping", **bound)
-            floor = st.selectbox("樓層", [ANY, *store.FLOORS], key="floor", **bound)
-            stations = st.multiselect("捷運站", sorted(df["walk_station"].dropna().unique()), key="station", placeholder=ANY, **bound)
-            avoids = st.pills("排除條件", list(store.AVOIDS), selection_mode="multi", key="avoid", **bound)
-            mates = st.pills("目前的室友", roommates.GROUPS, selection_mode="multi", key="mates", **bound)
-            st.caption("室友資訊主要適用於雅房和分租套房。選擇後，會排除未提供室友資料的房源。")
-            done = st.empty()
+        extra = [x for k in ("walk", "ping", "floor") for x in picked(k) if x != ANY] + [x for k in ("want", "station", "mates", "avoid") for x in picked(k)]
+        # 文字固定，選了幾個用樣式寫：文字一變，Streamlit 會當成新的面板而關掉
+        with st.popover("更多條件", key="more_box", on_change="rerun"):
+            with st.container(key="sheet"):
+                want_group("租金和補貼", "money")
+                want_group("交通", "way")
+                left, right = st.columns(2)
+                walk_to = f"步行至{to.removeprefix('捷運')}" if to in transit.places() and to not in transit.SCHOOLS else "步行至捷運站"
+                walk = left.selectbox(walk_to, list(WALKS), key="walk", **bound)
+                stations = right.multiselect("捷運站", sorted(df["walk_station"].dropna().unique()), key="station", placeholder=ANY, **bound)
+                want_group("房屋設備", "room")
+                left, right = st.columns(2)
+                ping = left.selectbox("坪數", list(PINGS), key="ping", **bound)
+                floor = right.selectbox("樓層", [ANY, *store.FLOORS], key="floor", **bound)
+                want_group("生活需求", "life")
+                mates = st.pills("目前的室友", roommates.GROUPS, selection_mode="multi", key="mates", **bound)
+                st.caption("室友資訊主要適用於雅房和分租套房。選擇後，會排除未提供室友資料的房源。")
+                want_group("刊登狀態", "state")
+                avoids = st.pills("排除條件", list(store.AVOIDS), selection_mode="multi", key="avoid", **bound)
+            with st.container(key="sheet_end", horizontal=True, vertical_alignment="center"):
+                st.button("清除這些條件", key="more_clear", on_click=clear_filters)
+                done = st.empty()
     chosen = dict(city=city, districts=districts, kinds=kinds, rent=rent, stations=stations, walk_minutes=WALKS[walk], min_ping=PINGS[ping], floor=None if floor == ANY else floor,
                   wants=wants, avoids=avoids, mates=mates, total=total, within=transit.STEPS.get(within) if to != ANY else None)
     here = in_view(pool)
@@ -315,8 +349,9 @@ def filters(df, pool):
     bars.html(ui.rent_bars(*store.rent_bars(here, chosen), rent))
     done.button(f"看 {int(store.match(here, **chosen).sum()):,} 間", key="more_done", type="primary", width="stretch", on_click=lambda: st.session_state.update(more_box=False))
     in_order = lambda group, names: [left[group].get(x, 0) for x in names]
-    st.html(ui.tallies({"want": in_order("wants", store.WANTS), "avoid": in_order("avoids", store.AVOIDS), "kind": in_order("kinds", store.KINDS),
+    st.html(ui.tallies({"want": in_order("wants", store.WANTS), **{f"want_{k}": in_order("wants", names) for k, names in GROUPS.items()}, "avoid": in_order("avoids", store.AVOIDS), "kind": in_order("kinds", store.KINDS),
                         "district": in_order("districts", areas), "mates": in_order("mates", roommates.GROUPS)}))
+    st.html(ui.picked_count(len(extra)))
     hidden = [("q", None, f"「{typed()}」")] * bool(typed()) + [("city", city, city)] * bool(city) + [("district", x, x) for x in districts] + [("kind", x, x) for x in kinds]
     hidden += [("rent", None, rent_label())] * (rent != (0, store.RENT_MAX))
     hidden += [("total", None, f"每月總支出 {total or 0:,} 元以下")] * (total is not None)
@@ -378,14 +413,22 @@ def sorts():
     return [x for x in store.SORTS if x != store.CLOSEST or target_label() != ANY]
 
 
+def compare_tray(df, kept, here):
+    """清單下方固定的比較列，邊找邊挑，不用先進收藏頁。"""
+    side = [n for n, x in kept.items() if x["compared"]]
+    lines = {x["id"]: store.record(x) for _, x in df[df["id"].isin(side)].iterrows()}
+    name = lambda n: f"{lines[n]['district']} {lines[n]['rent']:,} 元" if n in lines else "已下架的房源"
+    st.html(ui.tray([(n, name(n)) for n in side], ui.link(here, id=None, n=None, page="saved"), favorites.MOST))
+
+
 def search_page(df, bundle, updated):
     on_map = st.query_params.get("view") == MAP
     if not on_map:
         st.html(ui.hero(len(df), int(df["below_market"].sum()), ui.link({}, want="低於預估範圍")))
     words, everything = typed(), df
     df = with_words(store.version(APP_DB), tuple(picked("to") or ()), tuple(alive.gone().items()), words, df) if words else df
-    settings = cost_settings()
-    if uses_total():
+    settings, budget = cost_settings(), own_budget()
+    if uses_total() or budget is not None:
         df = with_own_costs(df, settings)
     if on_map and picked("to"):
         st.html(ui.fold())
@@ -400,7 +443,7 @@ def search_page(df, bundle, updated):
     place = place if place in transit.places() else None
     if study := research():
         study.searched(chosen, place, words)
-    by_total = chosen["total"] is not None or sort == store.CHEAPEST
+    by_total = chosen["total"] is not None or sort == store.CHEAPEST or budget is not None          # 設定過總預算的也要看得到總支出
     if by_total:
         st.html(cost_basis(settings))
     if view == MAP and not place and not chosen["districts"]:
@@ -445,7 +488,7 @@ def search_page(df, bundle, updated):
     for index, line in found.head(count).iterrows():
         f = store.record(line)
         more = ui.other_posts([(x, ui.link(here, id=x["id"])) for x in others.get(same[index], [])]) if others else ""
-        items.append(ui.card(f, rating_of(f, bundle), ui.link(here, id=f["id"]), f["id"] in kept, by_total, bool(chosen["mates"]), more))
+        items.append(ui.card(f, rating_of(f, bundle), ui.link(here, id=f["id"]), f["id"] in kept, by_total, bool(chosen["mates"]), more, budget, f["id"] in kept and kept[f["id"]]["compared"], ui.danger(f)))
     st.html(ui.homes(items))
     if by_total:
         st.caption("每月總支出含租金、管理費、水電、瓦斯和網路。標示「起」的房源有費用未列出。開價已扣除補助的房源無法估算，設定總支出上限時不會顯示。")
@@ -453,6 +496,7 @@ def search_page(df, bundle, updated):
         st.query_params["n"] = str(count + PAGE)
         st.rerun()
     recent_homes()
+    compare_tray(everything, kept, here)
     st.html(ui.footer(updated))
 
 
@@ -637,6 +681,7 @@ def market_page(df, bundle, updated):
         with a:
             chart(market.kinds_chart(rows, kind), "kinds_chart")
         b.html(ui.kinds(rows, kind))
+    moves_section(df, updated)
     index = market.rent_index(APP_DB)
     if len(index) > 4:
         with section("index", "租金這幾年漲了多少？", ""):
@@ -872,7 +917,7 @@ def match_page(df, bundle, updated):
             else:
                 st.query_params.pop(key, None)
 
-    settings = cost_settings()
+    settings, df = cost_settings(), df[~df["unconfirmed"]]          # 待確認的不主動推薦
     data, scores = quiz_data((store.version(APP_DB), len(df)), place, budget, tuple(only), aid, weights is not None, tuple(settings.items()), df, bundle["bands"])
     if weights is None:
         st.html(ui.explore_invite())
@@ -880,7 +925,7 @@ def match_page(df, bundle, updated):
                "only": only, "aid": aid, "own": costs.told(settings), "usual": ui.link({k: v for k, v in here.items() if k not in costs.KEYS}), "saved": list(favorites.saved()), "query": ui.link({k: v for k, v in here.items() if k not in ("id", "w", "set", "n")})[1:]}, done)
     if scores is not None:
         words_section(df, scores, weights, budget, aid, settings)
-        st.caption(f"已確認的社會住宅、開價已扣除補助、開價明顯偏低，地圖位置可能標錯，以及沒有照片的房源不列入推薦。可能是社會住宅的會保留並標示。{'通勤時間為估算值，實際時間請以地圖為準。' if place else ''}")
+        st.caption(f"已確認的社會住宅、開價已扣除補助、開價明顯偏低，地圖位置可能標錯，沒有照片，以及最近一次核對時沒看到的房源不列入推薦。可能是社會住宅的會保留並標示。{'通勤時間為估算值，實際時間請以地圖為準。' if place else ''}")
     st.html(ui.footer(updated))
 
 
@@ -968,6 +1013,8 @@ def saved_page(df, bundle, updated):
         st.html(f'<h1 class="page">我的收藏{f"（{len(kept)}）" if kept else ""}</h1>')
     if not kept:
         st.html('<p class="quiet">目前還沒有收藏的房源。在房源卡片點愛心，即可收藏並在這裡查看。<a href="?">去找房</a></p>')
+    lost, told = [(n, x) for n, x in kept.items() if n not in lines], store.history(APP_DB, kept)
+    st.html(ui.news(changes(kept, lines, told, here)) or "<span hidden></span>")
     if len(side) >= 2:
         weights, budget, aid, settings = compare_section(side, bundle, kept, here)
         fit = {x["home"]["id"]: x["total"] for x in advise.rank(homes, weights, budget, aid, settings)}
@@ -984,14 +1031,61 @@ def saved_page(df, bundle, updated):
             shown = sorted(homes, key=lambda f: list(fit).index(f["id"])) if fit else homes
             extra = lambda f: ui.changed(f, kept[f["id"]]) + (f'<p class="fit-line">適合度 <b>{fit[f["id"]]}</b></p>' if fit else "") + ui.compare_button(f, f in side)
             st.html(ui.rows([ui.row(f, rating_of(f, bundle), compare.warnings_of(f), ui.link(here, id=f["id"]), True, extra(f)) for f in shown]))
-    lost = [(n, x) for n, x in kept.items() if n not in lines]
     if lost:
         with section("lost", f"暫時無法查看（{len(lost)}）", "這些房源可能已下架，或未收錄在本次更新中，之後仍可能重新出現。這裡保留你收藏時的標題和租金。"):
-            st.html(ui.gone(lost))
+            st.html(ui.gone(lost, alike(lost)))
             st.button(f"移除 {len(lost)} 筆無法查看的收藏", key="clear_lost", help="只從收藏清單移除", on_click=favorites.remove, args=([n for n, _ in lost],))
     recent_homes(most=10)
     move_favorites(len(kept))
     st.html(ui.footer(updated))
+
+
+def changes(kept, lines, told, here):
+    """收藏之後發生的事：漲跌、重新上架、條件改了、下架。"""
+    out = []
+    for n, x in kept.items():
+        since, f = x["saved_at"].replace("T", " ")[:19], lines.get(n)
+        title, href = ui.title_of(f) if f else risk.mask(x["title"] or str(n)), ui.link(here, id=n) if f else ""
+        if not f:
+            out.append((title, href, "暫時無法查看，可能已下架"))
+            continue
+        later = [e for e in told.get(n, []) if e["at"] > since]
+        gap = f["rent"] - x["rent"] if x["rent"] else 0
+        what = [f"收藏後{'漲' if gap > 0 else '降'}了 {abs(gap):,.0f} 元"] * bool(gap) + ["重新上架"] * any(e["event"] == "back" for e in later)
+        what += [ui.happened(e) for e in later if e["event"] == "terms"][-1:] + ["最近一次核對時沒有看到，請先確認"] * (store.state(f) == store.UNCONFIRMED)
+        if what:
+            out.append((title, href, "，".join(what)))
+    return out
+
+
+def alike(lost):
+    """下架的收藏改找條件接近的：租金上下 15%，知道行政區和房型的話一起帶。"""
+    about = store.past(APP_DB, [n for n, _ in lost])
+    near = lambda rent: [int(rent * .85) // 500 * 500, min(store.RENT_MAX, -(-int(rent * 1.15) // 500) * 500)]
+    return {n: ui.link({"rent": near(x["rent"]) if x["rent"] else [], "district": [about[n]["district"]] if n in about else []}, kind=about[n]["kind"] if n in about else None)
+            for n, x in lost if (x["rent"] and x["rent"] < store.RENT_MAX) or n in about}
+
+
+def moves_section(df, updated):
+    """租屋行情最下面的市場動態。"""
+    table = pulse.read(APP_DB)
+    if table is None or paths.FAKE:
+        return
+    today, clock = updated[:10].replace("/", "-"), updated[11:]
+    with section("moves", "最近的刊登有什麼變化？", "雙北全部房型一起計算，不受上方條件影響。"):
+        st.html(pulse.figures(table, today, clock, len(df)))
+        st.html('<h3 class="place">每天新刊登幾間</h3>')
+        chart(pulse.days_chart(table, today), "days_chart")
+        a, b = st.columns(2, gap="large")
+        top, cuts = pulse.areas(table, today), pulse.cut_share(df)
+        a.html('<h3 class="place">這一週刊登最多的行政區</h3>')
+        with a:
+            chart(showcase.bars(top.index, top, [f"{v:,} 間" for v in top], [i == 0 for i in range(len(top))], "刊登"), "new_areas")
+        b.html('<h3 class="place">哪個價位最常降價</h3>')
+        with b:
+            most = max((x[1] for x in cuts), default=0)
+            chart(showcase.bars([x[0] for x in cuts], [x[1] for x in cuts], [f"{x[1]:.1f}%" for x in cuts], [x[1] == most for x in cuts], "近期降價"), "cut_chart")
+        st.caption(f"降價是最近 {store.CUT_DAYS} 天內降過價的比例，依降價前的租金分組。下架只計入最近 {pulse.FRESH} 天內還看得到、之後消失的刊登，不代表已經出租。")
 
 
 def move_favorites(total):
@@ -1178,10 +1272,11 @@ def detail_page(df, bundle, number, updated):
     aid, mates = subsidy.notice(f), roommates.read(f)
     shared = f["kind"] in roommates.SHARED or bool(mates["quotes"])
     st.html(ui.summary(f) + ui.jump([x for x in PARTS if shared or x[0] != "mates"]))
+    month, found = costs.monthly(f, **cost_settings(f)), risk.analyze(f["description"], f["title"], f).findings
+    st.html(ui.digest(f, rating, month, own_budget(), compare.warnings_of(f), any(x.key in ui.URGENT for x in found)))
     left, right = st.container(key="body").columns([1.9, 1], gap="large")
     with right, st.container(key="card"):
-        month = costs.monthly(f, **cost_settings(f))
-        st.html(ui.price_card(f, rating, aid, ui.must_pay(month, costs.move_in(f, month["people"]))))
+        st.html(ui.price_card(f, rating, aid, ui.must_pay(month, costs.move_in(f, month["people"]), own_budget())))
         st.html(fit_of(f, here))
         st.html(ui.points(f))
         keep_buttons(f, here)
@@ -1202,6 +1297,7 @@ def detail_page(df, bundle, number, updated):
             if rating in predict.LABELS:
                 st.caption("預估租金依相近房源的刊登資訊推估，不是成交紀錄，也未完整反映實際屋況和裝潢。")
                 st.html(ui.reasons(*explain.price_reasons(bundle, f)))
+            st.html(ui.history(store.history(APP_DB, [f["id"]]).get(f["id"], []), f["rent"]) or "<span hidden></span>")
         if study:
             study.invite(f)
         with section("subsidy", TITLES["subsidy"], "政府提供的租金補貼，學生符合資格也可以申請。"):
@@ -1226,7 +1322,7 @@ def detail_page(df, bundle, number, updated):
                 st.html(ui.mates_box(mates, bills=not costs.written(f)))
         with section("walk", TITLES["walk"], "依這間的條件整理，看房時可以逐項勾選。勾選只代表你已自行檢查。"):
             checklist_section(f, report)
-    others = similar.find_similar(f, alive.still_here(df, away))
+    others = similar.find_similar(f, alive.still_here(df[~df["unconfirmed"]], away))
     if len(others):
         near = [store.record(x) for _, x in others.iterrows()]
         with section("near", "附近的相似房源", similar.compare(f, others)):

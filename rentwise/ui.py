@@ -468,10 +468,10 @@ def day(text):
     return f"{int(m[1])}/{int(m[2])} " if m else ""
 
 
-def gone(items):
-    """已經下架的收藏。items：[(編號, 收藏時的資料)]"""
+def gone(items, alike=None):
+    """已經下架的收藏。items：[(編號, 收藏時的資料)]；alike：{編號: 找相似房源的連結}"""
     body = "".join(f'<li><span>{e(" ".join(SYMBOLS.sub(" ", risk.mask(x["title"] or "")).split()) or n)}</span>{f"<span>收藏時 {number(x['rent'])} 元</span>" if x["rent"] else ""}{f"<span>{day(x['saved_at'])}收藏</span>" if day(x["saved_at"]) else ""}'
-                   f'<button type="button" class="out" data-act="save:{n}">取消收藏</button></li>' for n, x in items)
+                   f'{f"""<a href="{e(alike[n])}">找相似房源</a>""" if alike and n in alike else ""}<button type="button" class="out" data-act="save:{n}">取消收藏</button></li>' for n, x in items)
     return f'<div class="gone"><ul>{body}</ul></div>'
 
 
@@ -537,14 +537,14 @@ def map_start(params, schools):
             '<p>也可以在上方輸入捷運站、行政區或其他學校。缺少定位資料的房源不會顯示。</p></div></div>')
 
 
-def tags(f, rating, warnings=0):
-    """行情和租補：形狀一樣，只換顏色。房東沒寫能不能租補就不顯示。warnings：有幾件事要注意，0 就不顯示。"""
+def tags(f, rating, warnings=0, danger=""):
+    """行情和租補：形狀一樣，只換顏色。房東沒寫能不能租補就不顯示。warnings：有幾件事要注意，0 就不顯示。danger：付款前一定要先看到的重大風險。"""
     tone, text = verdict(f, rating)
     said = {"ok": "在預估範圍內", "none": "資料不足"}.get(tone, text.replace("約 ", " "))
     said = "社會住宅" if rating == predict.SOCIAL else "開價已扣補助" if f.get("after_subsidy") else said
     status = f.get("subsidy") or subsidy.UNKNOWN
     aid = "" if status == subsidy.UNKNOWN else '<span class="yes">可租補</span>' if status == subsidy.YES else f'<span>{"租補待確認" if status in (subsidy.MIXED, subsidy.ASK) else "不可租補"}</span>'
-    return f'<p class="tags"><span class="say {tone}">{e(said)}</span>{aid}{f"<span>{warnings} 件事要注意</span>" if warnings else ""}</p>'
+    return f'<p class="tags">{f"<span class=danger>{e(danger)}</span>" if danger else ""}<span class="say {tone}">{e(said)}</span>{aid}{f"<span>{warnings} 件事要注意</span>" if warnings else ""}</p>'
 
 
 def too_low(rating):
@@ -552,17 +552,58 @@ def too_low(rating):
     return '<p class="toolow">開價明顯偏低，請留意額外費用、出租限制及刊登資訊。</p>' if rating == predict.LABELS[0] else ""
 
 
-def card(f, rating, href, saved=False, total=False, mates=False, extra=""):
+def ago(text, now=None):
+    """多久以前，例如「35 分鐘前」。看不懂或在未來就空著。"""
+    try:
+        minutes = ((now or datetime.now(TAIPEI).replace(tzinfo=None)) - datetime.strptime(str(text)[:16], "%Y-%m-%d %H:%M")).total_seconds() / 60
+    except ValueError:
+        return ""
+    return "" if minutes < -5 else f"{max(1, int(minutes))} 分鐘前" if minutes < 60 else f"{int(minutes // 60)} 小時前" if minutes < 48 * 60 else f"{int(minutes // 1440)} 天前"
+
+
+def fresh(f, now=None):
+    """這一間多久以前確認過還在刊登。待確認的提醒先問。"""
+    when = "" if paths.FAKE else ago(f.get("last_seen_at"), now)
+    if not when:
+        return ""
+    return (f'<p class="fresh wait">{when}看到這則刊登，聯絡前請先確認是否仍在</p>' if store.state(f) == store.UNCONFIRMED else f'<p class="fresh">{when}確認仍在刊登</p>')
+
+
+def moves(f):
+    """卡片右上角：近期降價、今日新上架，都不是就寫刊登日期。放在同一格，卡片才不會變高。"""
+    if f.get("price_drop"):
+        return f'<time class="cut">近期降 {number(f["previous_rent"] - f["rent"])} 元</time>'
+    if f.get("new_today"):
+        return '<time class="new">今日新上架</time>'
+    return f"<time>{day(f.get('posted_at'))}刊登</time>" if day(f.get("posted_at")) else ""
+
+
+def beyond_line(f, budget):
+    """設定過每月總預算又超出時才寫。"""
+    over = f["monthly"] - budget if budget is not None and f.get("monthly") is not None else 0
+    return f'<p class="beyond">比你的每月住房總預算多 {number(over)} 元</p>' if over > 0 else ""
+
+
+def card(f, rating, href, saved=False, total=False, mates=False, extra="", budget=None, compared=False, danger=""):
     """首頁的一間：照片在左、文字在右，只放挑房時先看的。total、mates：正在用每月總支出或室友找房時，才各多一行。extra：卡片下面再接的內容。"""
     facts = "".join(f"<span>{e(x)}</span>" for x in (f["kind"], ping_text(f.get("ping")), f.get("layout"), floor_text(f).replace("／共 ", "/").replace(" 樓/", "/")) if x)
     place = f["district"] + re.sub(r"[0-9０-９之\-]+號.*", "", f.get("road") or "")
-    return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small>{f"<time>{day(f.get('posted_at'))}刊登</time>" if day(f.get("posted_at")) else ""}</p>'
-            f'{monthly_line(f) if total else ""}{tags(f, rating)}{too_low(rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
-            f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}</div></a>{extra}</div>')
+    return (f'<div class="cell">{heart(f, saved)}<a class="home" href="{e(href)}">{photo(f, "1000x")}{badge(f)}<div><p class="rent">{number(f["rent"])}<small>元／月</small>{moves(f)}</p>'
+            f'{monthly_line(f) + beyond_line(f, budget) if total else ""}{tags(f, rating, danger=danger)}{too_low(rating)}<h3>{e(title_of(f))}</h3><p class="line">{facts}</p>'
+            f'<p class="hwhere">{e(place)}</p><p class="hwhere train">{e(commute_text(f) or walk_text(f))}</p>{mates_line(f) if mates else ""}{fresh(f) if store.state(f) == store.UNCONFIRMED else ""}</div></a>{compare_button(f, compared)}{extra}</div>')
 
 
 def homes(items):
     return f'<div class="homes">{"".join(items)}</div>'
+
+
+def tray(side, href, most):
+    """畫面最下面的比較列：選了哪幾間，隨時可以開始比。side：[(編號, 簡短名稱)]。"""
+    if not side:
+        return "<span hidden></span>"
+    chosen = "".join(f'<span class="picked">{e(name)}<button type="button" data-act="compare:{n}" aria-label="把{e(name)}移出比較">×</button></span>' for n, name in side)
+    go = f'<a class="start-compare" href="{e(href)}">去比較</a>' if len(side) > 1 else '<span class="need">再加一間就能比較</span>'
+    return f'<div class="tray" role="region" aria-label="比較清單"><b>已選 {len(side)}／{most} 間</b><div>{chosen}</div>{go}</div>'
 
 
 def rows(items):
@@ -622,6 +663,11 @@ def tallies(groups):
     lines = "".join(f'.st-key-{key} button:nth-of-type({i})::after{{content:"{number(n)}"}}' + (f'.st-key-{key} button:nth-of-type({i}):not([data-selected]){{color:#6b7885;border-style:dashed}}' if not n else "")
                     for key, totals in groups.items() for i, n in enumerate(totals, 1))
     return f"<style>{lines}</style>"
+
+
+def picked_count(total):
+    """篩選按鈕上的數字：選了幾個條件。"""
+    return f'<style>.st-key-more_box button p::after{{content:"{total or ""}";margin-left:{6 if total else 0}px}}</style>'
 
 
 def rent_bars(bars, beyond, chosen):
@@ -731,8 +777,36 @@ def summary(f):
 def seen(f):
     """什麼時候刊登、最近一次在 591 看到的時間。"""
     last = str(f.get("last_seen_at") or "")
-    parts = [f"{day(f.get('posted_at'))}刊登" if day(f.get("posted_at")) else "", f"{day(last)}{last[11:16]} 確認還在 591 上" if day(last) and not paths.FAKE else ""]
-    return f'<p class="seen">{e("，".join(x for x in parts if x))}</p>' if any(parts) else ""
+    first, posted = day(f.get("found_at")), day(f.get("posted_at"))
+    how = "詳細頁" if last[:16] and last[:16] <= str(f.get("crawled_at") or "")[:16] else "刊登清單"
+    parts = [f"{posted}刊登" if posted else "", f"本站 {first}首次看到" if first and first != posted and not paths.FAKE else "", f"{day(last)}{last[11:16]} 從{how}確認還在 591 上" if day(last) and not paths.FAKE else ""]
+    wait = '<p class="fresh wait">最近一次核對 591 清單時沒有看到這則刊登，可能已出租或下架。聯絡前請先確認。</p>' if store.state(f) == store.UNCONFIRMED else ""
+    return (f'<p class="seen">{e("，".join(x for x in parts if x))}</p>' if any(parts) else "") + wait
+
+
+def happened(x):
+    """一筆異動寫成一句話。"""
+    if x["event"] == "price" and x["rent"] and x["old_rent"]:
+        return f'{"降" if x["rent"] < x["old_rent"] else "漲"}價 {number(abs(x["rent"] - x["old_rent"]))} 元'
+    return {"new": "本站首次看到", "gone": "下架", "back": "重新上架", "terms": f'出租條件有變：{x["note"]}'}.get(x["event"], "")
+
+
+def history(events, rent):
+    """租金和上下架紀錄。只有首次看到、之後沒變過的不列。"""
+    told = [(x, happened(x)) for x in events if happened(x)]
+    if not any(x["event"] != "new" for x, _ in told):
+        return ""
+    start = next((x["rent"] for x in events if x["rent"] and x["at"] >= str(datetime.now(TAIPEI).replace(tzinfo=None) - timedelta(days=30))), None)
+    gap = rent - start if start else 0
+    top = f'<p class="lead">近 30 天{"降" if gap < 0 else "漲"}了 {number(abs(gap))} 元，{"降" if gap < 0 else "漲"}幅 {abs(gap) / start * 100:.1f}%。</p>' if gap else ""
+    rows = "".join(f'<li><time>{day(x["at"])}</time><b>{number(x["rent"]) + " 元" if x["rent"] and x["event"] != "gone" else "—"}</b><span>{e(words)}</span></li>' for x, words in told)
+    return f'<div class="history"><h3>刊登異動紀錄</h3>{top}<ol>{rows}</ol></div>'
+
+
+def news(items):
+    """收藏的變動。items：[(標題, 連結或空白, 發生什麼)]"""
+    rows = "".join(f'<li>{f"""<a href="{e(href)}">{e(title)}</a>""" if href else f"<span>{e(title)}</span>"}<b>{e(what)}</b></li>' for title, href, what in items)
+    return f'<div class="news"><h2>收藏有 {len(items)} 則變動</h2><ul>{rows}</ul></div>' if items else ""
 
 
 def gone_note(near):
@@ -748,12 +822,48 @@ def fit(x, names, weights, to, budget, change, own=False):
             f'<p class="fitnote">{e(basis)}{f"<em>{e(x["over"])}</em>" if x["over"] else ""}</p>')
 
 
-def must_pay(month, start):
-    """價格卡片裡最重要的兩個數字：每個月要付多少、搬進去前要準備多少。"""
+def must_pay(month, start, budget=None):
+    """價格卡片裡的一張小帳單：租金加其他費用是每月總支出，勾選後再扣租補，最後是入住前要準備的。"""
     each = "每人" if month["people"] > 1 else ""
     more = lambda x: "起" if x["silent"] else ""
-    return (f'<a class="pay" href="#at-cost"><span>{each}每月總支出約<b>{amount(month["average"])}<small>元{more(month)}</small></b></span>'
-            f'<span>{each}入住前要準備約<b>{amount(start["total"])}<small>元{more(start)}</small></b></span></a>')
+    total = round(month["average"], -1)
+    rent = round(sum(x["normal"] * 8 + x["summer"] * 4 for x in month["lines"] if x["name"] == "租金") / 12, -1)
+    line = lambda name, value, css="": f'<p class="{css}"><span>{name}</span><b>{value}</b></p>'
+    out = line(f"{each}刊登租金", f"{number(rent)} 元") + line("水電、管理費等其他費用", f"＋{number(total - rent)} 元") + line(f"{each}每月總支出約", f"{number(total)} 元{more(month)}", "sum")
+    if budget is not None and total > budget:
+        out += f'<p class="beyond">比你的每月住房總預算多 {number(total - budget)} 元</p>'
+    if month["grant"]:
+        out += (f'<label class="with-aid"><input type="checkbox"><span>扣除租補（每月最多 {number(month["grant"])} 元）</span></label>'
+                f'<div class="aided">{line("租補", f"−{number(month["grant"])} 元")}{line("符合資格時，每月約付", f"{number(total - month["grant"])} 元{more(month)}", "sum")}</div>')
+    return f'<div class="paybox">{out}{line(f"{each}入住前要準備約", f"{number(round(start["total"], -1))} 元{more(start)}", "first")}<a href="#at-cost" class="to">查看費用明細與估算方式</a></div>'
+
+
+def digest(f, rating, month, budget, warned, urgent=False):
+    """詳細頁最上面的摘要：行情、支出、交通、注意事項各一句，先判斷值不值得往下看。warned：依嚴重程度排好的注意事項。"""
+    tone, said = verdict(f, rating)
+    if rating == predict.LABELS[0] and tone == "low":
+        price = ("alert", f"刊登開價明顯{said}，請先確認原因")
+    else:
+        price = ({"low": "good", "ok": "info", "over": "alert"}.get(tone, "none"), f"刊登開價{said}" if tone in ("low", "over", "ok") else said)
+    total, each = round(month["average"], -1), "每人" if month["people"] > 1 else ""
+    known = f"{each}每月總支出約 {number(total)} 元"
+    if budget is None:
+        spent = ("info", f"{known}，含水電與網路")
+    else:
+        spent = ("alert", f"{known}，比總預算多 {number(total - budget)} 元") if total > budget else ("good", f"{known}，在總預算內")
+    way = commute_text(f) or walk_text(f)
+    near = f.get("commute") <= 30 if f.get("commute") is not None else f.get("walk_m") is not None and f["walk_m"] / SPEED <= 10
+    lost = f.get("walk_m") is None and f.get("commute") is None
+    items = [price, spent, ("none" if lost else "good" if near else "info", way)]
+    if warned:
+        items.append(("danger" if urgent else "alert", f"{warned[0]}{f'，另有 {len(warned) - 1} 件事要注意' if len(warned) > 1 else ''}"))
+    elif month["silent"]:
+        items.append(("alert", f"刊登未提供{'、'.join(month['silent'])}的金額，建議先詢問"))
+    else:
+        items.append(("good", "從刊登內容未找到明確提醒"))
+    names = {"good": "優點", "info": "參考", "alert": "留意", "danger": "重大風險", "none": "資料不足"}
+    rows = "".join(f'<li class="{css}"><span>{names[css]}</span>{e(text)}</li>' for css, text in items)
+    return f'<div class="digest"><h2>這間房源的重點</h2><ul>{rows}</ul></div>'
 
 
 def price_card(f, rating, aid, pay=""):
@@ -778,6 +888,11 @@ GROUPS = [("刊登已註明", (risk.SURE,)), ("建議再確認", (risk.MAYBE,))]
 
 URGENT = ("prepay",)                                # 看房前就要做決定的，放在分析結果最上面
 POWER = ("electric", "ac_electric")                 # 講的都是電費怎麼算，合成一塊
+
+
+def danger(f):
+    """卡片上要用紅色先提醒的重大風險，沒有就空著。"""
+    return next((x.title for x in risk.analyze(f.get("description"), f.get("title"), f).findings if x.key in URGENT), "")
 
 
 def urgent(report):

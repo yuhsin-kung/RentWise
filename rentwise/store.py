@@ -6,6 +6,7 @@ import os
 import pickle
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -22,9 +23,11 @@ TOTAL_MIN, TOTAL_STEP = 3000, 500           # 每月總支出上限；最右邊�
 RENT_BIN = 2000                             # 租金分布圖一格多寬
 
 # 顯示名稱 → 欄位。未知（NaN）不算符合，因為無法保證
-WANTS = {"可申請租補": "can_subsidy", "低於預估範圍": "below_market", "近捷運": "near_metro", "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
+WANTS = {"可申請租補": "can_subsidy", "低於預估範圍": "below_market", "近捷運": "near_metro", "近期降價": "price_drop", "今日新上架": "new_today", "近三天上架": "new_3days",
+         "可養寵物": "can_pet", "可開伙": "can_cook", "有電梯": "has_elevator",
          "有陽台": "has_balcony", "有洗衣機": "has_washer", "有對外窗": "has_window"}
 NEAR_MINUTES = 10
+CUT_DAYS = 14                               # 幾天內降過價算「近期降價」
 WAIT = 600                                  # 秒；更新資料時，舊的最多再用這麼久
 MADE_BY = ["store", "costs", "crawl_591", "location", "risk", "roommates", "social_housing", "subsidy", "walk"]       # 這些程式有改，整理好的檔案就要重算
 # 這裡未知的會留下來，只排除確定的
@@ -114,10 +117,56 @@ def load(path):
     social = df["social_housing"] == CONFIRMED          # 社會住宅的租金不能和行情比
     df["below_market"] = (df["rent"] < df["rent_low"].astype(float)) & ~social
     df["above_market"] = (df["rent"] > df["rent_high"].astype(float)) & ~social
+    add_news(df)
     df["near_metro"] = df["walk_m"] <= NEAR_MINUTES * SPEED
     add_monthly(df)
     df["filled"] = filled(df)
     return df
+
+
+def add_news(df):
+    """新上架、近期降價、待確認。以資料最後更新的那一天為準，電腦關了幾天也不會把舊房源說成今天的。
+
+    新上架看房東的刊登日期，不看本站第一次看到的時間，舊房源重新出現才不會被當成新的。
+    """
+    column = lambda name: df[name] if name in df else pd.Series(None, index=df.index, dtype=object)
+    posted = pd.to_datetime(column("posted_at"), errors="coerce").dt.normalize()
+    today = pd.to_datetime(column("last_seen_at"), errors="coerce").max()
+    today = (posted.max() if pd.isna(today) else today).normalize() if len(df) else pd.NaT
+    df["new_today"], df["new_3days"] = posted == today, posted >= today - pd.Timedelta(days=2)
+    changed = pd.to_datetime(column("price_changed_at"), errors="coerce")
+    df["price_drop"] = (column("previous_rent").astype(float) > df["rent"]) & (changed >= today - pd.Timedelta(days=CUT_DAYS))
+    df["unconfirmed"] = column("unconfirmed").astype(float).fillna(0) == 1
+
+
+UNCONFIRMED, NEW, LISTED = "待確認", "新上架", "刊登中"
+
+
+def state(f):
+    """房源目前的狀態。已下架的不會出現在這裡；網路或來源有問題時保留原本的狀態，不會改成下架。"""
+    return UNCONFIRMED if f.get("unconfirmed") else NEW if f.get("new_today") else LISTED
+
+
+def history(path, numbers):
+    """這幾間的異動歷史，由舊到新。{編號: [{at, event, rent, old_rent, note}]}。舊的房源檔沒有這張表，回傳空的。"""
+    out, numbers = {}, [int(n) for n in numbers]
+    try:
+        with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=15)) as db:
+            db.row_factory = sqlite3.Row
+            for start in range(0, len(numbers), 500):
+                part = numbers[start:start + 500]
+                for x in db.execute(f"SELECT * FROM events WHERE id IN ({','.join('?' * len(part))}) ORDER BY at, rowid", part):
+                    out.setdefault(x["id"], []).append(dict(x))
+    except sqlite3.Error:
+        return {}
+    return out
+
+
+def past(path, numbers):
+    """已下架房源的行政區和房型，用來找相似的。公開版沒有下架房源的資料，回傳空的。"""
+    numbers = [int(n) for n in numbers]
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=15)) as db:
+        return {x[0]: {"district": x[1], "kind": x[2]} for x in db.execute(f"SELECT id, district, kind FROM listings WHERE id IN ({','.join('?' * len(numbers))})", numbers)}
 
 
 def only_for(df):
@@ -211,8 +260,9 @@ def search(df, sort=NEWEST, **chosen):
     # 條件相同時，有照片的排前面
     found = df[match(df, **chosen)]
     found = found.assign(no_photo=~found["images"].fillna("").str.contains("http"))
-    return found.sort_values([column, "no_photo", "posted_at", "id"] if column != "posted_at" else [column, "no_photo", "id"],
-                             ascending=[ascending, True, False, False] if column != "posted_at" else [ascending, True, False], na_position="last").drop(columns="no_photo")
+    # 待確認的一律排在後面
+    return found.sort_values(["unconfirmed", column, "no_photo", "posted_at", "id"] if column != "posted_at" else ["unconfirmed", column, "no_photo", "id"],
+                             ascending=[True, ascending, True, False, False] if column != "posted_at" else [True, ascending, True, False], na_position="last").drop(columns="no_photo")
 
 
 def record(row):

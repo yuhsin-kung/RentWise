@@ -940,7 +940,7 @@ def over(html):
 
 
 def paid(html):
-    return int(re.search(r"每月總支出約<b>([\d,]+)", html)[1].replace(",", ""))
+    return int(re.search(r"每月總支出約</span><b>([\d,]+)", html)[1].replace(",", ""))
 
 
 @pytest.mark.parametrize("entry", [{}, {"page": "match"}, {"page": "saved"}])
@@ -1117,3 +1117,59 @@ def test_compare_uses_the_weights_from_the_recommendations(busy):
     mine = {"w_預算": "0", "w_近捷運": "10", "w_空間": "0", "w_設備": "0", "w_安心": "0", "care": "自訂比重"}
     assert card(page(open_app(page="saved", **ask, **mine))) == one(page="saved", **mine)
     assert "和個人推薦相同" not in page(open_app(page="saved", budget="18000", w="35-25-15-10-15"))
+
+
+# ---------- 篩選面板、比較列、摘要、標籤顏色 ----------
+
+def test_filter_panel_and_quick_row_stay_in_step(db):
+    app = open_app(want="可開伙")
+    assert app.button_group(key="want_life").value == ["可開伙"]
+    app.button_group(key="want_money").set_value(["低於預估範圍"]).run()
+    assert not app.exception and app.button_group(key="want").value == ["低於預估範圍", "可開伙"]
+    app.button_group(key="want").set_value(["可養寵物"]).run()
+    assert app.button_group(key="want_life").value == ["可養寵物"] and app.button_group(key="want_money").value == []
+    app.selectbox(key="ping").set_value("8 坪以上").run()
+    app.button(key="more_clear").click().run()
+    assert not app.exception and app.button_group(key="want").value == [] and app.selectbox(key="ping").value == "不限"
+
+
+def test_every_condition_has_a_place_in_the_panel():
+    import ast
+    tree = ast.parse((paths.ROOT / "app.py").read_text(encoding="utf-8"))
+    groups = next(ast.literal_eval(x.value) for x in tree.body if isinstance(x, ast.Assign) and getattr(x.targets[0], "id", "") == "GROUPS")
+    assert sorted(x for names in groups.values() for x in names) == sorted(store.WANTS)
+
+
+def test_compare_tray_follows_the_list(db):
+    from rentwise import favorites
+    assert 'class="tray"' not in page(open_app())
+    favorites.toggle(1)
+    assert "已選 1／4 間" in page(open_app()) and "再加一間就能比較" in page(open_app())
+    favorites.toggle(2)
+    html = page(open_app())
+    assert "已選 2／4 間" in html and "去比較" in html and html.count('class="picked"') == 2
+
+
+def test_danger_is_shown_on_the_card(db):
+    f = store.record(store.load(db).query("id == 1").iloc[0]) | {"rent": 9000, "rent_low": 14500, "rent_high": 19000}
+    assert ui.danger(f) == "" and "付款" in ui.danger(f | {"description": "看房前請先匯款訂金2000元"})
+    assert '<span class=danger>' in ui.card(f, predict.LABELS[1], "?", danger="要求看房前付款") and "danger" not in ui.card(f, predict.LABELS[1], "?")
+
+
+def test_digest_puts_the_decision_first(db):
+    from rentwise import costs
+    f = store.record(store.load(db).query("id == 1").iloc[0])
+    month = costs.monthly(f)
+    total = round(month["average"], -1)
+    over = ui.digest(f, predict.LABELS[2], month, total - 500, [])
+    assert "比總預算多 500 元" in over and over.count("<li") == 4 and "在總預算內" in ui.digest(f, predict.LABELS[2], month, total, [])
+    assert "預算" not in ui.digest(f, predict.LABELS[2], month, None, [])
+    risky = ui.digest(f, predict.LABELS[2], month, None, ["要求看房前付款", "<b>頂樓加蓋"], True)
+    assert 'class="danger"' in risky and "另有 1 件事要注意" in risky
+    html = page(open_app(id="1"))
+    assert html.index("這間房源的重點") < html.index('id="at-price"') < html.index('id="at-place"') < html.index('id="at-cost"') < html.index('id="at-risk"')
+
+
+def test_own_budget_is_told_on_cards_and_the_bill(db):
+    assert "比你的每月住房總預算多" not in page(open_app()) + page(open_app(id="1"))          # 沒設定過就不提醒
+    assert "比你的每月住房總預算多" in page(open_app(budget="8000")) and "比你的每月住房總預算多" in page(open_app(id="1", budget="8000"))

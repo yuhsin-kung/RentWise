@@ -75,12 +75,14 @@ COLUMNS = {
     # 更新狀態：listed=0 是「可能已下架」；資料仍保留，可用來訓練
     "last_seen_at": "TEXT", "missed": "INTEGER DEFAULT 0", "listed": "INTEGER DEFAULT 1", "gone_at": "TEXT",
     "priority": "INTEGER DEFAULT 0", "recheck": "INTEGER DEFAULT 0", "list_rent": "INTEGER",
-    "previous_rent": "INTEGER", "price_changed_at": "TEXT",
+    "previous_rent": "INTEGER", "price_changed_at": "TEXT", "asked_at": "TEXT",      # asked_at：上次專程去核對還在不在
 }
-INTERNAL = ("status", "tries", "missed", "priority", "recheck", "list_rent")   # 不匯出
+INTERNAL = ("status", "tries", "missed", "priority", "recheck", "list_rent", "asked_at")   # 不匯出
 SWEEP_HOURS = 20       # 距離上次完整掃描超過這麼久，就再掃一次
 MISSED_LIMIT = 2       # 連續幾次完整掃描都沒出現，才算可能已下架
 ASLEEP_AFTER = 300     # 秒；比最長的重試等待（160 秒）還久
+ASK_MOST = 200         # 每輪最多核對幾間清單上消失的房源；一間約 3.4 秒，200 間約 11 分鐘
+TERMS = {"deposit": "押金", "management_fee": "管理費", "min_lease": "最短租期", "cooking": "開伙", "pets": "寵物"}      # 這些有改就記成「出租條件有變」
 REST_HOURS = 6         # 被網站限制後，自動更新先休息這麼久
 
 
@@ -111,8 +113,20 @@ def open_db(path=DB_PATH):
         if name not in have:
             db.execute(f"ALTER TABLE listings ADD COLUMN {name} {kind}")
     db.execute("UPDATE listings SET last_seen_at=found_at WHERE last_seen_at IS NULL")
+    db.execute("CREATE TABLE IF NOT EXISTS events (at TEXT, id INTEGER, event TEXT, rent INTEGER, old_rent INTEGER, note TEXT)")
+    db.execute("CREATE INDEX IF NOT EXISTS events_id ON events (id)")
+    if not get_meta(db, "events_started"):       # 以前沒有逐次記錄，先用現有欄位補上知道的
+        db.execute("INSERT INTO events SELECT found_at, id, 'new', COALESCE(previous_rent, rent, list_rent), NULL, NULL FROM listings WHERE found_at IS NOT NULL")
+        db.execute("INSERT INTO events SELECT price_changed_at, id, 'price', rent, previous_rent, NULL FROM listings WHERE price_changed_at IS NOT NULL AND previous_rent IS NOT NULL AND rent != previous_rent")
+        db.execute("INSERT INTO events SELECT gone_at, id, 'gone', rent, NULL, NULL FROM listings WHERE listed=0 AND gone_at IS NOT NULL")
+        set_meta(db, "events_started", stamp())
     db.commit()
     return db
+
+
+def log(db, listing_id, event, rent=None, old_rent=None, note=None):
+    """房源異動歷史，只加不改。event：new 首次看到、price 改價、gone 下架、back 重新上架、terms 出租條件有變。"""
+    db.execute("INSERT INTO events VALUES (?,?,?,?,?,?)", (stamp(), listing_id, event, rent, old_rent, note))
 
 
 def get_meta(db, key):
@@ -434,12 +448,15 @@ def parse_detail(html, listing_id):
 def saw(db, listing_id, city, district, kind, title, rent, priority=1):
     """在清單上看到一間房源：新的加入待抓，已知的記下仍在架上；改價或重新上架的排進優先重抓。回傳是否為新房源。"""
     now = stamp()
-    old = db.execute("SELECT status, rent, list_rent FROM listings WHERE id=?", (listing_id,)).fetchone()
+    old = db.execute("SELECT status, rent, list_rent, listed FROM listings WHERE id=?", (listing_id,)).fetchone()
     if old is None:
         db.execute("INSERT INTO listings (id, city, district, kind, title, url, found_at, last_seen_at, list_rent, priority) "
                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (listing_id, city, district, kind, title, f"{BASE}/{listing_id}", now, now, rent, priority))
+        log(db, listing_id, "new", rent)
         return True
+    if not old["listed"]:
+        log(db, listing_id, "back", rent)
     db.execute("UPDATE listings SET last_seen_at=?, missed=0, listed=1, gone_at=NULL, list_rent=COALESCE(?, list_rent) WHERE id=?",
                (now, rent, listing_id))
     if old["status"] == "gone":
@@ -500,6 +517,7 @@ def finish_sweep(db):
         print(f"[下架] 清單應有 {expected or 0:,} 間，只看到 {seen:,} 間，可能是網頁有問題，這次不判斷下架", flush=True)
         return None
     db.execute("UPDATE listings SET missed=missed+1 WHERE listed=1 AND last_seen_at<?", (started,))
+    db.execute("INSERT INTO events SELECT ?, id, 'gone', rent, NULL, NULL FROM listings WHERE listed=1 AND missed>=?", (stamp(), MISSED_LIMIT))
     gone = db.execute("UPDATE listings SET listed=0, gone_at=? WHERE listed=1 AND missed>=?", (stamp(), MISSED_LIMIT)).rowcount
     db.execute("UPDATE listings SET status='gone' WHERE listed=0 AND status='pending'")
     db.commit()
@@ -539,45 +557,62 @@ def scan_lists(db, client, only):
             print(f"[清單 {n}/{len(jobs)}] {city}{name} {kname} 第 {page - 1}/{pages} 頁，新增 {new} 筆", flush=True)
 
 
-def crawl_details(db, client, limit, only, fresh=False):
-    """第二階段：逐一讀取詳細頁。新房源與改價的優先；fresh=True 時只處理這些。"""
+def crawl_details(db, client, limit, only, fresh=False, missing=False):
+    """第二階段：逐一讀取詳細頁。新房源與改價的優先；fresh=True 時只處理這些。
+
+    missing=True：只核對清單上消失的。還在就恢復正常，確定不在就下架，看不出來的保留原狀，下次排到後面再問。
+    """
     where, args = "(status='pending' OR recheck=1)" + (" AND priority=1" if fresh else ""), []
+    if missing:
+        where = "status='done' AND listed=1 AND missed>=1"
     if only:
         where += " AND district IN (%s)" % ",".join("?" * len(only))
         args += only
-    ids = db.execute(f"SELECT id, district, status, priority, rent, last_seen_at FROM listings WHERE {where}", args).fetchall()
+    ids = db.execute(f"SELECT id, district, status, priority, rent, last_seen_at, listed, asked_at, {', '.join(TERMS)} FROM listings WHERE {where}", args).fetchall()
     order = random.Random(591)
     # 最近一次掃清單沒看到的多半已下架，排最後
     swept = get_meta(db, "sweep_started") or ""
     queue = sorted(ids, key=lambda r: (-r["priority"], -r["id"] if r["priority"] else 0, (r["last_seen_at"] or "") < swept,
                                        r["district"] not in PRIORITY, order.random()))[:limit]
-    total = db.execute("SELECT COUNT(*) FROM listings WHERE status='pending' OR recheck=1").fetchone()[0]
-    label = "新房源" if fresh else "詳細"
+    if missing:         # 沒問過的先問，其中最近還看過的優先
+        queue = sorted(sorted(ids, key=lambda r: r["last_seen_at"] or "", reverse=True), key=lambda r: r["asked_at"] or "")[:limit]
+    total = len(ids) if missing else db.execute("SELECT COUNT(*) FROM listings WHERE status='pending' OR recheck=1").fetchone()[0]
+    label = "核對" if missing else "新房源" if fresh else "詳細"
     started, bad_in_a_row = time.monotonic(), 0
     for n, item in enumerate(queue, 1):
         html = client.get(f"{BASE}/{item['id']}")
         row = parse_detail(html, item["id"]) if html else None
+        if html and not row and "物件不存在" in html:
+            html = None
         if row:
             bad_in_a_row = 0
-            row.update(status="done", recheck=0, priority=0, tries=0)
+            row.update(status="done", recheck=0, priority=0, tries=0, missed=0, last_seen_at=stamp(), asked_at=stamp())
             if item["status"] == "done" and item["rent"] and row["rent"] and row["rent"] != item["rent"]:
                 row.update(previous_rent=item["rent"], price_changed_at=row["crawled_at"])
+                log(db, item["id"], "price", row["rent"], item["rent"])
+            if item["status"] == "done" and (other := [name for key, name in TERMS.items() if item[key] and row.get(key) and item[key] != row[key]]):
+                log(db, item["id"], "terms", row["rent"], note="、".join(other))
+            if not item["listed"]:
+                log(db, item["id"], "back", row["rent"])
+                db.execute("UPDATE listings SET listed=1, gone_at=NULL WHERE id=?", (item["id"],))
             # 詳細頁沒有的值不要蓋掉清單階段已知的行政區與標題
             row = {k: v for k, v in row.items() if v is not None}
             db.execute("UPDATE listings SET %s WHERE id=?" % ", ".join(f"{k}=?" for k in row),
                        (*row.values(), item["id"]))
             note = f"{row.get('district', '')} {row.get('rent', 0):,.0f} 元 {row.get('title', '')[:24]}"
         elif html is None:
+            if item["listed"]:
+                log(db, item["id"], "gone", item["rent"])
             # 抓過的保留資料，只標記下架；沒抓過的沒有內容可留
             db.execute("UPDATE listings SET status=?, listed=0, gone_at=?, recheck=0, priority=0 WHERE id=?",
                        ("done" if item["status"] == "done" else "gone", stamp(), item["id"]))
             note = "已下架"
         else:
             bad_in_a_row += 1
-            db.execute("UPDATE listings SET tries=tries+1, "
+            db.execute("UPDATE listings SET tries=tries+1, asked_at=?, "
                        "recheck=CASE WHEN tries>=2 THEN 0 ELSE recheck END, "
                        "status=CASE WHEN status='done' THEN 'done' WHEN tries>=2 THEN 'error' ELSE 'pending' END WHERE id=?",
-                       (item["id"],))
+                       (stamp(), item["id"]))
             note = "讀不到房源內容，稍後再試"
         db.commit()
         if bad_in_a_row >= 10:
@@ -619,13 +654,14 @@ def retry_photos(db):
 
 
 def auto_update(db, client):
-    """背景更新一輪：最新房源 → 該掃的完整清單 → 剩下時間補之前沒抓完的。"""
+    """背景更新一輪：最新房源 → 核對清單上消失的 → 該掃的完整清單 → 剩下時間補之前沒抓完的。"""
     if hours_since(get_meta(db, "blocked_at")) < REST_HOURS:
         print(f"上次被網站限制，{REST_HOURS} 小時內不再抓取", flush=True)
         return False
     retry_photos(db)
     scan_new(db, client)
     crawl_details(db, client, None, None, fresh=True)
+    crawl_details(db, client, ASK_MOST, None, missing=True)
     if hours_since(get_meta(db, "sweep_finished")) > SWEEP_HOURS:
         start_sweep(db)
         scan_lists(db, client, None)

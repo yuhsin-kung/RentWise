@@ -371,7 +371,16 @@ def hide_missing(df, sweep):
         return df
     long_ago = str(pd.Timestamp(sweep) - pd.Timedelta(days=1))
     away = (df["missed"] >= 1) & (df["last_seen_at"] < long_ago)
-    return df.assign(listed=df["listed"].where(~away, 0))
+    listed = df["listed"].where(~away, 0)
+    return df.assign(listed=listed, unconfirmed=((df["missed"] >= 1) & (listed == 1)).astype(int))          # 還顯示，但要提醒先確認
+
+
+def load_events(path=CRAWL_DB):
+    """異動歷史。舊的資料庫還沒有這張表時是空的。"""
+    with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='events'").fetchone():
+            return pd.read_sql("SELECT * FROM events ORDER BY at", db)
+    return pd.DataFrame(columns=["at", "id", "event", "rent", "old_rent", "note"])
 
 
 def replace_table(db, name, df):
@@ -385,11 +394,17 @@ def replace_table(db, name, df):
 
 
 def main():
+    from rentwise import pulse         # 它會載入畫面用的程式，單獨清洗欄位時不需要
+
     listings, moi = add_walk(clean_listings(load_crawl())), clean_moi(load_moi())
     APP_DB.parent.mkdir(exist_ok=True)
     with closing(sqlite3.connect(APP_DB, timeout=60)) as db:
         replace_table(db, "listings", listings)
         replace_table(db, "moi_rentals", moi)
+        events = load_events()
+        replace_table(db, "events", events)
+        db.execute("CREATE INDEX IF NOT EXISTS events_of ON events (id)")
+        replace_table(db, "pulse", pulse.tally(listings, events))
     usable = listings[(listings[["is_outlier", "is_duplicate", "is_commercial"]] == 0).all(axis=1) & listings["kind_conflict"].isna()]
     print(f"591：{len(listings):,} 筆，重複 {listings['is_duplicate'].sum():,}、"
           f"可能重複（保留）{listings['maybe_duplicate'].sum():,}、"

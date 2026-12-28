@@ -49,7 +49,7 @@
 .st-key-prices { gap: 6px; }
 
 /* 選項後面的間數由 ui.tallies 填入 */
-.st-key-want button::after, .st-key-avoid button::after, .st-key-kind button::after, .st-key-district button::after, .st-key-mates button::after {
+.st-key-want button::after, [class*="st-key-want_"] button::after, .st-key-avoid button::after, .st-key-kind button::after, .st-key-district button::after, .st-key-mates button::after {
   margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; }
 .st-key-quick { margin-top: 12px; gap: 8px; flex-wrap: nowrap; }
 .st-key-quick > .st-key-want { flex: 1 1 0; min-width: 0; }
@@ -514,9 +514,6 @@
 .pie li i { width: 12px; height: 12px; border-radius: 3px; }
 .pie li small { margin: 0; text-align: right; }
 /* 價格卡片：每月總支出和入住前要準備的 */
-.pay { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; color: var(--soft) !important; text-decoration: none !important; }
-.pay b { display: block; font-size: 22px; line-height: 1.35; color: var(--ink); white-space: nowrap; }
-.pay:hover b { color: var(--main); }
 .range { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px !important; }
 .range dt { font-size: 14px; font-weight: 400; color: var(--soft); }
 .stApp .range dd { font-size: 14px; color: var(--soft); }
@@ -766,3 +763,47 @@
 .explore-invite b { display: block; font-size: 19px; color: var(--main); }
 .explore-invite i { flex: none; padding: 8px 20px; border: 1px solid var(--main); border-radius: 99px; font-style: normal; font-weight: 700; color: var(--main); } .explore-invite:hover i { background: var(--pale); }
 @media (max-width: 640px) { .stApp .explore-invite { flex-direction: column; align-items: flex-start; padding: 14px 18px; } }
+
+/* 刊登狀態、異動紀錄、收藏變動、比較列、詳細頁重點和費用 */
+.stApp .fresh { margin-top: 6px; font-size: 14px; color: var(--soft); } .fresh::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--low); vertical-align: 1px; }
+.stApp .fresh.wait { color: var(--alert); } .fresh.wait::before { background: var(--alert); }
+.home .rent time.new { font-weight: 700; color: var(--main); } .home .rent time.cut { font-weight: 700; color: var(--low); }
+.stApp .history h3 { margin-top: 22px; padding: 0; font-size: 17px; font-weight: 700; }
+.stApp .history ol { margin: 6px 0 0; padding: 0; list-style: none; }
+.stApp .history li { display: grid; grid-template-columns: 4em 7em 1fr; gap: 12px; margin: 0; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.6; } .history li:last-child { border-bottom: 0; } .history time { color: var(--soft); }
+.news { margin: 6px 0 22px; padding: 16px 20px; border-radius: 18px; background: var(--pale); } .stApp .news h2 { margin: 0 0 4px; padding: 0; font-size: 18px; line-height: 1.6; }
+.stApp .news ul { margin: 0; padding: 0; list-style: none; } .stApp .news li { display: flex; flex-wrap: wrap; gap: 2px 16px; justify-content: space-between; margin: 0; padding: 7px 0; font-size: 15px; line-height: 1.6; } .news a { color: var(--main); text-decoration: underline; text-underline-offset: 4px; }
+.paybox { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.stApp .paybox p:not(.beyond) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 15px; color: var(--soft); }
+.paybox p b { font-weight: 500; white-space: nowrap; color: var(--ink); font-variant-numeric: tabular-nums; }
+.stApp .paybox .sum { margin-top: 5px; padding-top: 8px; border-top: 1px solid var(--line); font-weight: 700; color: var(--ink); } .stApp .paybox .sum b { font-size: 22px; font-weight: 700; }
+.paybox .beyond { text-align: right; }
+.with-aid { display: flex; align-items: center; gap: 9px; margin: 10px 0 4px; padding: 9px 12px; border-radius: 10px; background: #e3f1fb; font-size: 15px; line-height: 1.45; cursor: pointer; } .with-aid input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--main); }
+.aided { display: none; } .paybox:has(.with-aid input:checked) .aided { display: block; } .stApp .aided .sum b { color: var(--low); }
+.stApp .paybox .first { margin-top: 8px; padding-top: 10px !important; border-top: 1px solid var(--line); } .stApp .paybox .first b { font-size: 17px; font-weight: 700; }
+.paybox > a { display: inline-block; margin-top: 4px; font-size: 15px; font-weight: 700; color: var(--main); text-underline-offset: 4px; }
+.digest { margin: 10px 0 24px; padding: 18px 22px; border-radius: 18px; background: var(--pale); }
+.stApp .digest h2 { padding: 0; font-size: 20px; line-height: 1.5; color: var(--main); }
+.stApp .digest ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+.stApp .digest li { display: grid; grid-template-columns: 5.4em minmax(0, 1fr); gap: 12px; padding: 7px 0; font-size: 16px; line-height: 1.6; }
+.digest li span { align-self: start; padding: 1px 0; border-radius: 99px; background: #dfe5eb; font-size: 14px; font-weight: 700; text-align: center; color: #4d5b69; }
+.digest .good span { background: #d3ecdc; color: var(--low); } .digest .info span { background: #d5e4f4; color: var(--main); } .digest .alert span { background: #fce0d3; color: var(--alert); } .digest .danger span { background: #b3261e; color: #fff; }
+.stElementContainer:has(> .stHtml .tray) { position: sticky; bottom: 14px; z-index: 20; }
+.tray { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 10px 12px 10px 20px; border-radius: 18px; background: var(--main); color: #fff; box-shadow: 0 6px 24px rgb(31 42 54 / .28); }
+.tray > b { flex: none; } .tray > div { display: flex; flex: 1; gap: 8px; min-width: 0; overflow: hidden; }
+.picked { display: flex; align-items: center; padding-left: 12px; border-radius: 99px; background: #456791; font-size: 15px; white-space: nowrap; } .picked button { width: 32px; height: 32px; padding: 0; border: 0; background: none; color: #fff; font-size: 18px; cursor: pointer; }
+.stApp .start-compare { flex: none; padding: 7px 20px; border-radius: 99px; background: #fff; font-weight: 700; color: var(--main) !important; text-decoration: none !important; } .need { flex: none; font-size: 15px; }
+.st-key-sheet label[data-testid="stWidgetLabel"] p { font-weight: 700; color: var(--ink); }
+[data-testid="stLayoutWrapper"]:has(> .st-key-sheet_end) { position: sticky; bottom: -1px; z-index: 5; background: #fff; box-shadow: 0 30px 0 #fff; }
+.st-key-sheet_end { padding: 12px 0; border-top: 1px solid var(--line); justify-content: space-between; }
+.st-key-sheet_end > :last-child { flex: 1; }
+.stApp .home .beyond { font-size: 15px; font-weight: 700; color: var(--alert); } .stApp .paybox .beyond { font-size: 15px; font-weight: 700; color: var(--alert); }
+.tags .danger { background: #b3261e; color: #fff; } .gone li a { color: var(--main); text-underline-offset: 4px; } .gone li a + .out { margin-left: 0; } .gone li a { margin-left: auto; }
+.homes .cell > .add { position: absolute; right: 0; bottom: 26px; margin: 0; padding: 6px 16px; } .homes .cell .home > div:last-child { min-width: 0; padding-bottom: 44px; }
+.homes .cell:has(> .others) > .add { position: static; margin-top: 10px; }
+@media (max-width: 1000px) {
+  .digest { padding: 16px 18px; } .stApp .digest ul { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .stElementContainer:has(> .stHtml .tray) { bottom: 84px; } .tray { gap: 10px; padding: 9px 10px 9px 18px; } .tray > div { display: none; } .tray > :last-child { margin-left: auto; }
+  .homes .cell > .add { bottom: 28px; padding: 8px 18px; } .homes .cell .home > div:last-child { padding-bottom: 0; } .home .hwhere { max-width: calc(100% - 124px); } }
