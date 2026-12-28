@@ -1,6 +1,6 @@
 """看房模式和價格揭露。一次看一間：先只看照片，再告訴租金，最後告訴行情，每一步都問喜不喜歡。
 
-從房源頁進來的那一間已經知道租金，只評喜好，不算進價格實驗。其他六間是沒看過的，比行情高、差不多、比行情低各兩間，順序打散。
+從房源頁進來的那一間已經知道租金，只評喜好，不算進價格實驗。其他六間是沒看過的，比預估範圍高、差不多、比預估範圍低各兩間，順序打散。
 開著攝影機時，每一步記一段表情平均；看的時候不顯示結果，免得影響反應。
 """
 
@@ -13,9 +13,9 @@ from rentwise.findings import MOVED, STAGES
 from rentwise.paths import ROOT
 
 EACH = 2                                    # 每一種價位幾間
-NAMES = ["看照片", "看租金", "看行情"]
-ASKS = ["只看房間，你喜歡嗎？", "知道租金後，你喜歡嗎？", "知道行情後，你喜歡嗎？"]
-NEXT = ["看租金", "看行情", "看下一間"]
+NAMES = ["看照片", "看開價", "看預估租金"]
+ASKS = ["只看照片，你喜歡這間嗎？", "看到開價後，你喜歡嗎？", "看到預估租金後，你喜歡嗎？"]
+NEXT = ["看開價", "看預估租金", "看下一間"]
 KNOWN = "known"                             # 從房源頁帶進來、已經知道租金的那一間
 PHOTOS = 8                                  # 最多放幾張照片
 CLOSE = .05                                 # 差不多：和預估差 5% 以內
@@ -124,25 +124,25 @@ def ask_camera(tour):
     """開攝影機前另外問一次。模型沒下載就只能評分。"""
     from rentwise import emotion
     with st.container(key="tour_ready"):
-        st.html('<h1>要開攝影機一起看嗎？</h1><p>我們想知道，看到房間和租金時，表情會不會變。</p><ul class="dots"><li>畫面只在這台電腦上計算，不存照片和影片，也不上傳</li><li>只留下每種表情的平均比例</li>'
-                "<li>隨時可以關掉，關掉後還是能繼續評分</li><li>電腦讀的是臉看起來的樣子，不等於真正的心情</li></ul>")
+        st.html('<h1>願意參加看房表情研究嗎？</h1><p>系統會比較你看照片、開價和預估租金時的表情變化。</p><ul class="dots"><li>影像由這台研究電腦處理，不保存照片或影片</li><li>只保存各階段的表情統計</li>'
+                "<li>你可以隨時關閉攝影機，之後仍可繼續評分</li><li>表情不一定代表心情，以你自己的評分為準</li></ul>")
         no, yes = st.columns(2)
         no.button("不開，只評分", key="camera_no", width="stretch", on_click=use_camera, args=(tour, False))
         yes.button("同意，開啟攝影機", key="camera_yes", width="stretch", on_click=use_camera, args=(tour, True), disabled=not emotion.ready())
-        st.html('<p class="soft">' + ("開啟後，先看著螢幕 5 秒，記下你平常的表情。" if emotion.ready() else "這台電腦還沒有表情模型，所以只能評分。要用時先執行 uv run python -m rentwise.emotion。") + "</p>")
+        st.html('<p class="soft">' + ("開啟後，請自然看著螢幕 5 秒，作為比較基準。" if emotion.ready() else "目前無法使用表情研究，你仍可繼續評分。") + "</p>")
 
 
 @st.fragment(run_every=.4)
 def measuring(watch, playing):
     from rentwise import camera
     if playing and watch.live() is None:
-        st.html("<p>沒看到臉，請坐到畫面中間，光線亮一點</p>")
+        st.html("<p>目前沒有偵測到臉。請面向螢幕，或調亮正面光線</p>")
     camera.countdown(watch, playing)
 
 
 @st.fragment(run_every=1)
 def camera_note(watch, playing):
-    st.html(f'<p class="soft">{"攝影機沒有開，請允許瀏覽器使用攝影機" if not playing else "攝影機開著" if watch.live() is not None else "沒看到臉，請坐到畫面中間"}</p>')
+    st.html(f'<p class="soft">{"請在瀏覽器允許使用攝影機" if not playing else "攝影機使用中" if watch.live() is not None else "目前沒有偵測到臉，請面向螢幕"}</p>')
 
 
 def usual(tour, left, playing):
@@ -150,11 +150,11 @@ def usual(tour, left, playing):
     from rentwise import camera
     watch = st.session_state["watch"]
     with left, st.container(key="tour_usual"):
-        st.html("<h1>先記下你平常的表情</h1><p>看著螢幕，臉放輕鬆就好。每個人平常的表情不一樣，之後的反應會和這個比。</p>")
+        st.html("<h1>先記錄 5 秒，作為比較基準</h1><p>請自然看著螢幕，不用刻意微笑。之後各階段的表情會和這段比較。</p>")
         running = "until" in st.session_state
         if not playing:
-            st.html('<p class="soft">等攝影機打開。瀏覽器問能不能使用攝影機時，請按允許。</p>')
-        st.button("開始記 5 秒", key="usual_go", type="primary", disabled=not playing or running, on_click=camera.record, args=(watch, USUAL, camera.SECONDS))
+            st.html('<p class="soft">正在等待攝影機。請在瀏覽器允許使用攝影機。</p>')
+        st.button("開始 5 秒記錄", key="usual_go", type="primary", disabled=not playing or running, on_click=camera.record, args=(watch, USUAL, camera.SECONDS))
         measuring(watch, playing)
 
 
@@ -168,9 +168,9 @@ def price_gap(f):
     rent, fair = f["rent"], f["predicted_rent"]
     most, gap = max(rent, fair), rent / fair - 1
     tone = "high" if rent > f["rent_high"] else "low" if rent < f["rent_low"] else "mid"
-    said = f"開價比預估的中間值{'高' if gap > 0 else '低'} {abs(gap) * 100:.0f}%" if round(abs(gap) * 100) else "開價和預估的中間值一樣"
+    said = f"開價比預估租金{'高' if gap > 0 else '低'} {abs(gap) * 100:.0f}%" if round(abs(gap) * 100) else "開價和預估租金相同"
     row = lambda name, value: f'<div><p>{name}</p><b>{ui.number(value)} 元</b><i style="width:{value / most * 100:.0f}%"></i></div>'
-    return f'<div class="gap {tone}">{row("這間開價", rent)}{row("AI 預估的中間值", fair)}<p class="more">{said}</p></div>'
+    return f'<div class="gap {tone}">{row("刊登開價", rent)}{row("預估租金", fair)}<p class="more">{said}</p></div>'
 
 
 def photos(f):
@@ -185,15 +185,15 @@ def look(tour, f, left, right):
     liking_key, save_key = f"like_tour_{number}_{stage}", f"tour_save_{number}"
     with right:
         if stage == KNOWN:
-            body, asks, label = about(f) + f'<p class="rent">{ui.number(f["rent"])}<small>元／月</small></p><p class="hidden">你已經看過這間的租金，所以只問喜不喜歡。下一間開始，租金會先藏起來。</p>', "喜歡這間嗎？", "看下一間"
+            body, asks, label = about(f) + f'<p class="rent">{ui.number(f["rent"])}<small>元／月</small></p><p class="hidden">你已看過這間的租金，所以只需評分。從下一間開始，會先隱藏租金。</p>', "喜歡這間嗎？", "看下一間"
         else:
             steps = "".join(f'<li class="{"on" if i == stage else "was" if i < stage else ""}">{x}</li>' for i, x in enumerate(NAMES))
-            price = ['<p class="hidden">租金等一下再告訴你</p>', f'<p class="rent">{ui.number(f["rent"])}<small>元／月</small></p>', price_gap(f)][stage]
+            price = ['<p class="hidden">租金稍後揭曉</p>', f'<p class="rent">{ui.number(f["rent"])}<small>元／月</small></p>', price_gap(f)][stage]
             body, asks, label = f'<ol class="stages">{steps}</ol>{about(f)}{price}', ASKS[stage], NEXT[stage]
         st.html(body)
         picked = study.faces(asks, f"tour_{number}_{stage}")
         if stage == len(STAGES) - 1:
-            st.checkbox("我想收藏這間", key=save_key)
+            st.checkbox("收藏這間房源", key=save_key)
         final = stage in (KNOWN, len(STAGES) - 1) and tour["at"] == len(tour["homes"]) - 1
         st.button("看結果" if final else label, key="tour_next", type="primary", width="stretch", disabled=picked is None, on_click=forward, args=(tour, f, liking_key, save_key))
 
@@ -201,8 +201,8 @@ def look(tour, f, left, right):
 def page(df, everything):
     """看房模式。攝影機的元件換位置就會斷線，所以量平常表情和看房都放在同一個欄位。"""
     if not visitor.on():
-        st.html('<h1 class="page">看房模式</h1><p>看房模式會記下你的評分，所以要先參加研究。</p>')
-        if st.button("看參加說明", key="join"):
+        st.html('<h1 class="page">分階段看房研究（舊版）</h1><p>這項研究會記錄你的評分，請先查看說明並決定是否參加。</p>')
+        if st.button("查看參加說明", key="join"):
             study.consent()
         return
     state = st.session_state
@@ -255,12 +255,12 @@ def mood(moods, camera):
     """表情寫成一句話。moods 是三步各比平常多幾個百分點。"""
     first, last = moods[0], moods[-1]
     if first is None or last is None:
-        return "沒讀到臉" if camera else "沒開攝影機"
+        return "資料不足" if camera else "未開啟攝影機"
     if last - first <= -MOVED:
-        return f"知道價格後，開心少了 {first - last:.0f} 個百分點"
+        return f"看完價格後，開心分數下降 {first - last:.0f} 個百分點"
     if last - first >= MOVED:
-        return f"知道價格後，開心多了 {last - first:.0f} 個百分點"
-    return "一直比平常開心" if min(first, last) >= MOVED else "一直比平常不開心" if max(first, last) <= -MOVED else "和平常差不多"
+        return f"看完價格後，開心分數上升 {last - first:.0f} 個百分點"
+    return "開心分數持續高於平常" if min(first, last) >= MOVED else "開心分數持續低於平常" if max(first, last) <= -MOVED else "變化未達門檻"
 
 
 def headline(seen):
@@ -268,25 +268,25 @@ def headline(seen):
     lower = sum(x["likings"][-1] < x["likings"][0] for x in seen)
     higher = sum(x["likings"][-1] > x["likings"][0] for x in seen)
     if lower and higher:
-        return f"知道價格後，{lower} 間評價變低，{higher} 間變高"
-    return f"知道價格後，{lower} 間評價變低" if lower else f"知道價格後，{higher} 間評價變高" if higher else "知道價格後，評價都沒有變"
+        return f"看完價格後，{lower} 間評分降低，{higher} 間提高"
+    return f"看完價格後，{lower} 間評分降低" if lower else f"看完價格後，{higher} 間評分提高" if higher else "看完價格後，評分都沒有改變"
 
 
 def results(tour, everything):
     seen = {n: x for n, x in tour["seen"].items() if len(x["likings"]) == len(STAGES)}
     with st.container(key="tour_done"):
         if not seen:
-            st.html("<h1>這次沒有看完任何一間</h1><p>三個步驟都評完，才會有結果。</p>" if tour["homes"] else "<h1>沒有還沒看過的房源了</h1>")
+            st.html("<h1>這次沒有完成任何一間</h1><p>三個階段都評分後，才會有結果。</p>" if tour["homes"] else "<h1>目前沒有未看過的房源</h1>")
         else:
             rows = ""
             for number, x in seen.items():
                 f = store.record(everything[everything["id"] == number].iloc[0])
                 gap = f["rent"] / f["predicted_rent"] - 1
                 photo = (store.photos(f, "400x300") or [""])[0]
-                rows += (f'<tr><td><div><img src="{ui.e(photo)}" alt=""><p>{ui.e(f["district"])}{ui.e(f["kind"])}<small>{ui.number(f["rent"])} 元，比預估{"高" if gap > 0 else "低"} {abs(gap) * 100:.0f}%</small></p></div></td>'
+                rows += (f'<tr><td><div><img src="{ui.e(photo)}" alt=""><p>{ui.e(f["district"])}{ui.e(f["kind"])}<small>{ui.number(f["rent"])} 元，比預估租金{"高" if gap > 0 else "低"} {abs(gap) * 100:.0f}%</small></p></div></td>'
                          + "".join(f'<td><i class="face f{v}"></i><em>{study.FACES[5 - v]}</em></td>' for v in x["likings"]) + f'<td>{mood(x["moods"], tour["camera"])}</td></tr>')
-            st.html(f'<h1>{headline(list(seen.values()))}</h1><div class="scroll"><table><tr><th>房源</th><th>只看照片</th><th>知道租金</th><th>知道行情</th><th>表情</th></tr>{rows}</table></div>'
-                    '<p class="soft">表情是和你平常的樣子比，不代表真正的心情；評分才是你的答案。</p>')
+            st.html(f'<h1>{headline(list(seen.values()))}</h1><div class="scroll"><table><tr><th>房源</th><th>只看照片</th><th>看到開價</th><th>看到預估租金</th><th>表情分數</th></tr>{rows}</table></div>'
+                    '<p class="soft">表情分數是和一開始的 5 秒基準比較，不代表心情，結果以你的評分為準。</p>')
         with st.container(key="tour_after", horizontal=True):
             st.button("繼續下一步", key="tour_next_step", type="primary", on_click=study.go, args=("try",))
-            st.button("看我的紀錄", key="tour_mine", on_click=study.go, args=("mine",))
+            st.button("查看我的紀錄", key="tour_mine", on_click=study.go, args=("mine",))

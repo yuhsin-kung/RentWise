@@ -5,7 +5,7 @@
 .stApp h1 { font-size: 28px; line-height: 1.4; color: var(--main); text-wrap: balance; }
 .stApp h2 { margin: 14px 0 0; font-size: 18px; line-height: 1.5; }
 .stApp .note { font-size: 14px; line-height: 1.6; color: var(--soft); }
-.stApp .sim { font-size: 15px; color: var(--soft); }
+.stApp .sim { font-size: 15px; color: var(--soft); } .stApp .sim a { color: var(--main); }
 .stApp .quiet { padding: 14px 0; color: var(--soft); }
 .st-key-head .stColumn:last-child .stVerticalBlock { align-items: flex-end; }
 .st-key-head .stColumn:last-child { flex: none; width: auto; min-width: 136px; }

@@ -18,7 +18,7 @@ from rentwise import paths, store, transit
 from rentwise.walk import to_xy
 
 LOCK, KEEP, FREE = 2, 1, 0
-IMPORTANCE = {LOCK: "不能改", KEEP: "盡量保留", FREE: "可以改"}
+IMPORTANCE = {LOCK: "必要", KEEP: "優先保留", FREE: "可放寬"}
 ANY = "不限"
 WALKS = {ANY: None, "5 分鐘內": 5, "10 分鐘內": 10, "15 分鐘內": 15, "20 分鐘內": 20}
 PINGS = {ANY: 0, "5 坪以上": 5, "8 坪以上": 8, "10 坪以上": 10, "15 坪以上": 15, "20 坪以上": 20, "30 坪以上": 30}
@@ -322,7 +322,7 @@ def unlock(df, found, marks, same=None):
 SURE_NO = {"has_elevator": "都沒有電梯"}          # 這一欄房東會明確填「無」；其他設備沒列出來不等於沒有
 
 
-ASK_FIRST = {"可養寵物": "不一定能養寵物，要先問房東", "可開伙": "不一定能開伙，要先問房東", "可申請租補": "不一定能申請租補，要先問房東"}
+ASK_FIRST = {"可養寵物": "不一定能養寵物，看房前先確認", "可開伙": "不一定能開伙，看房前先確認", "可申請租補": "不一定能申請租補，看房前先確認"}
 
 
 def having(homes, want):
@@ -344,13 +344,13 @@ def price_paid(plan, found):
             out.append((0, f"{c.name}放寬到 {text}" if text != "不限" else f"不限{c.name}"))
         elif group == "place":
             top = "、".join(f"{k} {v} 間" for k, v in homes["district"].value_counts().head(3).items())
-            out.append((1, f"要看其他地區，{top}"))
+            out.append((1, f"包含其他地區，{top}"))
         elif group == "kind":
             out.append((1, "房型有" + "、".join(f"{k} {v} 間" for k, v in homes["kind"].value_counts().head(3).items())))
         elif group == "ping":
             out.append((2, f"房間可能比較小，中位數 {homes['ping'].median():.0f} 坪"))
         elif group in ("walk", "within"):
-            out.append((2, f"走路或通勤會比較久，最多 {text.removesuffix('內')}"))
+            out.append((2, f"步行或通勤時間較長，最多 {text.removesuffix('內')}"))
         elif group == "avoid":
             if n := int(store.AVOIDS[value](homes).sum()):
                 out.append((2, f"有 {n} 間{'' if value.startswith(('限', '高')) else '是'}{value}"))
@@ -370,7 +370,7 @@ def headline(plan, found, marks):
     stay = f"留在{place[0].levels[0].text}" if place and not place[1] else ""
     keep = f"保留{'、'.join(kept)}" if kept else ""
     if plan.kind == "most":
-        return "擴大搜尋範圍" if place and place[1] else f"放寬 {sum(i > 0 for i in plan.combo)} 項條件"
+        return f"擴大搜尋地區，共調整 {sum(i > 0 for i in plan.combo)} 項" if place and place[1] else f"放寬 {sum(i > 0 for i in plan.combo)} 項條件"
     first, then = (keep, stay) if plan.kind == "fit" else (stay, keep if plan.also else "")
     return "，".join(x for x in (first, then) if x) or f"只放寬 {sum(i > 0 for i in plan.combo)} 項條件"
 

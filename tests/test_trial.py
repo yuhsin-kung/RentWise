@@ -118,7 +118,7 @@ def test_numbers_from_known_people(tmp_path):
     assert len(done) == 8 and done["done"].all() and not done["three"].iloc[0] and done["three"].iloc[1:].all() and list(done["of"])[:2] == [6, 9]
     seen = findings.priced(data["experiments"])
     lines = findings.reveal(seen)
-    assert len(seen) == 48 and findings.biggest_change(lines)[0] == "比行情高" and findings.biggest_change(lines)[1] < -1
+    assert len(seen) == 48 and findings.biggest_change(lines)[0] == "高於預估範圍" and findings.biggest_change(lines)[1] < -1
     felt = findings.with_moods(seen, data["emotion_logs"])
     without, have = findings.by_look(felt)["採光好"]
     assert len(felt) == 42 and have - without > 20
@@ -196,7 +196,7 @@ def toured(count=6):
 def test_flow_points_to_the_next_step(many, guest):  # noqa: F811
     here = lambda at: next(b for b in at.button if b.key == "flow_go").label
     at = open_app(page="try")
-    assert "三步完成體驗" in page(at) and here(at) == "開始挑戰"
+    assert "已完成 0／3" in page(at) and here(at) == "開始挑戰"
     run = visitor.explore_start({"kind": "獨立套房", "budget": 15000, "districts": [], "says": ["rent", "lift"]}, False)
     assert here(open_app(page="try")) == "開始挑戰"          # 中途離開不算玩完
     visitor.explore_update(run, done=True)
@@ -204,7 +204,7 @@ def test_flow_points_to_the_next_step(many, guest):  # noqa: F811
     for n in range(100, 105):
         visitor.log("click", n, 12000)
     at = open_app(page="try")
-    assert "完成，沒開鏡頭" in page(at) and "完成，看了 5 間" in page(at) and here(at) == "開始評分"
+    assert "已完成" in page(at) and "已完成，看過 5 間" in page(at) and here(at) == "開始評分"
     likes = trial.wishes()
     assert likes["budget"] == 15000 and likes["kinds"] == ["獨立套房"] and likes["needs"] == ["電梯"] and likes["max_walk_m"] is None
 
@@ -215,7 +215,7 @@ def test_people_who_used_the_older_tour_can_go_on(many, guest):  # noqa: F811
 
 
 def test_flow_needs_consent(many):
-    assert "所以要先參加研究" in page(open_app(page="try")) and "所以要先參加研究" in page(open_app(page="rate"))
+    assert "請先查看說明" in page(open_app(page="try")) and "請先查看說明" in page(open_app(page="rate"))
     visitor.agree(), visitor.pause()
     press(open_app(page="rate"), "again")
     assert visitor.on()
@@ -238,12 +238,12 @@ def test_rating_hides_the_method_remembers_the_place_and_ends_with_results(many,
             assert visitor.plan()["homes"] == order
         else:
             press(at, "trial_next")
-    assert "你一樣喜歡" in page(at) and "只看條件" in page(at) and "只比前兩種" in page(at)
+    assert "平均評分相同" in page(at) and "A・條件篩選" in page(at) and "只比較前兩種" in page(at)
     assert findings.progress(insights.load(REAL))["done"].all() and rows("SELECT MIN(position), MAX(position) FROM experiments WHERE experiment = 'recommend'") == [(1, len(order))]
     assert "三步都完成了" in page(open_app(page="try"))
 
 
-@pytest.mark.parametrize("scores, said", [({"A": 3, "B": 4, "C": 3.5}, "「加上偏好和行為」挑的，你最喜歡"), ({"A": 4, "B": 4}, "幾種方式挑的，你一樣喜歡"), ({"A": 1, "B": 4, "C": 4}, "「加上偏好和行為」、「再加上表情」挑的，你最喜歡")])
+@pytest.mark.parametrize("scores, said", [({"A": 3, "B": 4, "C": 3.5}, "這次你給「B・條件＋偏好與行為」的平均分數較高"), ({"A": 4, "B": 4}, "這次幾種推薦的平均評分相同"), ({"A": 1, "B": 4, "C": 4}, "這次你給「B・條件＋偏好與行為」和「C・B＋照片階段表情」的平均分數較高")])
 def test_result_headline(scores, said):
     assert trial.headline(scores) == said
 
@@ -255,17 +255,17 @@ def test_real_pages_show_results(ready):  # noqa: F811
     import streamlit as st
     st.cache_data.clear()
     said = text(visit("overview", source="真人"))
-    assert "8 位體驗者，8 位完成三步" in said and "6 間，只比前兩種" in said
-    assert "租金比行情高的房子，知道行情後評分掉最多" in text(visit("mood")) and "42 次裡有" in text(visit("mood"))
+    assert "8 位體驗者，8 位完成三個步驟" in said and "6 間，只比較 A 和 B" in said
+    assert "開價高於預估範圍的房源，評分下降最多" in text(visit("mood")) and "42 次中有" in text(visit("mood"))
     said = text(visit("trial"))
-    assert "真人資料：7 位三種都評完" in said and "另有 1 位沒有第三種" in said
+    assert "真人資料：7 位完成三種推薦的評分" in said and "另有 1 位沒有 C 的評分" in said
 
 
 def test_few_people_get_no_conclusion(ready):  # noqa: F811
     people.add(2, 0)
     import streamlit as st
     st.cache_data.clear()
-    assert "才 2 位評完，還不能下結論" in text(visit("trial")) and "還沒有足夠的資料" in text(visit("mood"))
+    assert "目前只有 2 位完成評分" in text(visit("trial")) and "目前資料不足" in text(visit("mood"))
 
 
 # ---------- Gemini ----------
@@ -300,7 +300,7 @@ def cache(tmp_path, monkeypatch):
 
 def test_page_asks_only_when_pressed_and_keeps_the_answer(ready, cache):  # noqa: F811
     at = visit("strategy")
-    assert "還沒有這一群的建議" in text(at) and cache == []
+    assert "尚未產生這一群的建議" in text(at) and "只送出模擬資料的族群統計數字" in text(at) and cache == []
     at.button(key="idea_make").click().run()
     assert not at.exception and len(cache) == 1 and ANSWER.copy_text in text(at) and "第 1 份" in text(at)
     assert ANSWER.copy_text in text(visit("strategy")) and len(cache) == 1            # 再打開是存好的，不重問
@@ -312,8 +312,8 @@ def test_no_key_says_why(ready, cache, monkeypatch):  # noqa: F811
     monkeypatch.setattr(risk_ai, "api_key", lambda: None)
     at = visit("strategy")
     at.button(key="idea_make").click().run()
-    assert "尚未設定 Gemini 金鑰" in at.warning[0].value and "還沒有這一群的建議" in text(at)
+    assert "尚未設定 Gemini 金鑰" in at.warning[0].value and "尚未產生這一群的建議" in text(at)
 
 
 def test_real_people_have_no_groups_to_advise(ready, cache):  # noqa: F811
-    assert "請切到「模擬」" in text(visit("strategy", source="真人"))
+    assert "請切換到「模擬」" in text(visit("strategy", source="真人"))

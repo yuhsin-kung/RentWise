@@ -9,9 +9,9 @@ from rentwise.paths import MODEL_FILE
 from rentwise.social_housing import CONFIRMED
 from rentwise.wording import COLUMN
 
-LABELS = ["明顯低於預估行情", "低於預估行情", "接近預估行情", "高於預估行情", "明顯高於預估行情"]
+LABELS = ["明顯低於預估租金", "低於預估租金", "接近預估租金", "高於預估租金", "明顯高於預估租金"]
 UNKNOWN = "資料不足，無法判斷"
-SOCIAL = "社會住宅，不納入行情比較"
+SOCIAL = "社會住宅，不比較預估租金"
 
 
 def load_model(path=MODEL_FILE):
@@ -37,7 +37,7 @@ def predict_rent(bundle, listings):
 def rent_range(predicted, kind, bands):
     """預估租金的合理範圍，取到百元；約六成同房型房源的開價會落在裡面。
 
-    和 rate() 用同一組門檻：落在範圍內就是「接近預估行情」。資料不足時回傳 None。
+    和 rate() 用同一組門檻：落在範圍內就是「接近預估租金」。資料不足時回傳 None。
     """
     if pd.isna(predicted) or predicted <= 0:
         return None
@@ -48,7 +48,7 @@ def rent_range(predicted, kind, bands):
 def range_text(predicted, kind, bands):
     """給使用者看的文字。只顯示範圍，不顯示單一預估值，免得被當成精準估價。"""
     limits = rent_range(predicted, kind, bands)
-    return UNKNOWN if limits is None else f"預估行情約 {limits[0]:,}～{limits[1]:,} 元"
+    return UNKNOWN if limits is None else f"預估租金約 {limits[0]:,}～{limits[1]:,} 元"
 
 
 def deviation(rent, predicted):

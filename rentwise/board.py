@@ -120,7 +120,7 @@ def big(value, unit):
 
 def spend(month, rent, top):
     other = month["average"] - rent
-    silent = f"<br>還沒算{e('、'.join(month['silent']))}" if month["silent"] else ""
+    silent = f"<br>尚未計入{e('、'.join(month['silent']))}" if month["silent"] else ""
     return (f'<div class="bbar" style="width:{month["average"] / top * 100:.1f}%"><i style="flex:{rent:.0f}"></i><i class="more" style="flex:{other:.0f}"></i></div>'
             f'<p class="bsub">租金 {number(rent)}<br>水電等 {amount(other)}{silent}</p>')
 
@@ -128,7 +128,7 @@ def spend(month, rent, top):
 def against(f, rating):
     """小的行情尺，三段和詳細頁一樣。"""
     tone, text = ui.verdict(f, rating)
-    text = text.replace("比行情低約 ", "低 ").replace("比行情高約 ", "高 ").replace("範圍", "") if tone != "none" else "不能比"
+    text = text.replace("比預估範圍低約 ", "低 ").replace("比預估範圍高約 ", "高 ") if tone != "none" else "資料不足"
     said = f'<p class="verdict {tone}">{e(text)}</p>'
     middle = f.get("predicted_rent")
     if tone == "none" or not middle:
@@ -136,17 +136,17 @@ def against(f, rating):
     at = lambda rent: min(96, max(4, (rent / middle - 1 + ui.SPAN) / (2 * ui.SPAN) * 100))
     a, b = at(f["rent_low"]), at(f["rent_high"])
     return (f'{said}<div class="brule {tone}"><i style="width:{a:.1f}%"></i><i style="width:{b - a:.1f}%"></i><i style="flex:1"></i><u style="left:{at(f["rent"]):.1f}%"></u></div>'
-            f'<p class="bsub">行情 <span>{number(f["rent_low"])}～</span><span>{number(f["rent_high"])}</span></p>')
+            f'<p class="bsub">預估範圍 <span>{number(f["rent_low"])}～</span><span>{number(f["rent_high"])}</span></p>')
 
 
 def watch(x):
     f = x["home"]
     items = [w.replace("無電梯，需走樓梯至", "沒電梯，走到") for w in x["warnings"]] + [f["only_for"]] * bool(f.get("only_for"))
     if f.get("social_housing"):
-        items.append("社會住宅，要符合資格")
+        items.append("社會住宅，承租須符合資格")
     if f.get("after_subsidy") and not any("補助" in w for w in items):
-        items.append("開價已扣掉補助")
-    return "<ul>" + "".join(f"<li>{e(w)}</li>" for w in items) + "</ul>" if items else "<p>沒看到明顯的問題</p>"
+        items.append("開價已扣除補助")
+    return "<ul>" + "".join(f"<li>{e(w)}</li>" for w in items) + "</ul>" if items else "<p>從刊登內容未找到明確提醒</p>"
 
 
 def heads(ranked, short, kept, params):
@@ -170,13 +170,13 @@ def table(ranked, short, months, groups, silent, ratings, kept, params):
     rents = [f["rent"] / m["people"] for f, m in zip(homes, months)]
     top = max(m["average"] for m in months)
     each = "每人" if any(m["people"] > 1 for m in months) else ""
-    out = line("每月實際花費", [big(amount(m["average"]), "元") + spend(m, rent, top) for m, rent in zip(months, rents)], marks("每月預估約"), "最省", f"{each}租金加水電、網路、管理費")
+    out = line("每月總支出", [big(amount(m["average"]), "元") + spend(m, rent, top) for m, rent in zip(months, rents)], marks("每月預估約"), "最省", f"{each}租金加管理費、水電、瓦斯和網路")
     aid = []
     for f, m in zip(homes, months):
-        status = {subsidy.YES: "可以申請，金額另計", subsidy.UNKNOWN: "刊登沒寫"}.get(f.get("subsidy") or subsidy.UNKNOWN, f.get("subsidy"))
+        status = {subsidy.YES: "註明可申請，金額另計", subsidy.UNKNOWN: "刊登未提及"}.get(f.get("subsidy") or subsidy.UNKNOWN, f.get("subsidy"))
         aid.append(big(amount(m["average"] - m["grant"]), "元") + f'<p class="bsub">每月補 {number(m["grant"])}</p>' if m["grant"] else f"<p>{e(status)}</p>")
-    out += line("領到租補後", aid, marks("扣除全額租補後"), "最省", "每月實際花費扣掉補貼")
-    out += line("和行情比", [against(f, r) for f, r in zip(homes, ratings)])
+    out += line("扣除租補後", aid, marks("扣除全額租補後"), "最省", "符合資格時，每月總支出扣掉補貼")
+    out += line("和預估範圍比", [against(f, r) for f, r in zip(homes, ratings)])
     place = next((f["commute_to"] for f in homes if f.get("commute") is not None), "")
     if place:
         how = lambda f: "走路" if f["commute_how"] == "步行" else f"搭{f['commute_how']}"
@@ -185,18 +185,18 @@ def table(ranked, short, months, groups, silent, ratings, kept, params):
     else:
         trip = [big(max(1, round(f["walk_m"] / ui.SPEED)), "分鐘") + f'<p class="bsub">走到{e(f["walk_station"])}站</p>' if f.get("walk_m") is not None else unknown(f) for f in homes]
         out += line("到捷運站", trip, marks("捷運"), "最近")
-    out += line("空間", [big(f"{f['ping']:g}", "坪") if f.get("ping") else "<p>沒寫</p>" for f in homes], marks("坪數"), "最大")
+    out += line("空間", [big(f"{f['ping']:g}", "坪") if f.get("ping") else "<p>未提供</p>" for f in homes], marks("坪數"), "最大")
     out += line("要注意的事", [watch(x) for x in ranked])
     skip = SHOWN if place else SHOWN | {"捷運"}
     rest = [(name, c) for _, lines in groups for name, c in lines if name not in skip]
-    small = "".join(line(name, [f'<p class="{x["tone"]}">{e(x["text"] or "沒寫")}</p>' for x in c], [bool(x["best"]) for x in c], next((TAGS.get(x["best"], x["best"]) for x in c if x["best"]), ""),
+    small = "".join(line(name, [f'<p class="{x["tone"]}">{e(x["text"] or "未提供")}</p>' for x in c], [bool(x["best"]) for x in c], next((TAGS.get(x["best"], x["best"]) for x in c if x["best"]), ""),
                          same=len({x["text"] for x in c}) == 1) for name, c in rest)
     gone = [x for x in silent if x not in skip]
-    small += f'<p class="bsub">這幾間都沒寫：{e("、".join(gone))}</p>' if gone else ""
-    more = f'<details class="bmore"><summary>其他條件（{len(rest)} 項）</summary><label class="btick"><input type="checkbox">只看不一樣的</label>{small}</details>'
+    small += f'<p class="bsub">這幾間的刊登都未說明：{e("、".join(gone))}</p>' if gone else ""
+    more = f'<details class="bmore"><summary>其他條件（{len(rest)} 項）</summary><label class="btick"><input type="checkbox">只看有差異的項目</label>{small}</details>'
     charts = [f'<p class="bname">{e(name)}</p>{ui.radar(six(x, r))}' for x, name, r in zip(ranked, short, ratings)]
     return (f'<div class="board" style="--n:{len(homes)}" role="table" aria-label="{len(homes)} 間房源比較">{heads(ranked, short, kept, params)}{out}{more}'
-            f'{line("六項評分", charts, note="越往外分數越高", css="bsix")}</div>')
+            f'{line("六項評分", charts, note="越往外，分數越高", css="bsix")}</div>')
 
 
 def note(ranked, short, months, said, reasons, swaps=()):

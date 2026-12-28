@@ -82,7 +82,7 @@ def test_load_hides_what_should_not_be_shown(db):
     ({}, {1, 2, 3, 4, 9}), ({"city": "新北市"}, {3}), ({"districts": ["士林區"]}, {2}), ({"kinds": ["雅房"]}, {2}),
     ({"rent": (0, 10000)}, {2, 4}), ({"rent": (16000, store.RENT_MAX)}, {1, 3, 9}), ({"walk_minutes": 10}, {1, 3, 4, 9}), ({"stations": ["東門"], "city": "新北市"}, {3}),
     ({"min_ping": 5}, {1, 2, 3, 4}), ({"wants": ["可養寵物"]}, {2}), ({"wants": ["有對外窗"]}, set()),
-    ({"wants": ["低於行情"]}, {2}), ({"wants": ["近捷運"]}, {1, 3, 4, 9}), ({"avoids": ["高於行情"]}, {1, 2, 4, 9}),
+    ({"wants": ["低於預估範圍"]}, {2}), ({"wants": ["近捷運"]}, {1, 3, 4, 9}), ({"avoids": ["高於預估範圍"]}, {1, 2, 4, 9}),
     ({"avoids": ["限女性"]}, {2}), ({"avoids": ["社會住宅"]}, {1, 2, 3, 9})])
 def test_search(db, filters, expected):
     assert set(store.search(store.load(db), **filters)["id"]) == expected
@@ -110,14 +110,14 @@ def test_photos_need_a_size():
 
 def test_ruler_marks_position():
     f = dict(rent=16500, predicted_rent=16500, rent_low=14500, rent_high=19000)
-    assert '<u style="left:50.0%' in ui.ruler(f, "接近預估行情")
-    assert '<u style="left:98.5%' in ui.ruler({**f, "rent": 90000}, "明顯高於預估行情")
+    assert '<u style="left:50.0%' in ui.ruler(f, "接近預估租金")
+    assert '<u style="left:98.5%' in ui.ruler({**f, "rent": 90000}, "明顯高於預估租金")
     assert "track" not in ui.ruler(f, predict.SOCIAL) and "track" not in ui.ruler({**f, "rent_low": None}, predict.UNKNOWN)
 
 
 @pytest.mark.parametrize("rent,expected", [
-    (12400, ("low", "比行情低約 2,100 元")), (14450, ("low", "比行情低不到 100 元")), (14500, ("ok", "在行情範圍內")), (19000, ("ok", "在行情範圍內")),
-    (21600, ("over", "比行情高約 2,600 元"))])
+    (12400, ("low", "比預估範圍低約 2,100 元")), (14450, ("low", "比預估範圍低不到 100 元")), (14500, ("ok", "在預估範圍內")), (19000, ("ok", "在預估範圍內")),
+    (21600, ("over", "比預估範圍高約 2,600 元"))])
 def test_verdict_measures_from_the_edge_of_the_range(rent, expected):
     assert ui.verdict(dict(rent=rent, rent_low=14500, rent_high=19000), "") == expected
 
@@ -133,7 +133,7 @@ def test_after_subsidy_rent_is_not_compared(db):
     conn.close()
     df = store.load(db)
     f = store.record(df[df["id"] == 1].iloc[0])
-    assert "扣除補助" in ui.verdict(f, predict.UNKNOWN)[1] and 1 not in set(store.search(df, wants=["低於行情"])["id"])
+    assert "扣除補助" in ui.verdict(f, predict.UNKNOWN)[1] and 1 not in set(store.search(df, wants=["低於預估範圍"])["id"])
     html = page(open_app(id="1"))
     assert "開價是扣掉租金補助後的金額" in html and "track" not in html.split("<style>")[0]
 
@@ -150,9 +150,9 @@ def test_subsidy_is_shown_filtered_and_explained(db):
     home = page(open_app())
     assert ">可租補<" in home and ">不可租補<" in home and "未提及租補" not in home
     yes = page(open_app(id="1"))
-    assert "這間可以申請租補" in yes and "3,600 元" in yes and "11,400 元" in yes and "不看父母" in yes
+    assert "刊登註明可申請租補" in yes and "3,600 元" in yes and "11,400 元" in yes and "不看父母" in yes
     no = page(open_app(id="2"))
-    assert "租補：不能申請" in no and "等於每月負擔" not in no and "等於付" not in no
+    assert "租補：刊登註明不接受" in no and "等於每月負擔" not in no and "等於付" not in no
 
 
 def test_card_puts_subsidy_right_after_the_price(db):
@@ -161,7 +161,7 @@ def test_card_puts_subsidy_right_after_the_price(db):
         conn.execute("UPDATE listings SET description = '近捷運', tags = '' WHERE id = 3")
     conn.close()
     yes = page(open_app(id="1"))
-    assert yes.index("元／月") < yes.index("租補：可以申請") < yes.index("<dt>房型</dt>")
+    assert yes.index("元／月") < yes.index("租補：刊登註明可申請") < yes.index("<dt>房型</dt>")
     assert "等於付 <b>11,400 元</b>" in yes
     assert "若符合資格，每月最高可領" in page(open_app(id="3"))
 
@@ -300,7 +300,7 @@ def test_detail_page(db):
     conn.close()
     at = open_app(id="1", kind="獨立套房")
     html = page(at)
-    for text in ("租金行情", "附近的相似房源", "要注意的事", "費用和條件", "看房時可以逐項打勾", "16,000", "2 號出口"):
+    for text in ("開價和預估租金", "附近的相似房源", "要注意的事", "費用和條件", "看房時可以逐項勾選", "16,000", "2 號出口"):
         assert text in html
     assert 'href="?kind=' in html and len(at.checkbox) > 10
 
@@ -326,13 +326,14 @@ def test_opening_a_listing_never_calls_ai(db, monkeypatch):
 
 def test_missing_data_explains_what_to_do(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "APP_DB", tmp_path / "none.db")
-    assert "rentwise.update" in open_app().error[0].value
+    said = open_app().error[0].value
+    assert "請稍後再試" in said and "uv run" not in said          # 指令只留給後台
 
 
 def test_map_asks_for_a_place_first(db):
     app = open_app(view="地圖")
     html = page(app)
-    assert not app.exception and "想看哪裡附近？" in html and 'class="hero"' not in html and "view=%E5%9C%B0%E5%9C%96&amp;to=" in html
+    assert not app.exception and "想在哪裡附近找房？" in html and 'class="hero"' not in html and "view=%E5%9C%B0%E5%9C%96&amp;to=" in html
 
 
 def test_map_lists_homes_near_the_place(db):
@@ -342,13 +343,13 @@ def test_map_lists_homes_near_the_place(db):
         conn.execute("UPDATE listings SET city = '台北市', district = '大安區', lat = ?, lng = ? WHERE id IN (1, 2)", (lat, lng))
     conn.close()
     html = page(open_app(view="地圖", to="台大（國立臺灣大學）"))
-    assert "台大 1.5 公里內，有" in html and "走路約 25 分鐘" in html and 'data-act="compare:1"' in html and "離台大最近的" in html and "走路 1 分鐘到台大" in html
+    assert "台大 1.5 公里內，有" in html and "走路約 25 分鐘" in html and 'data-act="compare:1"' in html and "離台大最近的房源" in html and "走路 1 分鐘到台大" in html
     assert "台大 1.5 公里內、15 分鐘內，有" in page(open_app(view="地圖", to="台大（國立臺灣大學）", within="15 分鐘內"))
     assert "台大 3 公里內，有" in page(open_app(view="地圖", to="台大（國立臺灣大學）", near="3.0"))
     nobody = open_app(view="地圖", to="捷運淡水站", near="0.5")
-    assert not nobody.exception and "把上面的範圍拉大" in page(nobody) and nobody.slider(key="near").value == .5
+    assert not nobody.exception and "可以加大搜尋半徑" in page(nobody) and nobody.slider(key="near").value == .5
     area = df["district"].iloc[0]
-    assert "離捷運站最近的" in page(open_app(view="地圖", district=area))
+    assert "離捷運站最近的房源" in page(open_app(view="地圖", district=area))
 
 
 def test_map_card_counts_warnings_and_lists_them_once_picked(db):
@@ -370,7 +371,7 @@ def test_roommates_can_be_filtered_and_read(db):
         conn.execute("UPDATE listings SET description = ? WHERE id = 2", ("A房：上班族女孩\nB房：<b>學生</b>男孩\n水電瓦斯依帳單室友平分",))
     conn.close()
     found = page(open_app(mates="男女合住"))
-    assert "1 間符合" in found and "室友：1 女 1 男" in found and "室友男女合住" in found
+    assert "符合條件的房源 1 間" in found and "室友：1 女 1 男" in found and "室友男女合住" in found
     detail = page(open_app(id="2"))
     assert "目前室友 1 女 1 男" in detail and "<dt>水電費</dt><dd>水電瓦斯依帳單室友平分" in detail and "<b>學生" not in detail
     assert 'id="at-mates"' not in page(open_app(id="1"))
@@ -476,9 +477,9 @@ def busy(db):
 def test_market_page_draws_every_chart(busy):
     app = open_app(page="market")
     html = page(app)
-    assert 'href="?page=market" aria-current="page"' in html and "雙北獨立套房，多半開價" in html
+    assert 'href="?page=market" aria-current="page"' in html and "雙北獨立套房的刊登月租" in html
     assert len(app.get("plotly_chart")) == 5
-    for text in ("間可以挑", "哪一區比較便宜？", "什麼會影響租金？", "坪數和租金的關係不明顯", "哪一種房型適合你？", "漲了 7%", "平均每坪租金", "標準差"):
+    for text in ("間符合，占", "各行政區的刊登租金", "租金和哪些條件有關？", "坪數和租金的關係不明顯", "各房型的刊登租金", "漲了 7%", "平均每坪租金", "標準差"):
         assert text in html
     assert "哪一段比較便宜？" not in html
 
@@ -488,7 +489,7 @@ def test_market_page_looks_at_one_cause_at_a_time(busy):
     app.segmented_control(key="why").set_value("離捷運多遠").run()
     assert not app.exception and "分鐘內的" in page(app) and "坪數和租金的關係" not in page(app) and len(app.get("plotly_chart")) == 5
     app.segmented_control(key="why").set_value("樓層和電梯").run()
-    assert not app.exception and "有電梯" in page(app) and len(app.get("plotly_chart")) == 5
+    assert not app.exception and "電梯" in page(app) and len(app.get("plotly_chart")) == 5
     app.segmented_control(key="by").set_value("每坪租金").run()
     assert not app.exception and "元／坪" in page(app) and 'class="boxkey"' not in page(app)
 
@@ -496,13 +497,13 @@ def test_market_page_looks_at_one_cause_at_a_time(busy):
 def test_market_page_follows_district_and_budget(busy):
     app = open_app(page="market")
     app.multiselect(key="areas").set_value(["大安區"]).run()
-    assert not app.exception and "大安區哪一段比較便宜？" in page(app) and "大安區獨立套房" in page(app)
+    assert not app.exception and "大安區各路段的刊登租金" in page(app) and "大安區獨立套房" in page(app)
     app.slider(key="can_pay_獨立套房").set_value(40_000).run()
     assert "占 100%" in page(app)
-    link = html_lib.unescape(re.search(r'<a href="([^"]*)">看這些房源', page(app))[1])
+    link = html_lib.unescape(re.search(r'<a href="([^"]*)">查看這些房源', page(app))[1])
     assert "rent=0&rent=40000" in link and ui.link({}, district="大安區")[1:] in link
     app.button(key="all_areas").click().run()
-    assert "哪一區比較便宜？" in page(app) and "雙北獨立套房" in page(app)
+    assert "各行政區的刊登租金" in page(app) and "雙北獨立套房" in page(app)
 
 
 def test_market_page_keeps_its_filters_in_the_address(busy):
@@ -512,7 +513,7 @@ def test_market_page_keeps_its_filters_in_the_address(busy):
 
 def test_market_page_says_when_there_is_too_little(db):
     app = open_app(page="market", look="雅房")
-    assert "樣本較少，暫時無法估算行情" in page(app) and not app.get("plotly_chart")
+    assert "這個範圍的資料不足" in page(app) and not app.get("plotly_chart")
 
 
 # ---------- 每月總支出、通勤、跨頁條件 ----------
@@ -521,7 +522,7 @@ def test_monthly_total_shows_when_it_is_used_and_matches_the_detail_page(db):
     df = store.load(db)
     total = f"{df.loc[df['id'] == 1, 'monthly'].iloc[0]:,.0f}"
     line = f"<span>每月</span>總支出約 <b>{total}</b> 元"
-    assert line in page(open_app(sort=store.CHEAPEST)) and line not in page(open_app()) and f"每月約 {total} 元" in page(open_app(id="1"))
+    assert line in page(open_app(sort=store.CHEAPEST)) and line not in page(open_app()) and f"每月總支出估計 {total} 元" in page(open_app(id="1"))
 
 
 def test_total_filter_uses_everything_not_just_the_rent(db):
@@ -620,14 +621,14 @@ def test_market_opens_on_the_searched_area_and_changes_carry_back(busy):
 def test_home_points_to_homes_below_the_market(db):
     html = page(open_app())
     low = int(store.load(db)["below_market"].sum())
-    assert f"有 {low} 間比行情低" in html and ui.link({}, want="低於行情") in html
+    assert f"{low} 則開價低於預估範圍" in html and ui.link({}, want="低於預估範圍") in html
 
 
 def test_card_keeps_only_what_matters_first(db):
     df = store.load(db)
     f = store.record(df[df["id"] == 1].iloc[0])
     html = ui.card(f, predict.LABELS[2], "?id=1")
-    assert "在行情內" in html and "4/4 樓" in html and "中正區金山南路一段" in html
+    assert "在預估範圍內" in html and "4/4 樓" in html and "中正區金山南路一段" in html
     assert "請留意" not in html and "總支出" not in html and "室友" not in html
     assert "租補" not in ui.tags({**f, "subsidy": "未提及租補"}, predict.LABELS[2]) and "可租補" in ui.tags({**f, "subsidy": "可申請租補"}, predict.LABELS[2])
 
@@ -664,7 +665,7 @@ def test_recommendation_starts_with_a_question_and_ends_with_reasons(busy):
     start = page(open_app(page="match"))
     assert "為什麼推薦" not in start and "社會住宅、開價已扣除補助" not in start
     html = page(open_app(page="match", budget="13000", w="35-25-15-10-15"))
-    assert "為什麼推薦前 4 名" in html and html.count('class="twho"') == 4 and html.count('class="radar"') == 4 and "w=35-25-15-10-15" in html
+    assert "前 4 名的推薦理由" in html and html.count('class="twho"') == 4 and html.count('class="radar"') == 4 and "w=35-25-15-10-15" in html
 
 
 def test_recommendation_without_a_match_still_opens(busy):
@@ -690,11 +691,11 @@ def test_paste_and_check_without_ai(db):
     app.button(key="check_sample").click().run()
     app.button(key="check_go").click().run()
     html = page(app)
-    assert not app.exception and "押金 3 個月" in html and "每月約 11,280 元" in html and "看房和簽約前可以做的事" in html
+    assert not app.exception and "押金 3 個月" in html and "每月總支出估計 11,280 元" in html and "看房和簽約前可以做的事" in html
     assert "金鑰" in app.warning[0].value                       # 沒有 AI 時說明原因，仍有規則分析
 
 
-@pytest.mark.parametrize("text,message", [("太短", "至少 15 個字"), ("https://rent.591.com.tw/12345678901234567890", "只有連結")])
+@pytest.mark.parametrize("text,message", [("太短", "至少 15 個字"), ("https://rent.591.com.tw/12345678901234567890", "不會開啟連結")])
 def test_paste_needs_real_text(db, text, message):
     app = open_app(page="check")
     app.text_area(key="paste").set_value(text)
@@ -724,8 +725,8 @@ def test_detail_never_says_missing_when_the_owner_wrote_it():
     f = dict(kind="雅房", rent=7000, title="雅房", description="禁寵物\n廁所四戶共用\n台水台電住戶均攤", service_fee="收取服務費", pets="不可養寵物", can_pet=0, deposit="二個月租金")
     report = ui.risk.analyze(f["description"], f["title"], f)
     html = ui.facts(f, report)
-    assert "<dt>水電費</dt><dd>台水台電住戶均攤<small>房東在描述裡寫的" in html and "要收，金額沒寫" in html
-    asked = html[html.index("看房時問"):]
+    assert "<dt>水電費</dt><dd>台水台電住戶均攤<small>取自刊登描述" in html and "需收取，金額未註明" in html
+    asked = html[html.index("建議詢問"):]
     assert "管理費" in asked and "水費" not in asked and "電費" not in asked and "未提供" not in html
     left = ui.findings(report, ui.repeated(report, f))
     assert "寵物" not in left and "服務費" not in left and "共用" in left       # 同一件事只講一次
@@ -751,10 +752,10 @@ def captions(app):
 
 
 def test_detail_page_says_when_the_home_is_still_there_or_unknown(db, monkeypatch):
-    assert "沒辦法確認" in captions(open_app(id="1"))
+    assert "目前無法確認" in captions(open_app(id="1"))
     monkeypatch.setattr(alive, "check", lambda number: (alive.HERE, "2026-12-27 01:05:00"))
     app = open_app(id="1")
-    assert "01:05 確認過，591 上還有這間" in captions(app) and "這間已經下架了" not in page(app) and app.get("link_button")
+    assert "01:05 確認，591 仍有這則刊登" in captions(app) and "這間已經下架了" not in page(app) and app.get("link_button")
 
 
 def test_gone_home_is_marked_and_leaves_every_list(db, monkeypatch):
@@ -767,7 +768,7 @@ def test_gone_home_is_marked_and_leaves_every_list(db, monkeypatch):
     assert "id=1&" in page(open_app()) or 'id=1"' in page(open_app())
     app = open_app(id="1")
     assert "這間已經下架了" in page(app) and not app.get("link_button") and app.button(key="source_gone").disabled
-    assert 'id=1"' not in page(open_app()) and "4 間符合" in page(open_app())
+    assert 'id=1"' not in page(open_app()) and "符合條件的房源 4 間" in page(open_app())
     assert "這間已經下架了" in page(open_app(id="1"))          # 直接打開網址仍看得到說明
 
 
@@ -833,10 +834,10 @@ def test_only_a_very_low_price_gets_the_strong_warning(db):
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE listings SET rent = 14300 WHERE id = 1")        # 低一點點；2 號 9,000 元是明顯偏低
     conn.close()
-    app = open_app(want="低於行情")
+    app = open_app(want="低於預估範圍")
     html = page(app)
     assert html.count('class="home"') == 2 and html.count('class="toolow"') == 1 and "開價明顯偏低" in html
-    assert any("以下房源的開價低於預估行情" in x.value for x in app.caption) and not any("明顯" in x.value for x in app.caption)
+    assert any("以下房源的開價低於預估範圍" in x.value for x in app.caption) and not any("明顯" in x.value for x in app.caption)
 
 
 def test_update_time_comes_from_the_site_not_the_file(db):
@@ -845,7 +846,7 @@ def test_update_time_comes_from_the_site_not_the_file(db):
         conn.execute("UPDATE listings SET last_seen_at = '2026-01-02 03:04:05'")
     conn.close()
     html = page(open_app())
-    assert "更新於 2026/01/02 03:04" in html and "01/02 03:04 更新" in html and 'class="old"' in html
+    assert "更新於 2026/01/02 03:04" in html and "資料更新於 01/02 03:04" in html and 'class="old"' in html
 
 
 def test_stale_note_appears_after_a_day(monkeypatch):
@@ -862,18 +863,18 @@ def test_words_narrow_the_list_and_every_count(db):
     everything = page(open_app())
     app = open_app(q="測試")
     html = page(app)
-    total = int(re.search(r"(\d+) 間符合", html)[1])
-    assert total == 4 and "5 間符合" in everything and "「測試」" in html and "q=" not in re.search(r'href="([^"]*)" aria-label="拿掉「「測試」」"', html)[1]
-    assert "1 間符合" in page(open_app(q="金山南路 測試套房9"))                 # 空格分開的每個詞都要有
+    total = int(re.search(r"符合條件的房源 (\d+) 間", html)[1])
+    assert total == 4 and "符合條件的房源 5 間" in everything and "「測試」" in html and "q=" not in re.search(r'href="([^"]*)" aria-label="移除「「測試」」條件"', html)[1]
+    assert "符合條件的房源 1 間" in page(open_app(q="金山南路 測試套房9"))                 # 空格分開的每個詞都要有
     none = page(open_app(q="<b>沒有這條路</b>"))
     assert "目前沒有符合條件的房源" in none and "<b>沒有這條路" not in none
     app.text_input(key="q").set_value("測試套房2").run()
-    assert not app.exception and "1 間符合" in page(app)
+    assert not app.exception and "符合條件的房源 1 間" in page(app)
 
 
 def test_words_accept_both_ways_of_writing_taiwan_and_suggest_the_school(db):
     app = open_app(q="臺大")
-    assert "改用通勤時間找" in page(app) and "0 間符合" in page(app)
+    assert "改用通勤時間找" in page(app) and "符合條件的房源 0 間" in page(app)
     assert "改用通勤時間找" not in page(open_app(q="金山南路"))
 
 
@@ -884,7 +885,7 @@ def test_share_button_and_fold(db):
 
 def test_detail_shows_totals_dates_and_questions(db):
     html = page(open_app(id="1", days="5"))
-    assert "每月總支出約" in html and "入住前要準備約" in html and "12/20 刊登" in html and "行情區間" in html and "預估的中間值" in html
+    assert "每月總支出約" in html and "入住前要準備約" in html and "12/20 刊登" in html and "預估範圍" in html and "預估租金" in html
     assert "可以申請租金補貼嗎？" in html and "電費怎麼算" in html and 'data-copy="您好' in html and "你的每月住房總預算" not in html
     assert "比你的每月住房總預算 9,000 元多" in page(open_app(id="1", budget="9000"))
     bad = page(open_app(id="3"))
@@ -913,7 +914,7 @@ def test_saved_page_keeps_what_was_saved(db):
 def test_recommendations_say_what_to_give_up():
     from rentwise import quiz
     score = {"預算": 90, "近捷運": 10, "空間": 20, "設備": 80, "安心": 90}
-    assert quiz.misses({"subsidy": None, "monthly_silent": "管理費"}, score, "台大") == ["通勤較久", "空間較小", "沒寫能不能租補", "沒寫管理費"]
+    assert quiz.misses({"subsidy": None, "monthly_silent": "管理費"}, score, "台大") == ["通勤較久", "空間較小", "刊登未提及租補", "未列出管理費"]
     from rentwise import subsidy
     assert quiz.misses({"subsidy": subsidy.YES}, dict.fromkeys(score, 90), "") == []
 

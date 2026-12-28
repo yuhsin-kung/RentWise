@@ -149,6 +149,6 @@ def test_cost_box_says_where_each_amount_comes_from():
     f = home()
     month = costs.monthly(f, days=5)
     html = ui.cost_box(f, month, costs.move_in(f), 10000)
-    assert "conic-gradient" in html and "是刊登寫的" in html and "是你自己填的" in html and "比你的每月住房總預算 10,000 元多" in html
+    assert "conic-gradient" in html and "是刊登載明" in html and "是你自己填的" in html and "比你的每月住房總預算 10,000 元多" in html
     assert all(f">{x}</b>" in html for x in ("刊登", "估算", "自填"))
     assert "在你的每月住房總預算 99,000 元以內" in ui.cost_box(f, month, costs.move_in(f), 99000) and "你的每月住房總預算" not in ui.cost_box(f, month, costs.move_in(f))

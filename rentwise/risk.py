@@ -481,7 +481,7 @@ def analyze(description, title="", fields=None, price_rating=None):
                     law=LAW["deposit"], tip="請在簽約前與房東確認，將押金調整至 2 個月租金以內。"))
     if x := service_fee_finding(text, f):
         add(x)
-    if price_rating == "明顯低於預估行情":
+    if price_rating == "明顯低於預估租金":
         add(Finding("too_cheap", "租約條件", "租金明顯低於同類房源", MAYBE, MID, source="系統比對",
                     note="可能是屋況差異或資料誤植，也請留意不實刊登的風險。", tip="付款前，請先實地看房並核對房屋權狀及出租人身分。"))
     for x in conflicts(text, f, normalize(title)):

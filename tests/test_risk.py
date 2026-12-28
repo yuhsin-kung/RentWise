@@ -130,7 +130,7 @@ def test_contact_details_are_masked():
 
 
 def test_cheap_price_is_flagged():
-    assert "too_cheap" in {x.key for x in risk.analyze("套房", price_rating="明顯低於預估行情").findings}
+    assert "too_cheap" in {x.key for x in risk.analyze("套房", price_rating="明顯低於預估租金").findings}
 
 
 def test_tips_are_precautions_not_questions():

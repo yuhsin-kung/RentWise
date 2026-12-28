@@ -56,7 +56,7 @@ def test_three_plans_are_really_different(homes):
     assert now == 0 and list(plans) == ["least", "fit", "most"]
     assert set(plans["least"].homes["id"]) == {1, 2, 3, 4, 5, 6} and relax.headline(plans["least"], found, marks) == "留在大安區"
     assert set(plans["fit"].homes["id"]) == {11, 12, 13, 14, 15, 16} and relax.headline(plans["fit"], found, marks) == "保留電梯"
-    assert len(plans["most"].homes) == 12 and relax.headline(plans["most"], found, marks) == "擴大搜尋範圍"
+    assert len(plans["most"].homes) == 12 and relax.headline(plans["most"], found, marks) == "擴大搜尋地區，共調整 2 項"
 
 
 @pytest.mark.parametrize("marks", [[a, 2, b, 0, 0, c, 0] for a, b, c in product((0, 1, 2), repeat=3)])
@@ -158,18 +158,18 @@ def links(html, text):
 
 def test_whole_flow_and_back(homes):
     at = open_app(**ASK)
-    assert "暫時找不到完全符合的房子" in page(at) and "目前沒有符合條件的房源" not in page(at)
+    assert "目前沒有完全符合的房源" in page(at) and "目前沒有符合條件的房源" not in page(at)
     at = open_app(**links(page(at), "幫我找更多選擇")[0])
     assert "哪些條件對你最重要？" in page(at) and "只放寬其中一項，最多有 0 間" in page(at)
     at.segmented_control(key="mark_want:有電梯").set_value(KEEP).run()
     step = links(page(at), "查看建議方案")[0]
     assert step["pick"] == ["2200010"]
     at = open_app(**step)
-    html, goes = page(at), links(page(at), r"看這 \d+ 間")
-    assert "有 3 種方法" in html and [int(x) for x in re.findall(r"看這 (\d+) 間", html)] == [6, 6, 12] and len({str(x) for x in goes}) == 3
+    html, goes = page(at), links(page(at), r"套用並查看 \d+ 間")
+    assert "有 3 種調整方式" in html and [int(x) for x in re.findall(r"套用並查看 (\d+) 間", html)] == [6, 6, 12] and len({str(x) for x in goes}) == 3
     for go, n in zip(goes, (6, 6, 12)):
         done = page(open_app(**go))
-        assert f"<h2 class=\"count\">{n} 間符合" in done and "已調整條件" in done
+        assert f"符合條件的房源 {n} 間" in done and "已調整" in done
         assert links(done, "還原搜尋條件")[0] == ASK
 
 
@@ -185,7 +185,7 @@ def test_one_condition_keeps_the_old_message(homes):
 
 def test_too_many_locks_page(homes):
     html = page(open_app(**ASK, page="plans", pick="2220020"))
-    assert "找不到更多房源" in html and links(html, "放寬這項條件")[0]["pick"] == ["2200020"]
+    assert "保留所有必要條件時，最多找到" in html and links(html, "放寬這項條件")[0]["pick"] == ["2200020"]
     assert "放寬這項條件" in page(open_app(kind=["雅房"], page="plans", pick="2"))
 
 
@@ -204,9 +204,9 @@ def test_same_home_is_merged_only_after_a_plan(homes, db):         # noqa: F811
     with sqlite3.connect(db) as conn:
         pd.DataFrame([home(50 + i, rent=9000, road="同一路", lat=25.03, lng=121.54) for i in range(3)]).to_sql("listings", conn, index=False, if_exists="replace")
     conn.close()
-    assert "3 間符合" in page(open_app(rent=["0", "10000"])) and "others" not in page(open_app(rent=["0", "10000"])).split("</style>")[-1]
+    assert "符合條件的房源 3 間" in page(open_app(rent=["0", "10000"])) and "others" not in page(open_app(rent=["0", "10000"])).split("</style>")[-1]
     html = page(open_app(rent=["0", "10000"], was="rent=0&rent=5000"))
-    assert "1 間符合" in html and "查看其他 2 則刊登" in html and {x["id"][0] for x in links(html, "9,000 元")} == {"50", "51"}
+    assert "符合條件的房源 1 間" in html and "查看其他 2 則刊登" in html and {x["id"][0] for x in links(html, "9,000 元")} == {"50", "51"}
 
 
 def test_text_is_escaped():

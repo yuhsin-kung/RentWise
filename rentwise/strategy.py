@@ -90,7 +90,7 @@ def ask(name, group, total, turn=1, key=None, call=None):
     except risk_ai.AiUnavailable as e:
         return None, str(e)
     out, dropped = check(ai, prompt.split("\n</資料>")[0])
-    return out, f"有 {dropped} 句和數字對不上，或寫了資料沒有的事，已略過。" if dropped else ""
+    return out, f"有 {dropped} 句和統計數字不符，或提到資料沒有的內容，已略過。" if dropped else ""
 
 
 def kept(name, group, total):

@@ -162,7 +162,7 @@ def target_input():
     place = place if place in transit.places() else None
     state = st.session_state
     state.setdefault("by", STOP if place and place not in transit.SCHOOLS else SCHOOL)
-    by = st.segmented_control("選學校或捷運站，會算出每間到那裡要多久", [SCHOOL, STOP], key="by", required=True)
+    by = st.segmented_control("通勤目的地：選擇學校或捷運站，查看每間房源的通勤時間", [SCHOOL, STOP], key="by", required=True)
     if by == SCHOOL:
         school = place if place in transit.SCHOOLS else None
         state["school_quick"], state["school"] = school if school in transit.popular() else None, school
@@ -180,7 +180,7 @@ def target_input():
 
 
 def budget_input(box):
-    return box.number_input("每月住房總預算（元）", 3000, 200_000, advise.BUDGET, 500, key="budget", help="包含房租、管理費、水電、瓦斯和網路。若與他人合租整層，請填寫你個人的預算。", bind="query-params")
+    return box.number_input("每月住房總預算（元）", 3000, 200_000, advise.BUDGET, 500, key="budget", help="包含房租、管理費、水電、瓦斯和網路，和只計算房租的「月租上限」不同。合租整層時，請填寫你個人的預算。", bind="query-params")
 
 
 def aid_input(box):
@@ -252,22 +252,22 @@ def filters(df, pool):
             city = st.segmented_control("縣市", [ANY, *store.CITIES], default=ANY, key="city", required=True, **bound)
             city = None if city == ANY else city
             areas = (df["district"] if city is None else df.loc[df["city"] == city, "district"]).value_counts().index.tolist()
-            districts = st.pills("行政區，可以選好幾個", areas, selection_mode="multi", key="district", **bound)
+            districts = st.pills("租屋地區（可複選）", areas, selection_mode="multi", key="district", **bound)
         with b.popover(short(picked("kind"), "種"), key="kind_box", width="stretch"):
-            kinds = st.pills("房型，可以選好幾種", store.KINDS, selection_mode="multi", key="kind", **bound)
+            kinds = st.pills("房型（可複選）", store.KINDS, selection_mode="multi", key="kind", **bound)
         with c.popover(money_label(), key="rent_box", width="stretch"):
             bars = st.empty()
-            rent = st.slider("月租", 0, store.RENT_MAX, (0, store.RENT_MAX), store.RENT_STEP, format="localized", key="rent", help="只計算房租，不含其他費用。滑到最右側即可取消月租上限。", **bound)
+            rent = st.slider("月租上限", 0, store.RENT_MAX, (0, store.RENT_MAX), store.RENT_STEP, format="localized", key="rent", help="月租只計算房租，不含其他費用。滑到最右側即可取消上限。", **bound)
             with st.container(key="prices", horizontal=True):
                 for low, high in PRICES:
                     st.button(f"{low:,}～{high:,}" if low else f"{high:,} 以下", key=f"price_{high}", on_click=set_rent, args=(low, high))
-            limit = st.slider("每月住房總預算", store.TOTAL_MIN, store.RENT_MAX, store.RENT_MAX, store.TOTAL_STEP, format="localized", key="total",
-                              help="總支出包含租金、管理費、水電、瓦斯和網路，以一人的平均用量估算。滑到最右側即可取消上限。", **bound)
+            limit = st.slider("每月總支出上限", store.TOTAL_MIN, store.RENT_MAX, store.RENT_MAX, store.TOTAL_STEP, format="localized", key="total",
+                              help="總支出另估管理費、水電、瓦斯和網路，以一人的平均用量計算。滑到最右側即可取消上限。", **bound)
             total = limit if limit < store.RENT_MAX else None
         with d.popover(target_label(), key="target_box", width="stretch"):
             to = target_input()
             within = st.selectbox("通勤時間", [ANY, *transit.STEPS], key="within", disabled=to == ANY, **bound)
-            st.caption("通勤時間依距離和捷運路線估算，已含等車與轉乘。較遠的路段以公車或 YouBike 的平均速度計算，實際時間請以地圖為準。")
+            st.caption("通勤時間為估算，包含步行、等車與轉乘，部分路段以公車或 YouBike 的平均速度計算。實際時間請以地圖為準。")
     with st.container(key="quick", horizontal=True, vertical_alignment="center"):
         wants = st.pills("必要條件", list(store.WANTS), selection_mode="multi", key="want", label_visibility="collapsed", **bound)
         extra = [x for k in ("walk", "ping", "floor") for x in picked(k) if x != ANY] + [x for k in ("station", "mates", "avoid") for x in picked(k)]
@@ -280,7 +280,7 @@ def filters(df, pool):
             stations = st.multiselect("捷運站", sorted(df["walk_station"].dropna().unique()), key="station", placeholder=ANY, **bound)
             avoids = st.pills("排除條件", list(store.AVOIDS), selection_mode="multi", key="avoid", **bound)
             mates = st.pills("目前的室友", roommates.GROUPS, selection_mode="multi", key="mates", **bound)
-            st.caption("室友資訊僅適用於雅房、分租套房等合住房型。多數房源未提供這項資訊，設定後可選的房源會較少。")
+            st.caption("室友資訊主要適用於雅房和分租套房。選擇後，會排除未提供室友資料的房源。")
             done = st.empty()
     chosen = dict(city=city, districts=districts, kinds=kinds, rent=rent, stations=stations, walk_minutes=WALKS[walk], min_ping=PINGS[ping], floor=None if floor == ANY else floor,
                   wants=wants, avoids=avoids, mates=mates, total=total, within=transit.STEPS.get(within) if to != ANY else None)
@@ -334,14 +334,14 @@ def map_section(found, place, chosen, bundle, near):
     with right.container(key="side", height=680, border=False):
         hit = order["id"].isin(picked)
         name = transit.short(place) if place else "捷運站"
-        st.html((ui.spots(f"你點的 {int(hit.sum())} 間", lines(order[hit].sort_values("rent"))).replace('class="spots"', 'class="spots picks"') if hit.any() else "")
-                + ui.spots(f"離{name}最近的", lines(order[~hit])) + ui.spot_bar(len(side), ui.link(here, id=None, page="saved")))
+        st.html((ui.spots(f"你選取的房源（{int(hit.sum())} 間）", lines(order[hit].sort_values("rent"))).replace('class="spots"', 'class="spots picks"') if hit.any() else "")
+                + ui.spots("附近其他房源" if hit.any() else f"離{name}最近的房源", lines(order[~hit])) + ui.spot_bar(len(side), ui.link(here, id=None, page="saved")))
 
 
 def radius_input(name):
     """離學校或捷運站多遠以內。綁在網址上，看完詳細頁回來還在。"""
     with st.container(key="radius", horizontal=True, vertical_alignment="center"):
-        st.html(f"<b>離{ui.e(name)}多遠以內</b>", width="content")
+        st.html(f"<b>{ui.e(name)}搜尋半徑</b>", width="content")
         near = st.slider(f"離{name}幾公里以內", rent_map.NEAREST, rent_map.FARTHEST, rent_map.NEAR, rent_map.STEP, format="%.1f 公里", key="near", label_visibility="collapsed", width=300, bind="query-params")
         st.html(f"<b>{near:g} 公里</b> {rent_map.far(near)}", width="content")
     return near
@@ -355,14 +355,14 @@ def sorts():
 def search_page(df, bundle, updated):
     on_map = st.query_params.get("view") == MAP
     if not on_map:
-        st.html(ui.hero(len(df), int(df["below_market"].sum()), ui.link({}, want="低於行情")))
+        st.html(ui.hero(len(df), int(df["below_market"].sum()), ui.link({}, want="低於預估範圍")))
     words, everything = typed(), df
     df = with_words(store.version(APP_DB), tuple(picked("to") or ()), tuple(alive.gone().items()), words, df) if words else df
     if on_map and picked("to"):
         st.html(ui.fold())
     chosen = filters(everything, df)
     if words and not picked("to") and (guess := meant_place(words)):
-        st.html(f'<p class="hint">想看到{ui.e(transit.short(guess))}要多久？<a href="{ui.e(ui.link(params(), q=None, to=guess))}">改用通勤時間找</a></p>')
+        st.html(f'<p class="hint">想查看到{ui.e(transit.short(guess))}的通勤時間？<a href="{ui.e(ui.link(params(), q=None, to=guess))}">改用通勤時間找</a></p>')
     with st.container(key="bar", horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
         total = st.empty()
         view = st.segmented_control("顯示方式", [LIST, MAP], default=LIST, key="view", label_visibility="collapsed", required=True, bind="query-params")
@@ -382,8 +382,8 @@ def search_page(df, bundle, updated):
         found = found[rent_map.away(found, place) <= near]
         where = f"{name} {near:g} 公里內" + (f"、{chosen['within']} 分鐘內" if chosen["within"] else "")
     total.html(ui.count(len(found), where, updated))
-    if sort == store.BELOW or "低於行情" in chosen["wants"]:
-        st.caption("以下房源的開價低於預估行情，建議進一步比較屋況與租屋條件。")
+    if sort == store.BELOW or "低於預估範圍" in chosen["wants"]:
+        st.caption("以下房源的開價低於預估範圍。開價較低，也可能有額外費用或承租限制，建議看房前先確認。")
     here = params()
     then = relax.before(here)
     if then is not None and (changes := relax.differences(here, then)):
@@ -393,7 +393,7 @@ def search_page(df, bundle, updated):
         if found.empty:
             return
     if found.empty:
-        st.html(ui.nothing(params(), "把上面的範圍拉大，或" if where else "試試調整租金範圍、增加行政區，或"))
+        st.html(ui.nothing(params(), "可以加大搜尋半徑，或" if where else "可以調整租金範圍、增加行政區，或"))
         return
     if view == MAP:
         map_section(found, place, chosen, bundle, near)
@@ -409,7 +409,7 @@ def search_page(df, bundle, updated):
         found, same = found[first], same[first]
         total.html(ui.count(len(found), where, updated))
         if others:
-            st.html(ui.note(f"另有 {sum(map(len, others.values()))} 則刊登疑似是同一間，已經合併，可以在卡片下方打開來看。"))
+            st.html(ui.note(f"另有 {sum(map(len, others.values()))} 則刊登疑似是同一間，已合併顯示，可在卡片下方查看。"))
     count, here, items, kept = shown_count(repr((chosen, sort, words))), params(), [], favorites.saved()
     for index, line in found.head(count).iterrows():
         f = store.record(line)
@@ -417,7 +417,7 @@ def search_page(df, bundle, updated):
         items.append(ui.card(f, rating_of(f, bundle), ui.link(here, id=f["id"]), f["id"] in kept, by_total, bool(chosen["mates"]), more))
     st.html(ui.homes(items))
     if by_total:
-        st.caption("每月總支出含租金、管理費、水電、瓦斯和網路，以一人的平均用量估算。標示「起」的房源有費用未列出。開價已扣除補助的房源無法估算，設定總支出條件時不會列出。")
+        st.caption("每月總支出含租金、管理費、水電、瓦斯和網路，以一人的平均用量估算。標示「起」的房源有費用未列出。開價已扣除補助的房源無法估算，設定總支出上限時不會顯示。")
     if len(found) > count and count < 240 and st.button("瀏覽更多房源", key="more"):
         st.query_params["n"] = str(count + PAGE)
         st.rerun()
@@ -439,7 +439,7 @@ def fix_page(df, bundle, updated):
     here = params()
     st.html(ui.health_top("哪些條件對你最重要？", ui.link(here, page=None, pick=None)))
     if not found:
-        st.html('<p>你還沒有設定條件。先回到搜尋結果，選好想要的地點、租金或設備。</p>')
+        st.html('<p>你還沒有設定搜尋條件。請先回到搜尋結果，選擇地區、租金或設備。</p>')
         return st.html(ui.footer(updated))
     say = st.empty()
     with st.container(key="conds"):
@@ -448,7 +448,7 @@ def fix_page(df, bundle, updated):
                 st.html(f'<p class="cond"><span>{ui.e(c.name)}</span><b>{ui.e(c.levels[0].text)}</b></p>')
                 marks[i] = st.segmented_control(f"{c.name}：{c.levels[0].text}", list(relax.IMPORTANCE), default=marks[i], format_func=relax.IMPORTANCE.get, key=f"mark_{c.key}", required=True, label_visibility="collapsed", width="stretch")
     most = relax.alone(df, found, marks, same)
-    say.html("<p>" + ("這些條件都選「不能改」，就沒有可以調整的了。" if all(m == relax.LOCK for m in marks) else f"只放寬其中一項，最多有 {most:,} 間。" + ("所以要幾項一起調整。" if most < relax.ENOUGH else "")) + "選「盡量保留」的，會優先留住。</p>")
+    say.html("<p>" + ("所有條件都設為「必要」，目前沒有可調整的項目。" if all(m == relax.LOCK for m in marks) else f"只放寬其中一項，最多有 {most:,} 間。" + ("可能需要同時調整幾項。" if most < relax.ENOUGH else "")) + "<br>必要條件不會調整；「優先保留」會盡量維持；「可放寬」會優先嘗試調整。</p>")
     st.html(f'<p class="go"><a class="btn main" href="{ui.e(ui.link(here, page="plans", pick="".join(map(str, marks))))}">查看建議方案</a></p>' + ui.footer(updated))
 
 
@@ -459,11 +459,11 @@ def plans_page(df, bundle, updated):
     again, back = ui.link(here, page="fix"), ui.link(here, page=None, pick=None)
     plans, now = relax.plans(df, found, marks, same) if found else ([], 0)
     if plans:
-        st.html(ui.health_top(f"有 {len(plans)} 種方法，可以多一些選擇" if len(plans) > 1 else "這樣調整，可以多一些選擇", back)
+        st.html(ui.health_top(f"有 {len(plans)} 種調整方式" if len(plans) > 1 else "這樣調整，可以增加選擇", back)
                 + ui.plans(plans, found, marks, now, [ui.link(relax.applied(here, found, x.combo), was=was) for x in plans], again))
     else:
         loose = [(found[j], n, ui.link(here, pick="".join(str(relax.FREE if i == j else m) for i, m in enumerate(marks)))) for j, n in relax.unlock(df, found, marks, same) if n > now]
-        st.html(ui.health_top("這些條件加起來，找不到更多房源", back) + ui.locks(loose, now, again))
+        st.html(ui.health_top(f"保留所有必要條件時，最多找到 {now:,} 間", back) + ui.locks(loose, now, again))
     st.html(ui.footer(updated))
 
 
@@ -498,7 +498,7 @@ def area_section(whole, found, chosen, kind):
     if st.session_state.pop("whole_page", False):
         st.rerun()
     place = "、".join(chosen)
-    with section("area", f"{place}哪一段比較便宜？" if chosen else "哪一區比較便宜？", ""):
+    with section("area", f"{place}各路段的刊登租金" if chosen else "各行政區的刊登租金", ""):
         say = st.container()
         by = st.segmented_control("看", ["每月租金", "每坪租金"], default="每月租金", key="by", required=True, label_visibility="collapsed")
         per, unit = by == "每坪租金", "元／坪" if by == "每坪租金" else "元"
@@ -507,38 +507,38 @@ def area_section(whole, found, chosen, kind):
         table = full if every else market.busiest(full)
         if len(table) >= 2:
             low, high = table.iloc[0], table.iloc[-1]
-            among = f"房源最多的 {market.FEW} {'段' if chosen else '區'}裡，" if len(full) > len(table) else ""
-            say.html(ui.lead(f"{among}{low['district']}最便宜，中位數 {low['middle']:,.0f} {unit}；{high['district']}最貴，中位數 {high['middle']:,.0f} {unit}。"))
+            among = f"刊登數最多的 {market.FEW} {'個路段' if chosen else '區'}裡，" if len(full) > len(table) else ""
+            say.html(ui.lead(f"{among}{low['district']}的中位數最低，{low['middle']:,.0f} {unit}；{high['district']}最高，{high['middle']:,.0f} {unit}。"))
             if not per:
                 st.html(ui.BOX_KEY)
             key = "road_chart" if chosen else "area_chart_all" if every else "area_chart"          # 展開和收起各用一張圖，才不會留下舊的字
             more = {} if chosen else {"on_select": lambda: pick_area(key), "selection_mode": "points"}
             chart(market.area_chart(table, unit), key, **more)
         else:
-            say.html(ui.lead("每一段的房源都太少，沒辦法比較。" if chosen else "只有一區的房源夠多，沒辦法比較。"))
+            say.html(ui.lead("各路段的資料不足，無法比較。" if chosen else "這個範圍的資料不足，請增加行政區或更換房型。"))
         if chosen:
             st.button("回到各區比較", key="all_areas", type="tertiary", on_click=change_areas, args=([],))
         elif len(full) > market.FEW:
-            st.button(f"只看房源最多的 {market.FEW} 區" if every else f"看全部 {len(full)} 區", key="more_areas", type="tertiary", on_click=st.session_state.update, args=({"every_area": not every},))
+            st.button(f"只看刊登數最多的 {market.FEW} 區" if every else f"查看全部 {len(full)} 區", key="more_areas", type="tertiary", on_click=st.session_state.update, args=({"every_area": not every},))
         dear = 0 if per or len(table) < 2 else market.too_dear(table)
-        st.caption(f"少於 {rent_map.ENOUGH} 間的不列。{'每段房源不多，數字只能參考。' if chosen else '點行政區可以看裡面的路段。'}{f'另有 {dear} 間太貴，超出圖的範圍。' if dear else ''}")
+        st.caption(f"少於 {rent_map.ENOUGH} 間的不顯示。{'各路段的刊登數較少，數字僅供參考。' if chosen else '點選行政區，可以查看各路段。'}{f'另有 {dear} 間開價較高，超出圖表範圍。' if dear else ''}")
         if len(table) >= 2:
-            with st.expander("看詳細數字"):
-                st.html(ui.plain_table(["路段" if chosen else "行政區", f"中位數（{unit}）", "中間一半", "房源數"], [[x.district, f"{x.middle:,.0f}", f"{x.low:,.0f}～{x.high:,.0f}", f"{x.total:,}"] for x in table.itertuples()]))
+            with st.expander("查看詳細數字"):
+                st.html(ui.plain_table(["路段" if chosen else "行政區", f"中位數（{unit}）", "中間 50% 的開價", "刊登數"], [[x.district, f"{x.middle:,.0f}", f"{x.low:,.0f}～{x.high:,.0f}", f"{x.total:,}"] for x in table.itertuples()]))
 
 
 @st.fragment
 def why_section(df, found, kind, bundle):
     """坪數、捷運、樓層，一次看一個。切換時只重畫這一段。"""
     name = lambda t: ui.title_of({"title": t, "kind": kind})[:24]
-    with section("why", "什麼會影響租金？", ""):
+    with section("why", "租金和哪些條件有關？", ""):
         look = st.segmented_control("看", ["坪數", "離捷運多遠", "樓層和電梯"], default="坪數", key="why", required=True, label_visibility="collapsed")
         if look == "樓層和電梯":
             table = market.floor_table(found)
             st.html(ui.lead(market.floor_words(found)))
             if len(table) >= 2:
                 chart(market.floor_chart(table), "floor_chart")
-            return st.caption("位置是租金中位數。有電梯的房子通常也比較新、比較大，所以不全是電梯的關係。頂樓加蓋要另外確認是否合法、能不能申請租補。")
+            return st.caption("圖上的點代表各組的月租中位數。各組房源的屋齡和坪數也可能不同，差距不能全歸因於電梯。頂樓加蓋請另外確認是否合法，以及能否申請租補。")
         if look == "坪數":
             here, trend = market.size_trend(found)
             words, figure, left = market.size_words(trend), market.size_chart(here, trend, name), "最大和最貴的 2%"
@@ -553,7 +553,7 @@ def why_section(df, found, kind, bundle):
             f = store.record(line.iloc[0])
             with st.container(key="picked"):
                 st.html(ui.pick(f, rating_of(f, bundle), ui.link(params(), id=f["id"]), f["id"] in favorites.saved()))
-        st.caption(f"一個點是一間房源，點了可以看是哪一間。{f'圖上隨機畫 {market.DOTS} 間。' if len(here) > market.DOTS else ''}{left.strip()} 沒有畫。{'橫線是每一段的租金中位數。' if look != '坪數' else ''}")
+        st.caption(f"每個點是一間房源，點選可以查看。{f'圖上隨機抽樣顯示 {market.DOTS} 間，統計使用全部房源。' if len(here) > market.DOTS else ''}{left.strip()} 未顯示在圖上。{'橫線是每一段的月租中位數。' if look != '坪數' else ''}")
 
 
 def market_page(df, bundle, updated):
@@ -574,15 +574,15 @@ def market_page(df, bundle, updated):
     place = "、".join(chosen) or city or "雙北"
     if len(found) < 20:
         top.html(f'<h1 class="page">{ui.e(place)}只有 {len(found)} 間{ui.e(kind)}</h1>')
-        st.html(ui.note("樣本較少，暫時無法估算行情。試試其他房型或多選幾個行政區。"))
+        st.html(ui.note("這個範圍的資料不足，請增加行政區或更換房型。"))
         return st.html(ui.footer(updated))
     s = market.overview(found)
-    top.html(f'<h1 class="page">{ui.e(place)}{ui.e(kind)}，多半開價 <span class="nowrap">{round(s["low"], -2):,.0f}～{round(s["high"], -2):,.0f} 元</span></h1>')
+    top.html(f'<h1 class="page">{ui.e(place)}{ui.e(kind)}的刊登月租 <span class="nowrap">{round(s["low"], -2):,.0f}～{round(s["high"], -2):,.0f} 元</span></h1>')
     # 連過去的條件只留地區、房型和預算，間數才會接近這裡寫的
     query = ui.link({"to": params().get("to", []), "district": chosen, "rent": [0, min(budget, store.RENT_MAX)]}, kind=kind, city=city)
     with st.container(key="part_rent"):
         share = market.affordable(found["rent"], budget)
-        st.html(ui.lead(f"月租上限 {budget:,} 元，有 {int((found['rent'] <= budget).sum()):,} 間可以挑，占 {share * 100:.0f}%。", f' <a href="{ui.e(query)}">看這些房源</a>'))
+        st.html(ui.lead(f"月租上限 {budget:,} 元，有 {int((found['rent'] <= budget).sum()):,} 間符合，占 {share * 100:.0f}%。標題列出的是中間 50% 的刊登開價。", f' <a href="{ui.e(query)}">查看這些房源</a>'))
         chart(market.rent_chart(found["rent"], kind, budget), "rent_chart")
         st.html(ui.market_numbers(s))
         with st.expander("更多統計數字"):
@@ -590,9 +590,9 @@ def market_page(df, bundle, updated):
     area_section(whole, found, chosen, kind)
     why_section(df, found, kind, bundle)
     rows = market.kinds_table(market.fair(df, None, city, chosen))
-    with section("kinds", "哪一種房型適合你？", ""), st.container(key="kinds_box"):
+    with section("kinds", "各房型的刊登租金", ""), st.container(key="kinds_box"):
         most_of = max(rows, key=lambda r: r["total"])
-        st.html(ui.lead(f"{rows[0]['kind']}最便宜，中位數 {rows[0]['middle']:,.0f} 元；{most_of['kind']}最多，占 {most_of['share'] * 100:.0f}%。" if len(rows) > 1 else f"{place}目前只有{rows[0]['kind']}的房源夠多。"))
+        st.html(ui.lead(f"{rows[0]['kind']}的中位數最低，{rows[0]['middle']:,.0f} 元；{most_of['kind']}的刊登數最多，占 {most_of['share'] * 100:.0f}%。" if len(rows) > 1 else f"{place}目前只有{rows[0]['kind']}的資料足夠比較。"))
         a, b = st.columns([1, 1.9], gap="large", vertical_alignment="center")
         with a:
             chart(market.kinds_chart(rows, kind), "kinds_chart")
@@ -605,7 +605,7 @@ def market_page(df, bundle, updated):
             st.html(ui.lead(f"台北市從 {market.season_name(first['season'])}到 {market.season_name(last['season'])}，租金{'漲' if change >= 0 else '跌'}了 {abs(change):.0f}%。"))
             chart(market.index_chart(index), "index_chart")
             st.caption("臺北市政府公布的住宅租金指數，只有台北市，不分房型。資料來源：臺北市政府地政局，臺北市資料大平臺。")
-    st.container(key="market_note").caption("除了租金指數，本頁數字都依虛構的示範房源計算，不代表實際行情。" if paths.FAKE else "行情依 591 刊登開價計算，不含社會住宅和已扣掉補助的房源，實際成交價可能不同。")
+    st.container(key="market_note").caption("除了租金指數，本頁數字都依虛構的示範房源計算，不代表實際行情。" if paths.FAKE else "本頁依 591 目前的刊登開價計算，不含社會住宅和開價已扣除補助的房源，重複刊登已排除。實際成交價可能不同。")
     st.html(ui.footer(updated))
 
 
@@ -615,12 +615,12 @@ def cost_inputs(homes):
     a, b, c, d = st.columns(4, gap="medium")
     normal = a.slider("平常每月用電（度）", 0, 500, costs.NORMAL, 10, key="kwh", help="以一人估算，較少開冷氣時，每月約用 50～120 度電。", **bound)
     summer = b.slider("夏天每月用電（度）", 0, 800, costs.SUMMER, 10, key="hot", help="以一人估算，每天開冷氣時，每月約用 200～370 度電。", **bound)
-    tap = c.slider("每月用水（度）", 0, 30, costs.TAP, 1, key="tap", help="以一人估算，每月約用 5～8 度水。房東有寫固定水費的房源，不受這裡影響。", **bound)
+    tap = c.slider("每月用水（度）", 0, 30, costs.TAP, 1, key="tap", help="以一人估算，每月約用 5～8 度水。刊登載明固定水費的房源，不受這項設定影響。", **bound)
     people = 1
     if any(f["kind"] == "整層住家" for f in homes):
         people = d.number_input("整層合租人數", 1, 10, 1, key="share", help="僅適用於整層住家。租金、押金及其他費用會依人數平均分攤。", **bound)
     a, b, c, d = st.columns(4, gap="medium")
-    days = a.number_input("每週通勤幾天", 0, 7, 0, 1, key="days", help="填了天數，才會把交通費算進總支出。", **bound)
+    days = a.number_input("每週通勤幾天", 0, 7, 0, 1, key="days", help="填寫天數後，才會把交通費計入總支出。", **bound)
     fare = b.number_input("每天交通費（元）", 0, 2000, costs.FARE, 5, key="fare", help="來回合計。有買月票的話，把月票除以每月通勤天數。", **bound)
     wash = c.number_input("每月自助洗衣幾次", 0, 60, 0, 1, key="wash", help=f"每次以 {costs.WASH} 元估算。房間裡有洗衣機就填 0。", **bound)
     extra = d.number_input("其他費用（元／月）", 0, 50_000, 0, 100, key="extra", help="例如停車費，會一併計入總支出。", **bound)
@@ -689,7 +689,7 @@ def keep_buttons(f, here):
         b.button("已加入比較" if f["id"] in side else "加入比較", key="side_by_side", width="stretch", help="再按一次就移出比較" if f["id"] in side else None, on_click=add_to_compare, args=(f,))
     go = ""             # 沒有要說的也放一個空的，下面的按鈕才不會換位置而閃一下
     if f["id"] in side:
-        go = f'比較清單有 {len(side)} 間，<a href="{ui.e(ui.link(here, id=None, page="saved"))}">去比較</a>' if len(side) > 1 else "再加一間就能並排比較"
+        go = f'比較清單有 {len(side)} 間，<a href="{ui.e(ui.link(here, id=None, page="saved"))}">去比較</a>' if len(side) > 1 else f"已選 1／{favorites.MOST} 間，再加一間就能並排比較"
     st.html(f'<p class="sidenote">{go}</p>')
 
 
@@ -756,7 +756,7 @@ def told(ranked, weights, budget, ask, hint):
         with st.spinner("AI 正在整理推薦理由，約需 5～20 秒"):
             said, message = advise.explain(*args)
         if not said:
-            st.warning(f"{message}目前顯示的是系統整理的推薦理由。")
+            st.warning(f"{message}目前無法產生 AI 說明，你仍可查看系統整理的理由和評分明細。")
     if said and message:
         st.caption(message)
     if ai_closed():
@@ -764,7 +764,7 @@ def told(ranked, weights, budget, ask, hint):
     elif said:
         hint.caption("上面是 AI 整理的推薦理由。條件改變後，可以再產生一次。")
     else:
-        ask.button("查看 AI 推薦理由", key="ask", type="primary", on_click=lambda: st.session_state.update(ask_advice=True))
+        ask.button("請 AI 說明推薦理由", key="ask", type="primary", on_click=lambda: st.session_state.update(ask_advice=True))
         hint.caption(advise.PRIVACY_NOTE + (f"每次提供前 {advise.MOST} 名的推薦理由。" if len(ranked) > advise.MOST else ""))
     return said
 
@@ -774,10 +774,10 @@ def how_scored(ranked, weights, extra=False):
     labels = [advise.named(k, ranked) for k in weights]
     with st.expander("分數怎麼算"):
         if extra:
-            st.caption("適合度用下表五項計算。雷達圖多畫的兩項只供參考，不計入適合度：居住條件看可否開伙、養寵物、有無性別限制和對外窗；價格合理看開價落在行情範圍的哪裡。")
+            st.caption("適合度用下表五項計算。雷達圖多畫的兩項只供參考，不計入適合度：居住條件看可否開伙、養寵物、有無性別限制和對外窗；價格合理看開價和預估範圍的關係。")
         st.html(ui.score_table(ranked, weights, labels))
         near = "通勤時間在 15 分鐘內得 100 分，60 分鐘以上得 0 分。" if "通勤" in labels else "步行至捷運站在 5 分鐘內得 100 分，20 分鐘以上得 0 分。"
-        st.caption("各項滿分 100 分，依你設定的比重加權後加總。預算方面，每月支出不超過預算的一半得 100 分，剛好用完預算得 60 分，超出預算三成得 0 分。"
+        st.caption("分數用來比較這批房源，不代表你會喜歡的機率。各項滿分 100 分，依你設定的比重加權後加總。預算方面，每月支出不超過預算的一半得 100 分，剛好用完預算得 60 分，超出預算三成得 0 分。"
                    f"超出預算三成以上的房源不列為優先推薦，一律排在其他房源之後。{near}每人空間達 12 坪得 100 分，2 坪以下得 0 分。"
                    "設備依冷氣、冰箱、洗衣機、床、衣櫃、陽台、電梯及對外窗的項目數計分。安心分數依避雷分析結果扣分。")
 
@@ -829,7 +829,7 @@ def words_section(df, scores, weights, budget, aid):
     for x in top:
         x["total"] = int(total[x["home"]["id"]])
     top.sort(key=lambda x: list(total).index(x["home"]["id"]))
-    with section("words", f"為什麼推薦前 {len(top)} 名？", ""):
+    with section("words", f"前 {len(top)} 名的推薦理由", ""):
         spot = st.container()
         with st.container(key="ai_box"):
             said = told(top, share, budget, st.container(key="ask_box"), st.container())
@@ -848,26 +848,26 @@ UNSET = "不確定"
 
 def check_page(df, bundle, updated):
     """AI 避雷助手：貼上任何平台的租屋描述。內容只留在這次瀏覽，不寫進網址。"""
-    st.html('<h1 class="page">AI 避雷助手</h1>' + ui.note("在其他平台看到喜歡的房子？貼上房源描述，幫你找出費用、限制和容易忽略的細節。"))
+    st.html(f'<h1 class="page">{"房源描述檢查" if ai_closed() else "AI 避雷助手"}</h1>' + ui.note("貼上刊登文字，整理額外費用、承租限制和看房前可以先問的問題。"))
     with st.container(key="check_box"):
-        text = st.text_area("房源描述", key="paste", height=220, max_chars=risk_ai.MAX_CHARS, placeholder="貼上房東寫的完整內容，例如租金、押金、水電費、設備和入住規定。請貼文字，系統不會開啟連結。")
+        text = st.text_area("房源描述", key="paste", height=220, max_chars=risk_ai.MAX_CHARS, placeholder="貼上完整的刊登文字，例如租金、押金、水電費、設備和入住規定。這裡不會開啟連結。")
         a, b, c = st.columns(3, gap="medium")
         rent = a.number_input("每月租金（選填）", 0, 300_000, 0, 500, key="paste_rent", help="填寫後會估算每月總支出。")
         kind = b.selectbox("房型（選填）", [UNSET, *store.KINDS], key="paste_kind")
         areas = df.groupby("city")["district"].unique()
-        area = c.selectbox("行政區（選填）", [UNSET, *(f"{city}{x}" for city in store.CITIES if city in areas for x in sorted(areas[city]))], key="paste_area", help="填寫租金、房型和行政區後，會和同區行情比較。")
+        area = c.selectbox("行政區（選填）", [UNSET, *(f"{city}{x}" for city in store.CITIES if city in areas for x in sorted(areas[city]))], key="paste_area", help="填寫租金、房型和行政區後，會和同區的刊登租金比較。")
         with st.container(key="check_buttons", horizontal=True):
-            go = st.button("開始分析", key="check_go", type="primary")
+            go = st.button("重新分析" if st.session_state.get("checked") else "開始分析", key="check_go", type="primary")
             st.button("填入範例", key="check_sample", on_click=lambda: st.session_state.update(paste=SAMPLE, paste_rent=9500, paste_kind="獨立套房"))
-        st.caption("示範版未開放 AI 分析，貼上的內容由系統規則檢查。" if ai_closed() else
-                   "點選「開始分析」後，描述會傳送至 Google Gemini，電話、LINE 和 Email 會先遮蔽。免費版可能將內容用於改善產品，請勿貼上姓名等個人資料。網站不會保存你貼上的原文。")
+        st.caption("請先移除姓名、電話等個人資訊。示範版未開放 AI 分析，貼上的內容由系統規則檢查。" if ai_closed() else
+                   "請先移除姓名、電話等個人資訊。點選「開始分析」後，描述會傳送至 Google Gemini，電話、LINE 和 Email 會先遮蔽。免費版可能將內容用於改善產品。網站不會保存你貼上的原文。")
     given = (text.strip(), rent, kind, area)
     if go:
         st.session_state["checked"] = None
         if len(text.strip()) < 15:
-            st.warning("請先貼上房源描述，至少 15 個字。")
+            st.warning("請先貼上刊登的文字內容，至少 15 個字。")
         elif not risk_ai.has_words(text):
-            st.warning("目前只有連結，系統不會開啟網頁。請複製房源描述的文字再貼上。")
+            st.warning("這裡不會開啟連結。請複製刊登的文字內容，至少 15 個字。")
         else:
             fields = {} if kind == UNSET else {"kind": kind}
             with st.spinner("正在分析房源描述，約需 5～20 秒"):
@@ -878,7 +878,7 @@ def check_page(df, bundle, updated):
         return st.html(ui.footer(updated))
     (text, rent, kind, area), report, message = st.session_state["checked"]
     if given != st.session_state["checked"][0]:
-        st.caption("內容已修改，以下仍是上一次的分析結果。點選「開始分析」即可更新。")
+        st.caption("內容已修改，以下是上次的結果。點選「重新分析」即可更新。")
     if message:
         st.warning(message)
     with section("found", "分析結果", "每一項都附上原文，方便你自行核對。" + ("" if report.engine == "規則分析" else "標示「AI 判讀」的項目由 AI 補充，引用的句子已確認出現在原文中。")):
@@ -903,14 +903,14 @@ def saved_page(df, bundle, updated):
     if len(side) < 2:
         st.html(f'<h1 class="page">我的收藏{f"（{len(kept)}）" if kept else ""}</h1>')
     if not kept:
-        st.html('<p class="quiet">目前還沒有收藏的房源。找到喜歡的房源時，點選照片右上角的愛心，就能在這裡查看。<a href="?">去找房</a></p>')
+        st.html('<p class="quiet">目前還沒有收藏的房源。在房源卡片點愛心，即可收藏並在這裡查看。<a href="?">去找房</a></p>')
     if len(side) >= 2:
         weights, budget, aid, settings = compare_section(side, bundle, kept, here)
         fit = {x["home"]["id"]: x["total"] for x in advise.rank(homes, weights, budget, aid, settings)}
     else:
         fit = {}
         if homes:
-            st.html(ui.note(f"選取 2～{favorites.MOST} 間房源，即可並排比較租金、行情、租補和室友資訊。"))
+            st.html(ui.note(f"已選 {len(side)}／{favorites.MOST} 間。選取 2～{favorites.MOST} 間房源，即可並排比較租金、每月總支出、租補和室友資訊。"))
     if homes:
         with section("saved", f"可查看房源（{len(homes)}）", "依適合度排列。" if fit else "依收藏時間由新到舊排列。"):
             shown = sorted(homes, key=lambda f: list(fit).index(f["id"])) if fit else homes
@@ -918,9 +918,9 @@ def saved_page(df, bundle, updated):
             st.html(ui.rows([ui.row(f, rating_of(f, bundle), compare.warnings_of(f), ui.link(here, id=f["id"]), True, extra(f)) for f in shown]))
     lost = [(n, x) for n, x in kept.items() if n not in lines]
     if lost:
-        with section("lost", f"暫時無法查看（{len(lost)}）", "這些房源可能已下架，或未收錄在本次更新中。保留你收藏時的標題和租金。"):
+        with section("lost", f"暫時無法查看（{len(lost)}）", "這些房源可能已下架，或未收錄在本次更新中，之後仍可能重新出現。這裡保留你收藏時的標題和租金。"):
             st.html(ui.gone(lost))
-            st.button("清除失效收藏", key="clear_lost", on_click=favorites.remove, args=([n for n, _ in lost],))
+            st.button(f"移除 {len(lost)} 筆無法查看的收藏", key="clear_lost", help="只從收藏清單移除", on_click=favorites.remove, args=([n for n, _ in lost],))
     recent_homes(most=10)
     move_favorites(len(kept))
     st.html(ui.footer(updated))
@@ -931,13 +931,13 @@ def move_favorites(total):
     def take():
         file = st.session_state.get("take_in")
         added = favorites.merge(file.getvalue().decode("utf-8", "ignore")) if file else None
-        st.session_state["took"] = "這不是租得懂匯出的收藏檔，沒有匯入。" if added is None else f"匯入了 {added} 間。" if added else "檔案裡的房源都已經收藏過了。"
+        st.session_state["took"] = "無法讀取這個檔案，請選擇由租得懂匯出的收藏檔。" if added is None else f"已匯入 {added} 間。" if added else "檔案裡的房源都已收藏，沒有新增項目。"
 
     with st.expander("匯出或匯入收藏"), st.container(key="move_box"):
         a, b = st.columns(2, gap="large")
-        a.html(ui.note("把收藏存成檔案，換電腦或換瀏覽器時可以帶過去。"))
+        a.html(ui.note("可用檔案把收藏帶到其他裝置。"))
         a.download_button(f"匯出 {total} 間收藏", favorites.export, "租得懂收藏.json", "application/json", key="take_out", disabled=not total, on_click="ignore")
-        b.html(ui.note("選擇之前匯出的檔案。已經收藏的不會重複。"))
+        b.html(ui.note("匯入會和目前的收藏合併，不會覆蓋，也不會重複。"))
         with b.form("take_form", clear_on_submit=True, border=False):
             st.file_uploader("收藏檔案", type="json", key="take_in", max_upload_size=1, label_visibility="collapsed")
             st.form_submit_button("匯入收藏", on_click=take)
@@ -954,25 +954,25 @@ def model_page(df, bundle, updated):
     """資料與模型：給想知道背後怎麼做的人看。從關於頁和頁尾進來。"""
     r = showcase.report()
     if not r:
-        st.html('<h1 class="page">我們怎麼估租金</h1><p class="quiet">目前沒有訓練報告。</p>')
+        st.html('<h1 class="page">我們怎麼估租金</h1><p class="quiet">目前沒有可顯示的模型測試結果。</p>')
         return st.html(ui.footer(updated))
     share, here = showcase.weights(bundle), not paths.FAKE
     parts = [("tests", "模型比較"), *([("dots", "預估和開價")] if here else []), *([("why", "什麼影響租金")] if share is not None else []), *([("areas", "各區和房型")] if here else []),
-             ("steps", "資料怎麼處理"), ("ways", "路程怎麼算"), ("ai", "AI 怎麼把關")]
+             ("steps", "資料處理"), ("ways", "路程估算"), ("ai", "AI 檢查")]
     st.html(showcase.top(r, len(df)) + ui.jump(parts))
     if not here:
-        st.html(ui.note("模型用真實的刊登資料訓練，這裡是當時的測試成績。示範版的房源是虛構的，所以不拿來畫預估和開價的比較。"))
-    with section("tests", "哪一種方法估得最準？", "誤差中位數越小越準。四種方法考的是同一批房源。"):
+        st.html(ui.note("模型使用真實的刊登資料訓練，這裡是當時的測試結果。示範版的房源為虛構，因此不顯示預估和開價的比較圖。"))
+    with section("tests", "哪一種方法的誤差最小？", "誤差中位數越小，代表預估越接近開價。四種方法使用同一批測試刊登。"):
         chart(showcase.methods_chart(r), "methods_chart")
         st.html(showcase.scores(r) + ui.note(showcase.by_kind(r)))
     if here:
-        with section("dots", "預估和房東開價差多少？", "一個點是一間房源。越靠近斜線，預估越接近開價。每一間都由訓練時沒看過它的模型預估。"):
+        with section("dots", "預估租金和刊登開價相差多少？", "每個點是一間房源。越靠近斜線，預估越接近開價。每一間都由訓練時沒看過它的模型預估。"):
             chart(showcase.dots_chart(df), "dots_chart")
-            st.caption(f"隨機畫出最多 {showcase.DOTS:,} 間，只畫 {showcase.MOST:,} 元以下。")
+            st.caption(f"圖上隨機抽樣顯示最多 {showcase.DOTS:,} 間，僅包含 {showcase.MOST:,} 元以下的房源。")
     if share is not None:
-        with section("why", "模型最看重什麼？", f"把模型用到的 {len(bundle['columns'])} 個特徵合成 {len(share)} 類。"):
+        with section("why", "模型主要參考哪些資料？", f"把模型用到的 {len(bundle['columns'])} 個特徵合成 {len(share)} 類。"):
             chart(showcase.weights_chart(share), "weights_chart")
-            st.caption("這是模型預估時參考的比重，不代表改變這個條件，租金就會跟著變。")
+            st.caption("這是模型預估時的參考比重，不代表改變某項條件，租金就會跟著改變。")
     if here:
         areas, homes = showcase.by_area(df), market.fair(df)
         with section("areas", "各區和各房型", showcase.area_words(areas)):
@@ -983,15 +983,15 @@ def model_page(df, bundle, updated):
             b.html('<h3 class="place">同樣這幾區的誤差中位數</h3>')
             with b:
                 chart(showcase.areas_chart(areas, "error"), "error_chart")
-            st.html('<h3 class="place">各房型的租金分布</h3>' + ui.note("色塊是中間一半的房源，粗線是中位數。"))
+            st.html('<h3 class="place">各房型的租金分布</h3>' + ui.note("色塊是中間 50% 的刊登開價，粗線是中位數。"))
             chart(showcase.kinds_chart(homes), "spread_chart")
-    with section("steps", "資料怎麼處理？", ""):
+    with section("steps", "資料如何處理？", ""):
         st.html(showcase.data_steps(r))
-    with section("ways", "路程怎麼算？", ""):
+    with section("ways", "路程如何估算？", ""):
         st.html(showcase.way_steps())
-    with section("ai", "AI 怎麼避免講錯？", ""):
+    with section("ai", "如何檢查 AI 的內容？", ""):
         st.html(showcase.ai_steps())
-    st.caption(f"模型訓練於 {r['訓練時間']}。")
+    st.caption(f"模型訓練日期：{r['訓練時間']}。房源更新時間請見頁尾。")
     st.html(ui.footer(updated))
 
 
@@ -1042,7 +1042,7 @@ def risk_section(f, rating):
 
 def checklist_section(f, report):
     groups = checklist.build(f, report)
-    with st.expander(f"打開清單（{sum(len(x['items']) for x in groups)} 項）"), st.container(key="checklist"):
+    with st.expander(f"查看 {sum(len(x['items']) for x in groups)} 項看房檢查重點"), st.container(key="checklist"):
         for start in range(0, len(groups), 2):
             for column, group in zip(st.columns(2, gap="large"), groups[start:start + 2]):
                 column.html(f'<h3 class="place">{ui.e(group["place"])}</h3>')
@@ -1084,7 +1084,7 @@ def page_links():
 
 
 # 按鈕上的字就是段落標題，按了才知道跳到哪裡
-PARTS = [("price", "租金行情"), ("subsidy", "租補"), ("place", "位置"), ("cost", "每月花費"), ("risk", "要注意的事"), ("facts", "費用和條件"), ("mates", "室友"), ("walk", "看房清單")]
+PARTS = [("price", "開價和預估租金"), ("subsidy", "租補"), ("place", "位置"), ("cost", "每月花費"), ("risk", "要注意的事"), ("facts", "費用和條件"), ("mates", "室友"), ("walk", "看房清單")]
 TITLES = dict(PARTS)
 
 
@@ -1120,7 +1120,7 @@ def detail_page(df, bundle, number, updated):
             study.rating(f)
         source = st.empty()
         if not paths.FAKE:
-            source.link_button("前往 591 查看原始刊登", f["url"], key="source", type="primary", width="stretch", on_click=visitor.log, args=("open_591", f["id"], f["rent"]))
+            source.link_button("前往 591 查看原刊登 ↗", f["url"], key="source", type="primary", width="stretch", on_click=visitor.log, args=("open_591", f["id"], f["rent"]))
         asked = st.empty()
     with left:
         notice = social_housing.notice(f["social_housing"], f["city"])
@@ -1129,33 +1129,33 @@ def detail_page(df, bundle, number, updated):
         with section("price", TITLES["price"], ""):
             st.html(ui.ruler(f, rating))
             if rating == predict.LABELS[0]:
-                st.caption("開價明顯偏低，可能有額外限制或資料誤植。付訂金前，請先核對出租人身分與房屋權狀。")
+                st.caption("這間的開價明顯低於預估範圍。建議確認是否已扣補貼、有額外費用或承租限制。付款前，請先看房並核對出租人身分與房屋權狀。")
             if rating in predict.LABELS:
-                st.caption("行情依刊登開價推算，不是成交價，也看不到屋況和裝潢新舊。")
+                st.caption("預估租金依相近房源的刊登資訊推估，不是成交紀錄，也未完整反映實際屋況和裝潢。")
                 st.html(ui.reasons(*explain.price_reasons(bundle, f)))
         if study:
             study.invite(f)
-        with section("subsidy", TITLES["subsidy"], "政府的租金補貼，符合資格的學生也能領。"):
+        with section("subsidy", TITLES["subsidy"], "政府提供的租金補貼，學生符合資格也可以申請。"):
             st.html(ui.subsidy_box(aid))
         with section("place", TITLES["place"], ""):
             place = (here.get("to") or [None])[0]
             if marks := rent_map.around(f, place):
                 rent_map.show_home(marks)
-                st.caption("位置依刊登資訊標示，實際地址可能略有不同。")
+                st.caption("地圖顯示刊登提供的大致位置，實際地址請向出租方確認。")
             else:
-                st.html(f'<p class="quiet">{location.WRONG if f.get("misplaced") else "刊登沒有提供位置"}，所以不放地圖。</p>')
+                st.html(f'<p class="quiet">{location.WRONG if f.get("misplaced") else "缺少可定位的地址"}，暫不顯示地圖。</p>')
         with section("cost", TITLES["cost"], "租金加上水電、網路等支出。"):
             cost_section(f)
         with section("risk", TITLES["risk"], ""):
             report = risk_section(f, rating)
         with section("facts", TITLES["facts"], ""):
             st.html(ui.facts(f, report) + ui.ask_button(f, report))
-            with st.expander("看房東寫的原文"):
+            with st.expander("查看刊登原文"):
                 st.text(risk.mask(f["description"] or "暫無房源描述"))
         if shared:
             with section("mates", TITLES["mates"], ""):
                 st.html(ui.mates_box(mates, bills=not costs.written(f)))
-        with section("walk", TITLES["walk"], "依這間的條件整理，看房時可以逐項打勾。"):
+        with section("walk", TITLES["walk"], "依這間的條件整理，看房時可以逐項勾選。勾選只代表你已自行檢查。"):
             checklist_section(f, report)
     others = similar.find_similar(f, alive.still_here(df, away))
     if len(others):
@@ -1166,19 +1166,19 @@ def detail_page(df, bundle, number, updated):
     if not paths.DEMO:
         ask_591(int(f["id"]), status, source, asked, len(others) > 0)
     elif not paths.FAKE:
-        asked.caption(f"資料更新於 {updated}，之後可能已經租掉。聯絡前先按上面的按鈕，確認還在不在。")
+        asked.caption(f"資料更新於 {updated}，之後可能已出租。聯絡前請先點選上方按鈕，確認刊登是否還在。")
 
 
 def ask_591(number, status, source, asked, near):
     """頁面先顯示，再當場問 591 這間還在不在，不用等。"""
-    asked.caption("正在確認 591 上還有沒有這間…")
+    asked.caption("正在確認 591 是否仍有這則刊登…")
     state, at = alive.check(number)
     if state == alive.GONE:
         status.html(ui.gone_note(near))
-        source.button("591 上已經沒有這間", key="source_gone", disabled=True, width="stretch")
-        asked.caption(f"{at[11:16]} 確認過。這間不會再出現在搜尋和推薦裡。")
+        source.button("原刊登已無法開啟", key="source_gone", disabled=True, width="stretch")
+        asked.caption(f"{at[11:16]} 確認，已找不到這則刊登。搜尋和推薦不會再顯示這間房源。")
     else:
-        asked.caption(f"{at[11:16]} 確認過，591 上還有這間。" if state == alive.HERE else "現在沒辦法確認 591 上還有沒有，按上面的按鈕自己看最準。")
+        asked.caption(f"{at[11:16]} 確認，591 仍有這則刊登。" if state == alive.HERE else "目前無法確認刊登狀態，請點選上方按鈕前往查看。")
 
 
 def data_time(df):
@@ -1211,7 +1211,7 @@ def site():
     if paths.FAKE:
         st.html(ui.demo_note())
     if not APP_DB.exists() or not MODEL_FILE.exists():
-        st.error("目前尚無房源資料。請先執行 `uv run python -m rentwise.update`，再重新整理頁面。")
+        st.error("目前無法載入房源，請稍後再試。")
         return
     changed = store.version(APP_DB)
     df, bundle = listings(changed), model(MODEL_FILE.stat().st_mtime)

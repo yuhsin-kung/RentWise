@@ -39,14 +39,14 @@ def pictures(f, size="1000x"):
 
 def facts(f):
     equipment = [["無電梯", "有電梯"][int(f["lift"])]] + ["有陽台"] * int(f["balc"])
-    return [["地點", f["district"]], ["房型", f["kind"]], ["坪數", ui.ping_text(f["ping"])], ["樓層", ui.floor_text(f)], ["走到捷運", f"{f['walk']} 分鐘" if f["walk"] <= 30 else "超過 30 分鐘"], ["設備", "、".join(equipment)]]
+    return [["地點", f["district"]], ["房型", f["kind"]], ["坪數", ui.ping_text(f["ping"])], ["樓層", ui.floor_text(f)], ["步行到捷運站", f"約 {f['walk']} 分鐘" if f["walk"] <= 30 else "超過 30 分鐘"], ["設備", "、".join(equipment)]]
 
 
 def card(f, pair, side):
     """二選一的一間：比的兩項放大，其他寫一行。沒寫陽台的不提，因為不代表沒有。"""
-    said = {"rent": f"{f['rent']:,} 元", "walk": f"{f['walk']} 分鐘", "ping": ui.ping_text(f["ping"]), "lift": "有電梯" if f["lift"] else "沒有電梯"}
+    said = {"rent": f"{f['rent']:,} 元", "walk": f"約 {f['walk']} 分鐘", "ping": ui.ping_text(f["ping"]), "lift": "有電梯" if f["lift"] else "沒有電梯"}
     keys = [k for k in explore.LABEL if k in pair["type"]]
-    others = [f"走到捷運 {said[k]}" if k == "walk" else said[k] for k in explore.LABEL if k not in keys]
+    others = [f"步行到捷運站{said[k]}" if k == "walk" else said[k] for k in explore.LABEL if k not in keys]
     return {"trade": [{"key": k, "label": explore.LABEL[k], "text": said[k], "value": float(f[k]), "better": pair["wins"][side] == k} for k in keys],
             "floor": f"在 {f['floor_no']:.0f} 樓", "rest": "，".join([f["district"], *others, *(["有陽台"] if f["balc"] else [])])}
 
@@ -76,7 +76,7 @@ def view(S, homes, pool):
         f = homes.loc[S["homes"][i]]
         return {**out, "at": S["at"], "of": len(S["recall"]), "photo": pictures(f)[0], "guess": S["answers"][i]["guess"], "rent": int(f["rent"]), "feels": explore.FEELS}
     if stage == "report":
-        return {**out, **S["report"], "camera": S.get("camera"), "recording": visitor.on()}
+        return {**out, **S["report"], "camera": S.get("camera"), "recording": visitor.on(), "listed": bool(visitor.on() and visitor.plan())}
     return out
 
 

@@ -15,7 +15,7 @@ import streamlit as st
 from rentwise import paths, visitor
 
 MOST = 4            # 最多並排幾間，再多就看不清楚
-FULL = f"一次最多比較 {MOST} 間房源。若想加入其他房源，請先移出一間。"
+FULL = f"已選 {MOST}／{MOST} 間。請先移出一間，再加入新的房源。"
 ACTION = re.compile(r"(save|compare):(\d{1,15})")
 
 

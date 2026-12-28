@@ -114,11 +114,11 @@ def test_page_flow(camera):
     page = AppTest.from_file(str(ROOT / "emotion_lab.py"), default_timeout=60).run()
     assert not page.exception and [b.label for b in page.button] == ["我同意，開始試用"]
     page.button[0].click().run()
-    assert not page.exception and button(page, "開始記 5 秒").disabled        # 攝影機還沒開，不能記
+    assert not page.exception and button(page, "開始 5 秒記錄").disabled        # 攝影機還沒開，不能記
 
     camera.playing = True
     page.run()
-    button(page, "開始記 5 秒").click().run()
+    button(page, "開始 5 秒記錄").click().run()
     watch = page.session_state["watch"]
     assert watch.part == "平常"
     for i in range(30):
@@ -131,7 +131,7 @@ def test_page_flow(camera):
         watch.add(only("開心"), at=100 + i * .2)
     button(page, "下一間").click().run()
     assert not page.exception and watch.part != first
-    assert "比平常多 100 個百分點" in text(page)
+    assert "比基準多 100 個百分點" in text(page)
 
     camera.playing = False
     page.run()

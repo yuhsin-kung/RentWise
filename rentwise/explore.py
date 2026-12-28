@@ -64,7 +64,7 @@ def band(f):
 
 
 def six(pool, needs, used, rng):
-    """比行情高、差不多、比行情低各兩間，順序打散。預算附近不夠就不管預算。"""
+    """比預估範圍高、差不多、比預估範圍低各兩間，順序打散。預算附近不夠就不管預算。"""
     wide = [*levels(pool, needs, .55, 1.45), pool[pool["kind"] == needs["kind"]]]
     bands = {"high": lambda d: d["rent"] > d["rent_high"], "near": lambda d: (d["rent"] / d["predicted_rent"] - 1).abs() <= .06, "low": lambda d: d["rent"] < d["rent_low"]}
     out = []

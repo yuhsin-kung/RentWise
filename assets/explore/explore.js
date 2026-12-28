@@ -60,8 +60,8 @@ const about = (d) => `<dl class="about">${d.facts.map(([a, b]) => `<div><dt>${a}
 
 const SCREENS = {
   start(root, d, my, old) {
-    root.innerHTML = `<div class="open"><div><h1>你有多懂租？</h1><p>猜猜雙北房源的刊登開價，再比較租金、交通和空間，找出你重視的租屋條件。</p><p class="soft x-small">看 6 間房，再做 6 題二選一，大約 5 分鐘。</p>
-      <div class="x-row"><button type="button" class="btn main x-go"${d.enough ? "" : " disabled"}>開始挑戰</button>${old ? '<button type="button" class="link x-old">看上次的報告</button>' : ""}</div></div>
+    root.innerHTML = `<div class="open"><div><h1>你有多懂租？</h1><p>猜猜雙北房源的刊登開價，再比較租金、交通和空間。完成後，把你選的條件帶回搜尋。</p><p class="soft x-small">猜 6 間房的刊登開價，再做 6 題二選一，約 5 分鐘。</p>
+      <div class="x-row"><button type="button" class="btn main x-go"${d.enough ? "" : " disabled"}>開始挑戰</button>${d.enough ? "" : "<span>目前找不到足夠的房源出題，請稍後再試，或直接搜尋房源。</span>"}${old ? '<button type="button" class="link x-old">看上次的報告</button>' : ""}</div></div>
       <div class="tease">${d.photo ? `<img src="${safe(d.photo)}" alt="雙北的一間獨立套房">` : ""}<b>一個月多少錢？</b></div></div>`;
     on(root, ".x-go", () => my.send("go"));
     on(root, ".x-old", () => report(root, old, my), false);
@@ -70,15 +70,15 @@ const SCREENS = {
   needs(root, d, my) {
     const now = { ...d.needs, says: [...d.needs.says], districts: [...d.needs.districts] };
     const chips = (list) => (list.length ? `<div class="x-chips">${list.map((x) => `<button type="button" class="chip area" data-k="${safe(x)}" aria-pressed="${now.districts.includes(x)}">${safe(x)}</button>`).join("")}</div>` : "");
-    root.innerHTML = `${bar("基本需求", 4)}<div class="form"><h1>你想找什麼樣的房子？</h1>
+    root.innerHTML = `${bar("基本需求", 4)}<div class="form"><h1>確認這次想找的房子</h1>
       <fieldset><legend>房型</legend><div class="x-chips">${Object.keys(d.usual).reverse().map((x) => `<button type="button" class="chip kind" data-k="${x}" aria-pressed="${x === now.kind}">${x}</button>`).join("")}</div></fieldset>
-      <fieldset><legend>月租上限<small>只計算房租，不含管理費和水電</small></legend><p class="money"><span class="budget"></span><small> 元以下</small></p><input type="range" step="${d.step}" aria-label="月租上限"></fieldset>
-      <fieldset><legend>你覺得最重要的兩件事<small>先憑感覺選</small></legend><div class="x-chips">${Object.entries(d.names).map(([k, x]) => `<button type="button" class="chip say" data-k="${k}">${x}</button>`).join("")}</div></fieldset>
-      <fieldset><legend>地點<small>可以選好幾個，不選就是全雙北</small></legend>${d.cities.map(chips).join("")}</fieldset>
+      <fieldset><legend>月租上限<small>只計算房租。猜價題可能出現超出上限的房源，完成後仍依你的上限搜尋</small></legend><p class="money"><span class="budget"></span><small> 元以下</small></p><input type="range" step="${d.step}" aria-label="月租上限"></fieldset>
+      <fieldset><legend>請選 2 項最重視的條件<small class="picked"></small></legend><div class="x-chips">${Object.entries(d.names).map(([k, x]) => `<button type="button" class="chip say" data-k="${k}">${x}</button>`).join("")}</div></fieldset>
+      <fieldset><legend>想住的地區（可複選）<small>未選擇時，從台北市和新北市出題；房源不足時，也會加入其他地區</small></legend>${d.cities.map(chips).join("")}</fieldset>
       <div class="x-row"><button type="button" class="btn main x-go">下一步</button></div></div>`;
     const range = root.querySelector("input"), say = () => { now.budget = +range.value; root.querySelector(".budget").textContent = n(now.budget); };
     const size = () => { [range.min, range.max] = d.range[now.kind]; range.value = now.budget; say(); };
-    const full = () => { root.querySelectorAll(".say").forEach((b) => { const x = now.says.includes(b.dataset.k); b.setAttribute("aria-pressed", x); b.disabled = !x && now.says.length === 2; }); root.querySelector(".x-go").disabled = now.says.length !== 2; };
+    const full = () => { root.querySelectorAll(".say").forEach((b) => { const x = now.says.includes(b.dataset.k); b.setAttribute("aria-pressed", x); b.disabled = !x && now.says.length === 2; }); root.querySelector(".x-go").disabled = now.says.length !== 2; root.querySelector(".picked").textContent = `已選 ${now.says.length}／2`; };
     const flip = (list, k) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
     range.addEventListener("input", say);
     on(root, ".kind", (_, b) => { now.kind = b.dataset.k; now.budget = d.usual[now.kind]; root.querySelectorAll(".kind").forEach((x) => x.setAttribute("aria-pressed", x === b)); size(); }, false);
@@ -100,7 +100,7 @@ const SCREENS = {
   },
 
   look(root, d, my) {
-    root.innerHTML = `${progress(d, 0)}<div class="play">${shot(d)}<div class="side"><h1>你喜歡這樣的空間嗎？</h1><p class="soft">先只看照片。</p>${three(["喜歡", "普通", "不喜歡"])}<button type="button" class="link x-small swap">照片看不出房間，換一間</button></div></div>`;
+    root.innerHTML = `${progress(d, 0)}<div class="play">${shot(d)}<div class="side"><h1>只看照片，你喜歡這個空間嗎？</h1><p class="soft">租金和其他條件稍後再看。</p>${three(["喜歡", "普通", "不喜歡"])}<button type="button" class="link x-small swap">看不清室內？換一間房</button></div></div>`;
     photos(root, d);
     on(root, ".three .btn", (i) => my.send("go", 2 - i));
     on(root, ".swap", () => my.send("swap"));
@@ -108,7 +108,7 @@ const SCREENS = {
 
   guess(root, d, my) {
     const [low, high] = d.range;
-    root.innerHTML = `${progress(d, 1)}<div class="play guessing">${shot(d)}<div class="side guess">${about(d)}<h2>你猜房東開價多少？</h2><p class="money none" aria-live="polite">拉動拉桿來猜</p>
+    root.innerHTML = `${progress(d, 1)}<div class="play guessing">${shot(d)}<div class="side guess">${about(d)}<h2>你猜這間房每月開價多少？</h2><p class="money none" aria-live="polite">移動滑桿選擇月租金額</p>
       <input type="range" min="${low}" max="${high}" step="${d.step}" value="${(low + high) / 2}" aria-label="猜每月租金"><p class="x-ends"><span>${n(low)}</span><span>${n(high)} 元</span></p><button type="button" class="btn main x-go" disabled>揭曉租金</button></div></div>`;
     photos(root, d);
     const range = root.querySelector("input"), said = root.querySelector(".money"), go = root.querySelector(".x-go");
@@ -134,8 +134,8 @@ const SCREENS = {
     d.cards.forEach((c) => c.trade.forEach((t) => (top[t.key] = Math.max(top[t.key] || 0, t.value))));
     const art = { rent: (v, m) => `<span class="coins">${"<i></i>".repeat(Math.max(1, Math.round((v / m) * 14)))}</span>`, ping: (v, m) => `<span class="room" style="--s:${Math.sqrt(v / m)}"></span>`, walk: (v, m) => `<span class="walk" style="--w:${(v / m) * 100}"></span>`, lift: (v) => `<span class="has${v ? "" : " no"}"></span>` };
     const lift = d.cards[0].trade.some((t) => t.key === "lift");
-    const [title, more] = d.over ? ["如果會超出月租上限呢？", `你的月租上限是 ${n(d.budget)} 元，這次有一間超過。`] : [d.again ? "換兩間，再選一次" : "如果只能選一間？", "兩間都在你的月租上限內，其他列出的條件差不多。"];
-    root.innerHTML = `${bar(`租屋取捨挑戰　${d.at + 1} / ${d.of}`, 60 + d.at * 5)}${d.closed ? '<p class="soft">攝影機已關閉，接下來不再讀取表情。</p>' : ""}<h1>${title}</h1><p class="soft">${more}</p><div class="duel">${d.cards.map((c) => `<button type="button" class="home2">${lift ? `<span class="floor">${c.floor}</span>` : ""}<span class="trade">${c.trade.map((t) => `<span><span class="draw">${art[t.key](t.value, top[t.key])}</span><small>${t.label}</small><b class="${t.better ? "" : "meh"}">${t.text}</b></span>`).join("")}</span><span class="rest">${safe(c.rest)}${lift ? "" : `，${c.floor}`}</span></button>`).join("")}</div><button type="button" class="link none">兩間都不喜歡</button>`;
+    const [title, more] = d.over ? ["如果會超出月租上限呢？", `你的月租上限是 ${n(d.budget)} 元，這次有一間超過。這題想了解你的預算彈性，不列入偏好比較，也不會調高月租上限。`] : [d.again ? "再看一組房源，你會選哪一間？" : "如果只能選一間？", "請比較畫面列出的條件，兩間都在你的月租上限內。都不合適也可以不選。"];
+    root.innerHTML = `${bar(`租屋取捨挑戰　${d.at + 1} / ${d.of}`, 60 + d.at * 5)}${d.closed ? '<p class="soft">攝影機已關閉，接下來不再讀取表情。</p>' : ""}<h1>${title}</h1><p class="soft">${more}</p><div class="duel">${d.cards.map((c) => `<button type="button" class="home2">${lift ? `<span class="floor">${c.floor}</span>` : ""}<span class="trade">${c.trade.map((t) => `<span><span class="draw">${art[t.key](t.value, top[t.key])}</span><small>${t.label}</small><b class="${t.better ? "" : "meh"}">${t.text}</b></span>`).join("")}</span><span class="rest">${safe(c.rest)}${lift ? "" : `，${c.floor}`}</span></button>`).join("")}</div><button type="button" class="link none">兩間都不合適</button>`;
     on(root, ".home2", (i) => my.send("go", i));
     on(root, ".none", () => my.send("go", null));
   },
@@ -194,13 +194,13 @@ function report(root, d, my) {
     <section><h2>你的租金預測表現</h2><p>${d.gut.title}。</p><dl class="gut">${d.gut.rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>
       <div class="six">${d.homes.map((h) => `<div><img src="${safe(h.photo)}" alt=""><span class="where">${safe(h.where)}<br>${h.ping}</span><span class="line" role="img" aria-label="你的猜價 ${n(h.guess)} 元，刊登開價 ${n(h.rent)} 元"><i style="--a:${x(Math.min(h.guess, h.rent))};--b:${x(Math.max(h.guess, h.rent))}"></i><u style="--x:${x(h.guess)}"></u><u class="r" style="--x:${x(h.rent)}"></u></span><b>${verdict(h)}</b></div>`).join("")}</div>
       <p class="x-key"><span><u></u>你的猜價</span><span><u class="r"></u>刊登開價</span><span>差距在開價 5% 以內，算接近</span></p>
-      <p class="minds">猜價有落差，不代表需要提高預算。找房時可以參考相似房源的租金行情，掌握不同地區和房型的價格差異。</p></section>
+      <p class="minds">猜價有落差，不代表需要提高預算。找房時可以參考相似房源的刊登租金，掌握不同地區和房型的價格差異。</p></section>
     ${d.gut.minds.length ? `<section><h2>知道價格後，你的選擇有改變嗎？</h2><ul class="x-list">${d.gut.minds.map((t) => `<li>${t}</li>`).join("")}</ul></section>` : ""}
     <section><h2>你的租屋條件取捨</h2><p class="soft">${d.asked ? `來自 ${d.asked} 題月租上限內的比較。每題比較兩項條件，所以同一題會出現在兩列。` : "這次沒有可以比較的選擇。"}</p><div class="vs">${d.chosen.map((c) => `<div><b>${c.name}${c.said ? "<small>你最重視</small>" : ""}</b><span class="x-dots" aria-hidden="true">${'<i class="on"></i>'.repeat(c.won)}${"<i></i>".repeat(c.lost)}</span><span>${c.text}</span></div>`).join("")}</div><p class="soft minds">題目數量有限，結果只供探索個人偏好，仍可依實際需求調整。</p></section>
     ${d.maybe.length ? `<section class="maybe"><h2>請確認這些條件</h2><p class="soft">題目不多，剛好選到同一邊也有可能。你確認後，才會改變下面的找房條件。</p>${d.maybe.map((m, i) => `<div><p>${m.text}</p><div class="seg two" role="group">${m.buttons.map((t, j) => `<button type="button" data-i="${i}" data-keep="${j ? "" : 1}">${t}</button>`).join("")}</div></div>`).join("")}</section>` : ""}
     <section class="x-set" tabindex="-1"><h2>建議的找房條件</h2><p>「必要」和「優先保留」都會套用，「暫不限」不會加入這次搜尋。兩者的差別在找房健檢：必要的條件不會被放寬。</p><div class="marks">${d.rows.map((r, i) => `<div><span>${r.name}</span><p><b class="now"></b><small></small></p><div class="seg" role="group" aria-label="${r.name}">${[2, 1, 0].map((m) => `<button type="button" data-i="${i}" data-m="${m}">${MARKS[m]}</button>`).join("")}</div></div>`).join("")}
       <div class="x-sort"><span>結果排序</span><p><select aria-label="結果排序">${d.sorts.map((t) => `<option>${t}</option>`).join("")}</select><small></small></p></div></div>
-      <div class="x-row"><a class="btn main apply">套用條件，查看房源</a><button type="button" class="link x-again">再玩一次</button></div></section>
+      <div class="x-row"><a class="btn main apply">套用條件，查看房源</a><button type="button" class="link x-again">再玩一次</button></div>${d.listed ? '<p class="soft">再玩一次會產生新報告。已建立的研究評分名單不會重新抽選。</p>' : ""}</section>
     ${d.camera ? watched(d.camera) : ""}
     <section><h2>這份報告符合你的找房需求嗎？</h2><div class="fits" role="group">${d.fits.map((t, i) => `<button type="button" class="chip" data-v="${5 - i}">${t}</button>`).join("")}</div><p class="soft thanks" aria-live="polite">可以略過。</p></section></div>`;
   const $ = (s) => root.querySelector(s), press = (b, yes) => b.setAttribute("aria-pressed", yes);

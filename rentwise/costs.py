@@ -131,7 +131,7 @@ def electricity(f, text, normal, summer, people):
     if field:
         return *costs, "依台電帳單計費", GUESS
     quote = written(f).get("electric_fee")
-    return *costs, f"房東寫「{quote}」，暫依台電電價估算" if quote else "未提供計費方式，暫依台電電價估算", GUESS
+    return *costs, f"刊登寫「{quote}」，暫依台電電價估算" if quote else "未提供計費方式，暫依台電電價估算", GUESS
 
 
 def water(f, text, people, tap=TAP):
@@ -141,7 +141,7 @@ def water(f, text, people, tap=TAP):
         return amount[0] if amount[1] else amount[0] / people, f"{f['water_fee']}", SURE
     quote = "" if f.get("water_fee") else written(f).get("water_fee")
     if amount := water_amount(quote):
-        return amount[0] if amount[1] else amount[0] / people, f"房東寫「{quote}」", SURE
+        return amount[0] if amount[1] else amount[0] / people, f"刊登寫「{quote}」", SURE
     return (WATER, "依一人用水量估算", GUESS) if tap == TAP else (max(0, WATER + (tap - TAP) * TAP_PRICE), f"依每月 {tap} 度估算", GUESS)
 
 

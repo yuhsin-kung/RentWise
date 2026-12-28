@@ -67,8 +67,8 @@ def misses(f, score, place):
     words = {"近捷運": "通勤較久" if place else "離捷運較遠", "空間": "空間較小", "設備": "列出的設備較少"}
     out = [text for key, text in words.items() if score[key] < advise.WEAK]
     status = f.get("subsidy") or subsidy.UNKNOWN
-    out += ["沒寫能不能租補"] if status == subsidy.UNKNOWN else ["租補要再確認"] if status in (subsidy.MIXED, subsidy.ASK) else ["不能租補"] if status != subsidy.YES else []
-    return out + ([f"沒寫{f['monthly_silent']}"] if f.get("monthly_silent") else [])
+    out += ["刊登未提及租補"] if status == subsidy.UNKNOWN else ["租補待確認"] if status in (subsidy.MIXED, subsidy.ASK) else ["刊登註明不接受租補或資格待確認"] if status != subsidy.YES else []
+    return out + ([f"未列出{f['monthly_silent']}"] if f.get("monthly_silent") else [])
 
 
 def describe(line, score, place, bands, only=()):
@@ -90,7 +90,7 @@ def prepare(df, bands, place, budget, only, aid=False, homes=True):
     out["total"] = len(found)
     if found.empty:
         out["homes"] = []
-        out["none"] = f"符合其他條件的房源，每月最少約 {cost.min():,.0f} 元。" if len(cost) else "換一間學校，或少選幾個條件試試。"
+        out["none"] = f"符合其他條件的房源，每月總支出最少約 {cost.min():,.0f} 元。" if len(cost) else "可以換一個地點，或減少必要條件。"
         return out, None
     scores = recommend.contenders(recommend.scored(found, budget, aid))
     out["homes"] = [describe(found.loc[i], score, place, bands, only) for i, score in scores.iterrows()]

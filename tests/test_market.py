@@ -56,16 +56,16 @@ def test_walk_compares_inside_the_same_district():
                     homes(20, district="板橋區", rent=10000, walk_m=2000.0)])
     table = market.walk_table(df)
     assert table["name"].tolist() == ["5 分鐘內", "15 分鐘以上"] and table["total"].tolist() == [25, 20]
-    assert "便宜 50%" in market.walk_words(table) and "同一區裡幾乎沒差" in market.walk_words(table)
+    assert "低 50%" in market.walk_words(table) and "同一區裡幾乎沒有差別" in market.walk_words(table)
 
 
 def test_walk_words_other_cases():
     table = lambda *rows: pd.DataFrame(rows, columns=["name", "middle", "total", "same"])
-    assert "房源太少" in market.walk_words(table(("5 分鐘內", 1, 9, 1.0)))
-    assert "沒有比走 5 分鐘內的便宜" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 110, 9, 1.0)))
-    assert "只便宜約 10%" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 74, 9, .9)))
-    assert "同一區裡也便宜約 9%" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 88, 9, .91)))
-    assert market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 90, 9, .9))).endswith("便宜 10%。")
+    assert "資料不足" in market.walk_words(table(("5 分鐘內", 1, 9, 1.0)))
+    assert "沒有低於 5 分鐘內的" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 110, 9, 1.0)))
+    assert "只低約 10%" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 74, 9, .9)))
+    assert "同一區裡也低約 9%" in market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 88, 9, .91)))
+    assert market.walk_words(table(("5 分鐘內", 100, 9, 1.0), ("15 分鐘以上", 90, 9, .9))).endswith("低 10%。")
 
 
 def test_walk_puts_each_home_in_one_band():
@@ -78,7 +78,7 @@ def test_size_trend():
     _, trend = market.size_trend(df)
     assert trend["slope"] == pytest.approx(1000) and trend["r"] == pytest.approx(1)
     assert market.size_words(trend) == "每多 1 坪，租金大約多 1,000 元。"
-    assert market.size_trend(homes(10))[1] is None and "房源太少" in market.size_words(None)
+    assert market.size_trend(homes(10))[1] is None and "資料不足" in market.size_words(None)
     assert "關係不明顯" in market.size_words({"slope": 1, "base": 1, "r": .1})
 
 
@@ -170,9 +170,9 @@ def test_floors_separate_lifts_and_rooftops():
                     homes(20, floor_no=5.0, is_rooftop_addition=1, has_elevator=0, rent=12000), homes(3, floor_no=2.0, is_rooftop_addition=0)])
     table = market.floor_table(df)
     assert table[["name", "lift", "middle", "total"]].values.tolist() == [["4 樓", 1, 20000, 30], ["4 樓", 0, 16000, 30], ["頂樓加蓋", 0, 12000, 20]]
-    assert market.floor_words(df) == "同一區裡，有電梯的租金大約貴 25%。"
-    assert "房源太少" in market.floor_words(df.head(10))
-    assert [t.name for t in market.floor_chart(table).data if t.name] == ["有電梯", "沒電梯"]
+    assert market.floor_words(df) == "同一區裡，有電梯的刊登月租中位數高約 25%。"
+    assert "資料不足" in market.floor_words(df.head(10))
+    assert [t.name for t in market.floor_chart(table).data if t.name] == ["有電梯", "無電梯"]
 
 
 def test_radar_uses_the_scores():

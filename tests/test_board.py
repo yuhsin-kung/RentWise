@@ -77,9 +77,9 @@ def test_hidden_cost_is_pointed_out():
 
 def test_board_shows_the_important_rows_first_and_nothing_twice():
     *_, html = built(home(1, pets="<b>"), home(2, rent=9000, ping=9.0, walk_station="萬隆", subsidy="刊登內容註明不可申請租補", only_for="限男性"))
-    for text in ("每月實際花費", "領到租補後", "和行情比", "到捷運站", "空間", "要注意的事", "六項評分", "限男性", "只看不一樣的"):
+    for text in ("每月總支出", "扣除租補後", "和預估範圍比", "到捷運站", "空間", "要注意的事", "六項評分", "限男性", "只看有差異的項目"):
         assert text in html
-    assert html.index("每月實際花費") < html.index("領到租補後") < html.index("和行情比") < html.index("其他條件")
+    assert html.index("每月總支出") < html.index("扣除租補後") < html.index("和預估範圍比") < html.index("其他條件")
     more = html[html.index("其他條件"):html.index("六項評分")]
     assert "每月預估約" not in more and "坪數" not in more and ">捷運<" not in more and "一年總花費" in more
     assert html.count('role="columnheader"') == 2 and html.count('class="radar"') == 2 and "None" not in html and "nan" not in html
@@ -88,7 +88,7 @@ def test_board_shows_the_important_rows_first_and_nothing_twice():
 def test_missing_data_does_not_break_the_board():
     *_, html = built(home(1, ping=None, walk_m=None, walk_station=None, predicted_rent=None, rent_low=None, rent_high=None, subsidy=None), home(2, after_subsidy=True, social_housing="社會住宅"),
                      home(3, kind="雅房"), home(4, kind="整層住家", rent=30000))
-    assert "無法估算" in html and "不能比" in html and "開價已扣掉補助" in html and "--n:4" in html and "None" not in html
+    assert "無法估算" in html and "資料不足" in html and "開價已扣除補助" in html and "--n:4" in html and "None" not in html
 
 
 def test_ai_letters_become_names():

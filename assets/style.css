@@ -76,7 +76,7 @@
 /* 收藏頁：四欄對齊，每種資訊固定一行 */
 .st-key-bar { margin: 12px 0 10px; }
 .stApp .count { font-size: 22px; line-height: 1.4; }
-.stApp .count small { margin-left: 12px; font-weight: 400; }
+.stApp .when { margin-top: 2px; font-size: 14px; color: var(--soft); }
 .old { margin-top: 4px; font-size: 15px; color: var(--alert); }
 .stApp .home .toolow { margin-top: 10px; font-size: 15px; line-height: 1.5; color: var(--alert); }
 /* 首頁：一排兩間，照片在左、文字在右 */
@@ -671,7 +671,6 @@
   .stMainBlockContainer { padding-bottom: 110px; }         /* 下面的選單不要擋到字 */
   .st-key-bar { margin: 8px 0; gap: 8px; }
   .stApp .count { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; font-size: 16px; }
-  .stApp .count small { margin-left: 0; }
   .st-key-bar > * { flex: none !important; width: auto !important; min-width: 0; }
   .st-key-bar > :first-child { flex: 0 0 100% !important; }
   .st-key-bar > .st-key-sort { flex: 0 1 190px !important; margin-left: auto; }

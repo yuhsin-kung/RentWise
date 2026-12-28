@@ -16,20 +16,20 @@ def test_rating(rent, label):
 
 
 def test_rating_uses_kind_specific_band_and_handles_unknown():
-    assert predict.rate(12500, 10000, "雅房", BANDS) == "接近預估行情"
+    assert predict.rate(12500, 10000, "雅房", BANDS) == "接近預估租金"
     assert predict.rate(12500, np.nan, "雅房", BANDS) == predict.UNKNOWN
 
 
 def test_range_matches_rating_and_handles_unknown():
     low, high = predict.rent_range(12000, "獨立套房", BANDS)
     assert (low, high) == (10200, 14400)
-    assert {predict.rate(r, 12000, "獨立套房", BANDS) for r in (low, high)} == {"接近預估行情"}
+    assert {predict.rate(r, 12000, "獨立套房", BANDS) for r in (low, high)} == {"接近預估租金"}
     assert predict.rent_range(10000, "雅房", BANDS) == (7000, 13000)      # 各房型寬度不同
     assert predict.rent_range(np.nan, "雅房", BANDS) is None
 
 
 def test_range_text_never_shows_a_single_number():
-    assert predict.range_text(12000, "獨立套房", BANDS) == "預估行情約 10,200～14,400 元"
+    assert predict.range_text(12000, "獨立套房", BANDS) == "預估租金約 10,200～14,400 元"
     assert predict.range_text(np.nan, "獨立套房", BANDS) == predict.UNKNOWN
 
 

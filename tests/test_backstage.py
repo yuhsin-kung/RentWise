@@ -46,7 +46,7 @@ def test_window_and_totals():
 
 
 def test_funnel_needs_every_step_before():
-    assert insights.funnel(EVENTS) == {"看房源": 3, "收藏": 2, "加入比較": 0, "前往 591": 0}      # B 沒收藏就比較，不算
+    assert insights.funnel(EVENTS) == {"看過房源": 3, "收藏": 2, "加入比較": 0, "前往 591": 0}      # B 沒收藏就比較，不算
 
 
 def test_visits_are_counted_once_by_start_time():
@@ -120,7 +120,7 @@ st.navigation([home, *pages], position="hidden").run()
     return page
 
 
-@pytest.mark.parametrize("name, words", [("overview", "收藏過房源"), ("behaviour", "最多人找房"), ("groups", "人依看房行為分成"), ("value", "六類顧客"), ("mood", "還沒有足夠的資料"), ("strategy", "選一群人"), ("trial", "還沒有足夠的資料")])
+@pytest.mark.parametrize("name, words", [("overview", "曾收藏"), ("behaviour", "造訪最多"), ("groups", "依瀏覽與收藏紀錄分成"), ("value", "改良版 RFM"), ("mood", "目前資料不足"), ("strategy", "依族群資料提出"), ("trial", "目前資料不足")])
 def test_every_page_opens(ready, name, words):
     page = visit(name)
     assert words in text(page)
@@ -131,9 +131,9 @@ def test_filters_change_the_numbers(ready):
     page = visit()
     whole = text(page)
     page.selectbox(key="bo_period").set_value(insights.ALL).run()
-    assert "全部期間有 400 人使用" in text(page) and "比前 30 天" in whole and "比前 30 天" not in text(page)
+    assert "全部期間有 400 位使用者" in text(page) and "比前 30 天" in whole and "比前 30 天" not in text(page)
     page.selectbox(key="bo_group").set_value(1).run()
-    assert not page.exception and "全部期間有 400 人使用" not in text(page)
+    assert not page.exception and "全部期間有 400 位使用者" not in text(page)
     page.selectbox(key="bo_area").set_value("大安區").run()
     page.selectbox(key="bo_rent").set_value("3 萬以上").run()
     assert not page.exception
@@ -156,7 +156,7 @@ def test_real_people_are_kept_apart(ready, name):
     st.cache_data.clear()
     said = text(visit(name, source="真人", group=2))          # 剛才在模擬資料選過族群，真人沒有分群
     assert "真人資料：" in said and "模擬資料：" not in said
-    assert {"overview": "1 位體驗者，0 位完成三步", "behaviour": "還算不出可靠的比例", "groups": "要滿 100 位", "value": "--source real"}[name] in said
+    assert {"overview": "1 位體驗者，0 位完成三個步驟", "behaviour": "暫時無法計算可靠的比例", "groups": "需要 100 位看過至少", "value": "--source real"}[name] in said
 
 
 def test_old_grouping_is_not_mixed_with_new_people(ready):
@@ -180,7 +180,7 @@ def test_emotion_page_asks_first(ready, monkeypatch):
     page = visit("emotion")
     assert [b.label for b in page.button] == ["我同意，開始體驗"]
     page.button[0].click().run()
-    assert not page.exception and "先記下你平常的表情" in text(page) and "攝影機還沒開" in text(page)
+    assert not page.exception and "先記錄 5 秒，作為比較基準" in text(page) and "攝影機尚未開啟" in text(page)
 
 
 def test_the_two_sides_are_linked(ready):

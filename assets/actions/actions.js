@@ -67,7 +67,7 @@ export default function ({ data, setTriggerValue, parentElement }) {
     if (tool?.hasAttribute("data-fold")) return tool.setAttribute("aria-expanded", tool.getAttribute("aria-expanded") !== "true");
     if (tool) {
       const label = tool.dataset.label ??= tool.textContent;
-      copy(tool.dataset.copy || shareLink()).then((done) => { tool.textContent = done ? "已複製" : "沒辦法複製，請手動選取"; setTimeout(() => (tool.textContent = label), 2500); });
+      copy(tool.dataset.copy || shareLink()).then((done) => { tool.textContent = done ? "已複製" : "無法複製，請手動選取"; setTimeout(() => (tool.textContent = label), 2500); });
       return;
     }
     // 全部照片：按照片以外的任何地方都能關

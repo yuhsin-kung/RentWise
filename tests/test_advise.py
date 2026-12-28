@@ -106,7 +106,7 @@ def test_same_question_is_asked_once():
 def test_ai_text_is_escaped_and_codes_become_places():
     r = ranked()
     html = ui.said_box(r, {"opening": "A 好<script>", "homes": {}, "need": [("室友", ["<b>女</b>", "未提供"])], "unknown": True}, {}, [("", "")] * 2, NAMES)
-    assert "<script>" not in html and "第 1 名好" in html and "&lt;b&gt;女" in html and "看房時再確認" in html
+    assert "<script>" not in html and "第 1 名好" in html and "&lt;b&gt;女" in html and "建議看房前先詢問" in html
 
 
 def test_shared_flat_says_grant_is_not_deducted():

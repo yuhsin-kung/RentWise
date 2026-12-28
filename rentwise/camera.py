@@ -61,13 +61,13 @@ def bars(shares):
 
 def points(value):
     value = round(value)
-    return "和平常一樣" if not value else f"比平常{'多' if value > 0 else '少'} {abs(value)} 個百分點"
+    return "和基準相同" if not value else f"比基準{'多' if value > 0 else '少'} {abs(value)} 個百分點"
 
 
 @st.fragment(run_every=.4)
 def live_panel(watch, playing):
     shares = watch.live() if playing else None
-    said = "攝影機還沒開" if not playing else "沒看到臉，請坐到畫面中間" if shares is None else f"看起來是{emotion.LABELS[int(shares.argmax())]}"
+    said = "攝影機尚未開啟" if not playing else "目前沒有偵測到臉，請面向螢幕" if shares is None else f"目前分數最高：{emotion.LABELS[int(shares.argmax())]}"
     st.html(f'<p class="mood">{said}</p>{bars(shares)}')
     countdown(watch, playing)
 
@@ -78,7 +78,7 @@ def countdown(watch, playing):
     if until and playing:
         kept = watch.result(watch.part) if watch.part else None
         done, need = kept["seconds"] if kept else 0, until
-        st.progress(min(1.0, done / need), text=f"請保持，已記 {done:.0f} 秒，共 {need} 秒")
+        st.progress(min(1.0, done / need), text=f"請自然看著螢幕，已記錄 {done:.0f} 秒，共 {need} 秒")
         if done >= need:
             watch.stop()
             st.session_state.pop("until")
@@ -96,8 +96,8 @@ def move(count, step):
 
 def trial(watch, playing):
     if watch.result(USUAL) is None or st.session_state.get("until"):
-        st.html('<h2>先記下你平常的表情</h2><p>看著螢幕，臉放輕鬆就好。每個人平常的表情不一樣，之後看房的反應會和這個比。</p>')
-        st.button("開始記 5 秒", type="primary", disabled=not playing or "until" in st.session_state, on_click=record, args=(watch, USUAL, SECONDS))
+        st.html('<h2>先記錄 5 秒，作為比較基準</h2><p>請自然看著螢幕，不用刻意微笑。之後看房時的分數會和這段比較。</p>')
+        st.button("開始 5 秒記錄", type="primary", disabled=not playing or "until" in st.session_state, on_click=record, args=(watch, USUAL, SECONDS))
         return
     rooms = homes()
     home = rooms[st.session_state.setdefault("at", 0)]
@@ -109,19 +109,19 @@ def trial(watch, playing):
     with st.container(horizontal=True):
         st.button("上一間", on_click=move, args=(len(rooms), -1))
         st.button("下一間", type="primary", on_click=move, args=(len(rooms), 1))
-        st.button("重記平常表情", on_click=record, args=(watch, USUAL, SECONDS), disabled=not playing)
+        st.button("重新記錄基準", on_click=record, args=(watch, USUAL, SECONDS), disabled=not playing)
     seen = [(h, watch.result(h["id"])) for h in rooms if h["id"] != home["id"]]
     lines = "".join(f'<tr><td>{ui.e(h["where"])}</td><td>{r["seconds"]:.0f} 秒</td><td>{points(watch.change(h["id"], USUAL)[emotion.HAPPY])}</td></tr>' for h, r in seen if r and r["seconds"] >= 1)
     if lines:
-        st.html(f'<h3>看過的</h3><table class="seen"><tr><th>房源</th><th>看了多久</th><th>開心</th></tr>{lines}</table>')
+        st.html(f'<h3>已看過的房源</h3><table class="seen"><tr><th>房源</th><th>觀看時間</th><th>開心類別分數</th></tr>{lines}</table>')
 
 
 def agreed(start):
     """還沒同意就先問。start 是按鈕上的字。"""
     if st.session_state.get("agreed"):
         return True
-    st.html('<div class="ask"><p>接下來會用攝影機讀你的表情。</p><ul><li>畫面只在這台電腦上計算，不存照片和影片，也不上傳。</li><li>只算每種表情的平均比例，關掉這頁就清除。</li><li>隨時可以按「關閉攝影機」停止。</li>'
-            "<li>模型讀的是臉看起來的樣子，不代表你真正的心情。</li></ul></div>")
+    st.html('<div class="ask"><p>接下來會使用攝影機，示範表情模型的分類分數。</p><ul><li>影像由這台電腦處理，不保存照片或影片。</li><li>分數只在這一頁顯示，關閉後就會清除，不列入研究紀錄。</li><li>隨時可以按「關閉攝影機」停止。</li>'
+            "<li>模型依臉部外觀分類，不代表你的心情。</li></ul></div>")
     if st.button(start, type="primary"):
         st.session_state["agreed"] = True
         st.rerun()

@@ -18,11 +18,16 @@ OTHER = "#8a97a5"
 BLUES = [[0, "#f3f7fb"], [.5, "#8fb0d1"], [1, MAIN]]
 AROUND = [[0, "#c8742a"], [.5, "#f2f3f5"], [1, "#2b6cb0"]]
 SHORT = {"rent": None, "budget": "預算", "ping": "坪數", "seconds": "看多久", "save_rate": "收藏", "compares": "比較", "walk_m": "離捷運", "elevator": "電梯", "balcony": "陽台", "pet": "寵物"}
-ADVICE = {"低預算小坪數": "先推平價雅房和分租套房", "高預算大坪數": "先推坪數大的整層住家", "重視電梯陽台": "先推電梯、陽台齊全的房源", "不挑電梯陽台": "先推沒電梯但租金低的房源", "找可養寵物": "開可養寵物專區", "不養寵物": "不用強調寵物條件",
-          "離捷運遠也看": "先推離捷運遠但租金低的房源", "要離捷運近": "先推離捷運近的房源", "看得仔細": "把費用和條件寫完整", "看得快": "重點放在照片和租金", "常收藏比較": "提醒用比較功能", "少收藏比較": "先推少量、最符合條件的房源"}
-ACTIONS = {"高價值活躍顧客": "優先看到新上架的好房源", "忠誠顧客": "提供比較和費用試算", "潛力顧客": "推薦相近房源，增加收藏", "新進顧客": "帶他設定偏好、認識租補", "流失風險顧客": "告訴他收藏的房源降價了", "沉睡顧客": "先問是否已經租到，再決定要不要聯絡"}
+ADVICE = {"低預算小坪數": "可先試排租金較低的雅房和分租套房", "高預算大坪數": "可先試排坪數較大的整層住家", "重視電梯陽台": "可先試排有電梯和陽台的房源", "不挑電梯陽台": "可先試排無電梯、租金較低的房源", "找可養寵物": "可提供可養寵物的快速篩選", "不養寵物": "寵物條件不必放在最前面",
+          "離捷運遠也看": "可先試排離捷運較遠、租金較低的房源", "要離捷運近": "可先試排離捷運較近的房源", "看得仔細": "可完整列出費用和條件", "看得快": "可把照片和租金放在前面", "常收藏比較": "可提供房源比較的入口", "少收藏比較": "可先顯示少量、較符合條件的房源"}
+ACTIONS = {"高價值活躍顧客": "優先顯示新上架的房源", "忠誠顧客": "提供比較和費用試算", "潛力顧客": "推薦條件相近的房源", "新進顧客": "協助設定偏好、認識租補", "流失風險顧客": "提供收藏房源的降價資訊", "沉睡顧客": "可能已找到房，先確認是否仍有需求"}
+# 畫面上的說法。資料庫和分群報告裡的名稱不變，存過的分群結果才對得起來
+KIND_SAID = {"高價值活躍顧客": "近期活躍、預算 2 萬以上", "忠誠顧客": "近期活躍、預算未滿 2 萬", "潛力顧客": "近期來過、造訪較少", "新進顧客": "近 14 天首次造訪", "流失風險顧客": "14～29 天未造訪", "沉睡顧客": "30 天以上未造訪"}
+KIND_SHORT = {"高價值活躍顧客": "高預算", "忠誠顧客": "活躍", "潛力顧客": "少造訪", "新進顧客": "新使用者", "流失風險顧客": "14–29 天", "沉睡顧客": "30 天+"}
+GROUP_SAID = {"高預算大坪數": "預算和坪數較高", "低預算小坪數": "預算和坪數較低", "重視電梯陽台": "常看有電梯陽台", "不挑電梯陽台": "較少看電梯陽台", "找可養寵物": "常看可養寵物房源", "不養寵物": "較少看可養寵物房源", "離捷運遠也看": "常看離捷運較遠房源", "要離捷運近": "常看近捷運房源",
+              "看得仔細": "瀏覽時間較長", "看得快": "瀏覽時間較短", "常收藏比較": "較常收藏和比較", "少收藏比較": "較少收藏和比較"}
 ANY_AREA, ANY_RENT = "全部地區", "全部租金"
-BAND_COLORS = {"比行情高": "#a63d17", "和行情差不多": MAIN, "比行情低": "#1f6b45"}
+BAND_COLORS = {"高於預估範圍": "#a63d17", "在預估範圍內": MAIN, "低於預估範圍": "#1f6b45"}
 MOOD_COLORS = {HAPPY: (MAIN, "#fff"), SAME: ("#d5dfe9", INK), UNHAPPY: ("#dda27f", INK)}
 KEPT = ["bo_group_pick", "bo_source", "bo_period", "bo_area", "bo_rent", "bo_group"]       # 換頁後要記得的選擇。找房那邊也有叫 rent 的元件，所以加上 bo_ 分開
 
@@ -45,9 +50,14 @@ def report(source, clusters):
     return out if out["來源"] == source and out["計算時間"] == clusters["run_at"].iloc[0] else None
 
 
+def worded(name):
+    """分群名稱換成行為的描述，避免看起來像固定的個性。"""
+    return "、".join(GROUP_SAID.get(x, x) for x in name.split("、"))
+
+
 def looks(groups):
     """{群的編號: (短名稱, 顏色)}"""
-    return {n: (name, COLORS[i] if i < len(COLORS) else OTHER) for i, (n, name) in enumerate(insights.short_names(groups).items())}
+    return {n: (worded(name), COLORS[i] if i < len(COLORS) else OTHER) for i, (n, name) in enumerate(insights.short_names(groups).items())}
 
 
 # ---------- 畫面零件 ----------
@@ -61,7 +71,7 @@ def head(title, switch=True):
 
 
 def honest(source):
-    st.html('<p class="sim">模擬資料：房源是真的，人和操作是電腦產生的，只用來展示分析流程。</p>' if source == SIMULATED else '<p class="sim">真人資料：同意記錄的體驗者。人數少，只能當作初步觀察。</p>')
+    st.html('<p class="sim">模擬資料：房源來自真實刊登，使用者和操作由電腦產生，只用來展示分析流程。</p>' if source == SIMULATED else '<p class="sim">真人資料：同意參加研究的體驗者。人數較少，僅供初步觀察。</p>')
 
 
 def title(text, note=""):
@@ -131,7 +141,7 @@ def opened():
         return source, data
     if source == REAL:
         head("還沒有真人資料")
-        quiet("等體驗者同意並開始使用後，這裡會自動出現結果。現在可以先切到「模擬」。")
+        quiet("體驗者同意參加並開始使用後，這裡會顯示結果。目前可以先切換到「模擬」。")
     else:
         head("還沒有模擬資料")
         quiet("請先執行 uv run python -m rentwise.simulate，再執行 uv run python -m rentwise.segments。")
@@ -157,8 +167,8 @@ def kpis(now, before):
         return f'<div><dt>{name}</dt><dd><b>{value:,.0f}</b>{unit}</dd><p>{said}</p></div>'
     grow = lambda k: (now[k] / before[k] - 1) * 100 if before and before[k] else None
     rate = now["rate"] - before["rate"] if before and None not in (now["rate"], before["rate"]) else None
-    st.html('<dl class="kpis">' + one("使用人數", now["people"], " 人", grow("people")) + one("看過的房源", now["views"], " 次", grow("views")) + one("收藏", now["saves"], " 次", grow("saves"))
-            + one("收藏轉換率", now["rate"], "%", rate, " 個百分點") + "</dl>")
+    st.html('<dl class="kpis">' + one("不同使用者", now["people"], " 人", grow("people")) + one("開啟房源詳細頁", now["views"], " 次", grow("views")) + one("收藏", now["saves"], " 次", grow("saves"))
+            + one("看過房源者的收藏比例", now["rate"], "%", rate, " 個百分點") + "</dl>")
 
 
 def trend_chart(days):
@@ -180,24 +190,24 @@ def ring_chart(count, names):
 def progress_table(people):
     """真人每一位做到哪一步。"""
     def cell(count, full):
-        return f"<td>{count} 間</td>" if count >= full else f'<td class="no">{f"{count}／{full} 間" if count else "還沒做"}</td>'
+        return f"<td>{count} 間</td>" if count >= full else f'<td class="no">{f"{count}／{full} 間" if count else "未開始"}</td>'
     rows = ""
     for code, x in people.iterrows():
-        rated = f'<td>{x["rated"]} 間{"" if x["three"] else "，只比前兩種"}</td>' if x["done"] else cell(x["rated"], int(x["of"]) if x["rated"] and x["of"] else 9)
-        rows += f'<tr><td><b>{ui.e(code)}</b></td>{cell(x["homes"], segments.FEWEST_HOMES)}<td{"" if x["explored"] else ' class="no"'}>{"玩完" if x["explored"] else "還沒做"}</td>{cell(x["toured"], findings.TOURED)}<td>{"有" if x["camera"] else "沒開"}</td>{rated}</tr>'
-    title("每個人做到哪裡", "目標 5 到 15 位。沒開攝影機的人，只比前兩種推薦。")
-    st.html(f'<div class="wrap"><table class="grid"><tr><th>代號</th><th>自己找房</th><th>你有多懂租</th><th>看房模式</th><th>攝影機</th><th>推薦評分</th></tr>{rows}</table></div>')
+        rated = f'<td>{x["rated"]} 間{"" if x["three"] else "，只比較 A 和 B"}</td>' if x["done"] else cell(x["rated"], int(x["of"]) if x["rated"] and x["of"] else 9)
+        rows += f'<tr><td><b>{ui.e(code)}</b></td>{cell(x["homes"], segments.FEWEST_HOMES)}<td{"" if x["explored"] else ' class="no"'}>{"完成" if x["explored"] else "未完成"}</td>{cell(x["toured"], findings.TOURED)}<td>{"有紀錄" if x["camera"] else "無紀錄"}</td>{rated}</tr>'
+    title("每位體驗者的進度", "目標 20 位，至少 5 位。沒有足夠表情資料的人，只比較 A 和 B 兩種推薦。")
+    st.html(f'<div class="wrap"><table class="grid"><tr><th>代號</th><th>自由找房</th><th>你有多懂租</th><th>舊版看房研究</th><th>表情統計</th><th>推薦評分</th></tr>{rows}</table></div>')
 
 
 def overview():
     people = None
     if SOURCES[st.session_state["bo_source"]] == REAL and not (data := everyone())["users"].empty:
         people = findings.progress(data)
-        head(f"{len(people)} 位體驗者，{people['done'].sum()} 位完成三步")
+        head(f"{len(people)} 位體驗者，{people['done'].sum()} 位完成三個步驟")
         honest(REAL)
         progress_table(people)
         if data["events"].empty:
-            quiet("還沒有人開始找房。")
+            quiet("目前還沒有找房紀錄。")
             return
     got = opened()
     if not got:
@@ -209,7 +219,7 @@ def overview():
     total = insights.totals(now)
     period = "近 30 天" if st.session_state["bo_period"] == insights.RECENT else "全部期間"
     with top:
-        said = f"{period}有 {total['people']:,} 人使用" + (f"，{total['rate']:.0f}% 收藏過房源" if total["rate"] is not None else "")
+        said = f"{period}有 {total['people']:,} 位使用者" + (f"，看過房源的人有 {total['rate']:.0f}% 曾收藏" if total["rate"] is not None else "")
         if people is None:
             head(said)
         else:
@@ -223,13 +233,13 @@ def overview():
     users = now["user_id"].unique()
     left, right = st.columns([1.75, 1], gap="large")
     with left:
-        title("每天有多少人使用", f"{start:%Y/%m/%d} 到 {end:%Y/%m/%d}")
+        title("每天有多少位使用者", f"{start:%Y/%m/%d} 到 {end:%Y/%m/%d}，同一人當天只算一次")
         chart(trend_chart(insights.daily(now, start, end)), "trend")
     with right:
         clusters = data["customer_clusters"]
         count = clusters.loc[clusters["user_id"].isin(users), "cluster"].value_counts().sort_index()
         missing = len(users) - count.sum()
-        title("這些人是哪一群", f"另有 {missing:,} 人看過的房源太少，沒有分群" if missing and names else "")
+        title("使用者的行為分群", f"另有 {missing:,} 人的瀏覽紀錄不足，未納入分群" if missing and names else "")
         if names and len(count):
             chart(ring_chart(count, names), "ring")
             st.html('<ul class="ring">' + "".join(f'<li><i style="background:{names[i][1]}"></i>{ui.e(names[i][0])}<b>{v / count.sum() * 100:.0f}%</b></li>' for i, v in count.items()) + "</ul>")
@@ -237,19 +247,19 @@ def overview():
             quiet("還沒有分群結果。")
     one, two, three = st.columns(3, gap="large")
     with one:
-        title("最常看的行政區", "看過幾次")
+        title("最常瀏覽的行政區", "開啟詳細頁的次數")
         area = insights.areas(now, spot)
         if len(area):
-            chart(bars(area.index, area, [f"{v:,}" for v in area], [True] * len(area), "看過幾次："), "areas")
+            chart(bars(area.index, area, [f"{v:,}" for v in area], [True] * len(area), "瀏覽次數："), "areas")
         else:
-            quiet("沒有看過房源。")
+            quiet("目前沒有瀏覽紀錄。")
     with two:
         told = data["users"].loc[data["users"]["user_id"].isin(users), "budget"].dropna()
-        title("租金預算", "幾人" + (f"，另有 {len(users) - len(told):,} 人沒填" if len(told) < len(users) else ""))
+        title("月租預算", "人數" + (f"，另有 {len(users) - len(told):,} 人未填" if len(told) < len(users) else ""))
         count = insights.in_bands(told, insights.BUDGETS)
         chart(bars(count.index, count, [f"{v:,}" for v in count], [True] * len(count), "人數："), "budget")
     with three:
-        title("從看房到前往 591", "百分比是占看過房源的人")
+        title("各項操作人數", "百分比以看過房源的人計算。後一項只計入也做過前幾項的人，不代表操作的先後順序。")
         steps = insights.funnel(now)
         most = max(1, next(iter(steps.values())))
         st.html('<ol class="funnel">' + "".join(f'<li><span>{n}</span><b>{v:,} 人</b><em>{v / most * 100:.0f}%</em><i style="width:{v / most * 100:.1f}%"></i></li>' for n, v in steps.items()) + "</ol>")
@@ -260,7 +270,7 @@ def equipment_chart(rates, say="{:.1f}", unit="%"):
     fig = _figure(24 + 52 * len(rates), l=4, r=20, t=8, b=8)
     for name, (without, have) in rates.items():
         fig.add_scatter(x=[without, have], y=[name, name], mode="lines", line=dict(color=LIGHT, width=3), hoverinfo="skip")
-    for i, (color, which) in enumerate([("#8fa9c4", "沒有或沒寫"), (MAIN, "有")]):
+    for i, (color, which) in enumerate([("#8fa9c4", "沒有或未註明"), (MAIN, "有")]):
         other = [v[1 - i] for v in rates.values()]
         mine = [v[i] for v in rates.values()]
         fig.add_scatter(x=mine, y=list(rates), mode="markers+text", marker=dict(size=13, color=color), text=[say.format(v).replace("+0", "0") if v == 0 else say.format(v) for v in mine], textposition=["middle right" if a > b or a == b and i else "middle left" for a, b in zip(mine, other)],
@@ -282,42 +292,42 @@ def behaviour():
     now, _, _, _ = filters(data, spot, names)
     with top:
         if now.empty:
-            head("消費者行為")
+            head("瀏覽與收藏行為")
         else:
             seen, when = insights.pairs(now, spot), insights.hours(now)
             busiest = int(when.sum(axis=0).argmax()) * 2
             equipment = insights.by_equipment(seen)
             liked = [n for n, (without, have) in equipment.items() if have - without >= 1][:2]
-            head(f"{insights.between(busiest, busiest + 2)}最多人找房" + (f"，有{'、有'.join(liked)}的更常被收藏" if liked else ""))
+            head(f"{insights.between(busiest, busiest + 2)}造訪最多" + (f"，有{'、有'.join(liked)}的房源收藏率較高" if liked else ""))
     honest(source)
     if now.empty:
         quiet("這些條件下沒有使用紀錄，換個條件試試。")
         return
-    few = f"看過不到 {insights.FEWEST} 間，還算不出可靠的比例。"
+    few = f"瀏覽紀錄不到 {insights.FEWEST} 筆，暫時無法計算可靠的比例。"
     left, right = st.columns(2, gap="large")
     with left:
-        title("哪個租金區間最常被收藏", "看過的房源裡，有多少被收藏")
+        title("各租金區間的收藏率", "每人看過的每間房源算一筆，計算其中有收藏的比例")
         rates = insights.by_rent(seen)
         if rates:
             chart(bars(rates, rates.values(), [f"{v:.1f}%" for v in rates.values()], [v == max(rates.values()) for v in rates.values()], "收藏率"), "rents")
         else:
             quiet(few)
     with right:
-        title("有這項設備，收藏率差多少", "收藏率（%）")
+        title("有無設備的收藏率", "收藏率（%）。未註明的不代表沒有。")
         if equipment:
-            key([("沒有或沒寫", "#8fa9c4"), ("有", MAIN)])
+            key([("沒有或未註明", "#8fa9c4"), ("有", MAIN)])
             chart(equipment_chart(equipment), "equipment")
         else:
             quiet(few)
     left, right = st.columns([1.75, 1], gap="large")
     with left:
-        title("大家什麼時候找房", "顏色越深，造訪越多")
+        title("各時段的造訪次數", "依每次造訪的開始時間計算，顏色越深，次數越多")
         hours = [f"{2 * i}–{2 * i + 2}" for i in range(12)]
         fig = heat(when, hours, insights.WEEK, when, 300, tip="%{y} %{x} 點：%{z} 次造訪<extra></extra>", write=False)
         fig.update_xaxes(tickvals=hours[::2])
         chart(fig, "when")
     with right:
-        title("看過 AI 避雷的房源更常被收藏嗎", "收藏率。本來就喜歡的房源也比較會去查，所以這不代表是避雷造成的。")
+        title("看過 AI 避雷與收藏率", "原本就有興趣的房源也較可能被查看，所以不能說是避雷造成的。")
         looked, not_yet = insights.by_risk(seen)
         if None in (looked, not_yet):
             quiet(few)
@@ -331,7 +341,7 @@ def scatter_chart(clusters, names, weights):
     for n, (name, color) in names.items():
         part = shown[shown["cluster"] == n]
         fig.add_scatter(x=part["pc1"], y=part["pc2"], mode="markers", marker=dict(size=7, color=color, opacity=.6), hovertemplate=name + "<extra></extra>")
-    (left, right), (down, up) = [insights.ends({k: v[i] for k, v in weights.items()}) for i in (0, 1)]
+    (left, right), (down, up) = [map(worded, insights.ends({k: v[i] for k, v in weights.items()})) for i in (0, 1)]
     fig.update_xaxes(showticklabels=False, title_text=f"← {left}　　{right} →")
     fig.update_yaxes(showticklabels=False, title_text=f"← {down}　　{up} →")
     return fig
@@ -347,6 +357,12 @@ def tried_chart(tried, column, chosen):
     return fig
 
 
+def enough_people(data):
+    """看過夠多不同房源的有幾人。"""
+    seen = data["events"][data["events"]["action"] == "click"].groupby("user_id")["listing_id"].nunique()
+    return int((seen >= segments.FEWEST_HOMES).sum())
+
+
 def groups_page():
     got = opened()
     if not got:
@@ -356,17 +372,17 @@ def groups_page():
     if not kept:
         head("還沒有分群結果")
         honest(source)
-        quiet("請先執行 uv run python -m rentwise.segments。" if source == SIMULATED else f"看過至少 {segments.FEWEST_HOMES} 間房源的真人要滿 {segments.FEWEST_PEOPLE} 位，才分得出穩定的群。")
+        quiet("請先執行 uv run python -m rentwise.segments。" if source == SIMULATED else f"需要 {segments.FEWEST_PEOPLE} 位看過至少 {segments.FEWEST_HOMES} 間房源的真人，目前還缺 {max(0, segments.FEWEST_PEOPLE - enough_people(data))} 位。達到人數後，仍需檢查分群是否穩定。")
         return
     groups, names = kept["各群"], looks(kept["各群"])
-    head(f"{kept['人數']:,} 人依看房行為分成 {kept['群數']} 群")
+    head(f"{kept['人數']:,} 位使用者，依瀏覽與收藏紀錄分成 {kept['群數']} 群")
     honest(source)
     st.html('<div class="groups">' + "".join(
-        f'<div><h3><i style="background:{names[g["cluster"]][1]}"></i>{ui.e(names[g["cluster"]][0])}</h3><p class="big"><b>{g["人數"]:,}</b> 人<span>{g["人數"] / kept["人數"] * 100:.0f}%</span></p><p>預算平均 {g["平均"]["租金預算"]:,.0f} 元</p>'
+        f'<div><h3><i style="background:{names[g["cluster"]][1]}"></i>{ui.e(names[g["cluster"]][0])}</h3><p class="big"><b>{g["人數"]:,}</b> 人<span>{g["人數"] / kept["人數"] * 100:.0f}%</span></p><p>平均月租預算 {g["平均"]["租金預算"]:,.0f} 元</p>'
         f'<p>{ui.e(ADVICE[g["name"].split("、")[0]])}</p></div>' for g in groups) + "</div>")
     left, right = st.columns([1.75, 1], gap="large")
     with left:
-        title("每個點是一個人，靠近的人行為相似")
+        title("使用者行為分布", "每個點代表一位使用者。把多項行為投影成平面後，不同群可能重疊。")
         key(names.values())
         chart(scatter_chart(data["customer_clusters"], names, kept["PCA權重"]), "people")
     with right:
@@ -377,7 +393,7 @@ def groups_page():
         chart(tried_chart(tried, "組內平方和", kept["手肘法建議"]), "elbow")
         st.html(f'<h3 class="sub">輪廓係數：{"、".join(near)} 群裡，{kept["群數"]} 群最高</h3>')
         chart(tried_chart(tried, "輪廓係數", kept["群數"]), "outline")
-    title("各群和平均差多少", "藍色比平均高，橘色比平均低，單位是標準差")
+    title("各群與整體平均的差異", "藍色高於平均，橘色低於平均，單位是標準差")
     columns = {segments.FEATURES[c]: say for c, say in SHORT.items() if say}
     z = pd.DataFrame([g["和整體差幾個標準差"] for g in groups])[list(columns)].to_numpy()
     with st.container(key="wide_profile"):
@@ -391,35 +407,36 @@ def value_page():
     source, data = got
     scores = data["rfm_scores"]
     if scores.empty:
-        head("還沒有顧客價值分數")
+        head("還沒有找房活躍度資料")
         honest(source)
         quiet("請先執行 uv run python -m rentwise.segments" + (" --source real。" if source == REAL else "。"))
         return
     count = scores["segment"].value_counts().reindex(segments.SEGMENTS, fill_value=0)
-    head(f"{count['沉睡顧客'] / len(scores) * 100:.0f}% 的人 30 天以上沒來，{count['高價值活躍顧客']:,} 人是高價值活躍顧客")
+    head(f"找房活躍度與預算（改良版 RFM）")
     honest(source)
-    title("六類顧客", f"算到 {scores['as_of'].iloc[0].replace('-', '/')}。依多久沒來、近 30 天來幾天和租金預算分類；沒有成交紀錄，所以用預算代替消費金額。")
-    table(["顧客類型", "人數", "可以怎麼做"], [(n, f"{v:,}", v / count.max() * 100, ACTIONS[n]) for n, v in count.items()])
+    title(f"{count['沉睡顧客'] / len(scores) * 100:.0f}% 的人 30 天以上未造訪", f"計算至 {scores['as_of'].iloc[0].replace('-', '/')}。R 是距最近一次造訪的天數，F 是近 30 天的造訪天數，M 是月租預算，沒有實際消費金額。未再造訪，也可能是已找到房。")
+    table(["使用者類型", "人數", "可以嘗試的做法"], [(KIND_SAID[n], f"{v:,}", v / count.max() * 100, ACTIONS[n]) for n, v in count.items()])
     left, right = st.columns(2, gap="large")
     with left:
-        title("多久沒來 × 多常來", "左邊是最後一次造訪，上面是近 30 天來幾天")
+        title("最近造訪 × 造訪頻率", "左側是最近一次造訪，上方是近 30 天的造訪天數，格內是人數")
         z = insights.recency_table(scores)
         with st.container(key="wide_recency"):
             chart(heat(z, ["0 天", "1–2 天", "3–4 天", "5–7 天", "8 天以上"], ["0–2 天前", "3–6 天前", "7–13 天前", "14–29 天前", "30 天以上"], [[f"{v:,}" if v else "" for v in row] for row in z], 300, high=max(1, pd.Series(z.ravel()).nlargest(2).iloc[-1] * 1.2),
                        tip="%{y}來過，近 30 天來 %{x}：%{z} 人<extra></extra>"), "recency")
     with right:
-        title("哪一群最活躍", "每一群裡，六類顧客各占多少")
+        title("各行為分群的活躍度", "每一群裡，六種使用者類型的占比。活躍指近 30 天造訪 5 天以上；高預算指其中預算 2 萬元以上；14–29 天、30 天+ 是未造訪的天數。")
         names = group_names(source, data)
         if not names:
             quiet("還沒有分群結果。")
             return
         both = insights.crossing(data["customer_clusters"], scores, names)
         with st.container(key="wide_cross"):
-            chart(heat(both.to_numpy(), [s.removesuffix("顧客").removesuffix("活躍") for s in both.columns], list(both.index), [[f"{v:.0f}%" for v in row] for row in both.to_numpy()], 300), "cross")
+            chart(heat(both.to_numpy(), [KIND_SHORT[s] for s in both.columns], list(both.index), [[f"{v:.0f}%" for v in row] for row in both.to_numpy()], 300), "cross")
 
 
 def emotion_page():
-    head("看房時，表情和平常差多少", switch=False)
+    head("表情模型示範", switch=False)
+    st.html('<p class="sim">此頁不保存研究紀錄。要參加研究，請前往<a href="./?page=explore">你有多懂租？</a></p>')
     if not emotion.ready():
         quiet("還沒有表情模型，請先執行 uv run python -m rentwise.emotion。")
         return
@@ -428,7 +445,7 @@ def emotion_page():
     left, right = st.columns([1.75, 1], gap="large")
     with right:
         watch, playing = camera.camera()
-        st.html('<p class="note">畫面只在這台電腦計算，不存照片。這一頁只是示範，結果不會存；要留下紀錄，請從房源頁進看房模式。</p>')
+        st.html('<p class="note">影像由這台電腦處理，不保存照片或影片。數值是模型分類分數，不代表心情。</p>')
     with left:
         camera.trial(watch, playing)
 
@@ -436,7 +453,7 @@ def emotion_page():
 def few_people(name, what, need):
     """資料還不夠的頁面：說明缺什麼、之後會看到什麼。"""
     head(name, switch=False)
-    st.html(f'<div class="empty"><h2>還沒有足夠的資料</h2><p>{ui.e(need)}</p><h3>之後會看到</h3><ul>' + "".join(f"<li>{ui.e(x)}</li>" for x in what) + "</ul></div>")
+    st.html(f'<div class="empty"><h2>目前資料不足</h2><p>{ui.e(need)}</p><h3>資料足夠後會顯示</h3><ul>' + "".join(f"<li>{ui.e(x)}</li>" for x in what) + "</ul></div>")
 
 
 def slope_chart(lines):
@@ -449,8 +466,8 @@ def slope_chart(lines):
         place[k] = max((lines[k][-1] - 1) * height, low)
     over = max(0, max(place.values()) - 240)
     for name, values in lines.items():
-        fig.add_scatter(x=["照片", "租金", "行情"], y=values, mode="lines+markers", line=dict(color=BAND_COLORS[name], width=2.5), marker=dict(size=9), cliponaxis=False, hovertemplate=name + "，看%{x}後：%{y:.1f} 分<extra></extra>")
-        fig.add_annotation(x=1, xref="paper", y=values[-1], text=f"{name.replace('和行情', '')} {values[-1]:.1f}", showarrow=False, xanchor="left", xshift=10, yshift=place[name] - over - (values[-1] - 1) * height, font=dict(size=14, color=INK))
+        fig.add_scatter(x=["照片", "開價", "預估租金"], y=values, mode="lines+markers", line=dict(color=BAND_COLORS[name], width=2.5), marker=dict(size=9), cliponaxis=False, hovertemplate=name + "，看%{x}後：%{y:.1f} 分<extra></extra>")
+        fig.add_annotation(x=1, xref="paper", y=values[-1], text=f"{name.removesuffix('範圍')} {values[-1]:.1f}", showarrow=False, xanchor="left", xshift=10, yshift=place[name] - over - (values[-1] - 1) * height, font=dict(size=14, color=INK))
     fig.update_xaxes(range=[-.12, 2.05], tickfont=dict(size=14, color=SOFT))
     fig.update_yaxes(range=[.7, 5], tickvals=[1, 2, 3, 4, 5], ticksuffix=" 分", showgrid=True, gridcolor=LINE)
     return fig
@@ -471,36 +488,36 @@ def mood_homes_page():
     seen = findings.priced(data["experiments"])
     lines = findings.reveal(seen)
     if not lines:
-        few_people("表情與房源", ["知道租金和行情後，評分怎麼變", "採光、裝潢、陽台和電梯，哪一種讓人比較開心", "表情和自己給的評分一不一致"], f"每種價位至少要有 {findings.FEWEST} 次評分，現在共 {len(seen)} 次。表情不用模擬資料代替。")
+        few_people("舊版看房研究：不同房源條件下的表情分數", ["看到開價和預估租金後，評分如何變化", "不同採光、裝潢、陽台和電梯條件下的開心類別分數", "表情分數和本人評分的吻合比例"], f"每種價位至少需要 {findings.FEWEST} 次評分，目前共 {len(seen)} 次。這裡只計算舊版看房研究，不含「你有多懂租？」的回合，也不會用模擬資料代替。")
         return
     most, people = findings.biggest_change(lines), seen["user_id"].nunique()
-    head(f"{'租金' + most[0]}的房子，知道行情後評分{'掉' if most[1] < 0 else '升'}最多" if most else "知道價格後，評分沒什麼變", switch=False)
-    st.html(f'<p class="sim">真人資料：{people} 位體驗者、{len(seen)} 次看房。人數少，只能當作初步觀察。每個人都是先看照片再看價格，變化也可能是看久了造成的。</p>')
+    head(f"舊版看房研究：開價{most[0]}的房源，評分{'下降' if most[1] < 0 else '上升'}最多" if most else "舊版看房研究：看完價格後，評分變化不大", switch=False)
+    st.html(f'<p class="sim">真人資料：{people} 位體驗者、{len(seen)} 次看房，不含「你有多懂租？」的回合。人數較少，僅供初步觀察。每個人都先看照片再看價格，變化也可能來自觀看順序。</p>')
     felt = findings.with_moods(seen, data["emotion_logs"])
-    few = f"有表情的次數還不夠，現在 {len(felt)} 次。"
+    few = f"可用的表情資料不足，目前 {len(felt)} 次。"
     left, right = st.columns(2, gap="large")
     with left:
-        title("知道價格後，評分怎麼變", "平均評分，滿分 5 分")
+        title("看完價格後，評分如何變化", "平均評分，滿分 5 分")
         chart(slope_chart(lines), "reveal")
     with right:
-        title("哪種房間讓人比平常開心", "只看照片時，比自己平常多幾個百分點的開心")
+        title("不同條件下的開心類別分數", "只看照片時，和自己 5 秒基準相差的百分點，不代表因果關係")
         if looks := findings.by_look(felt):
-            key([("沒有或沒寫", "#8fa9c4"), ("有", MAIN)])
+            key([("沒有或未註明", "#8fa9c4"), ("有", MAIN)])
             chart(equipment_chart({k: tuple(round(x) + 0 for x in v) for k, v in looks.items()}, "{:+.0f}", " 個百分點"), "looks")
-            st.html('<p class="note">採光和新裝潢看刊登有沒有寫，不是我們判斷的。</p>')
+            st.html('<p class="note">採光和新裝潢依刊登文字判斷，未經實地確認。</p>')
         else:
             quiet(few)
     left, right = st.columns(2, gap="large")
     with left:
         if len(felt) >= findings.FEWEST:
             table, same, total = findings.agreement(felt)
-            title(f"表情和自己給的評分，{total} 次裡有 {same} 次一致", "數字是次數。表情只當參考，評分才是答案。")
+            title(f"表情分數和本人評分，{total} 次中有 {same} 次吻合", "依本研究的分類規則計算，不是模型準確率。格內是次數，結果以本人評分為準。")
             split_bars(table)
         else:
-            title("表情和自己給的評分一致嗎")
+            title("表情分數和本人評分的吻合比例")
             quiet(few)
     with right:
-        title("看照片時比較開心，之後比較想收藏嗎", "最後勾「想收藏」的比例。只能說一起出現，不能說是表情造成的。")
+        title("看照片時的表情分數與收藏意願", "最後勾選收藏的比例。兩者同時出現，不代表表情造成收藏。")
         if saves := findings.save_by_mood(felt):
             chart(bars(saves, saves.values(), [f"{v:.0f}%" for v in saves.values()], [True] * len(saves), "想收藏"), "saves")
         else:
@@ -512,7 +529,7 @@ def mood_homes_page():
 def lanes(tests, scores):
     """每種方式一列：每個人一個點，深色直線是平均。"""
     at, saves = lambda v: (v - 1) / 4 * 100, findings.arm_saves(tests)
-    out = '<div class="lane top2"><span>推薦方式</span><div class="scale"><span>1 分</span><span>3 分</span><span>5 分</span></div><span>平均評分</span><span>想收藏</span></div>'
+    out = '<div class="lane top2"><span>推薦方式</span><div class="scale"><span>1 分</span><span>3 分</span><span>5 分</span></div><span>平均評分</span><span>願意收藏</span></div>'
     for arm in scores:
         before, dots = {}, ""
         for code, v in scores[arm].items():             # 同分的人上下錯開，不會疊成一點
@@ -532,30 +549,30 @@ def trial_page():
     arms = findings.ARMS if tests["user_id"].nunique() >= findings.FEWEST or tests["user_id"].nunique() == two["user_id"].nunique() else ["A", "B"]
     tests = tests if len(arms) == 3 else two
     if tests.empty:
-        few_people("推薦實驗", ["只看條件、加上偏好和行為、再加上表情，哪一種評分比較高", "推薦的房源裡，有多少想收藏", "是不是先看到的比較吃香"], "要等體驗者評完推薦的房源。每個人都評同樣幾種方式，順序打散，也不會先說是哪一種。")
+        few_people("推薦評分比較", ["A 條件篩選、B 條件＋偏好與行為、C B＋照片階段表情的平均評分", "各種推薦中，願意收藏的比例", "觀看順序與平均評分"], "需要體驗者完成推薦房源的評分。每個人都評同樣幾種推薦，順序隨機，評分前不會說明是哪一種。")
         return
     scores = findings.arm_scores(tests)[arms]
     mean, people = scores.mean(), len(scores)
     gain = mean["B"] - mean["A"]
     if people < findings.FEWEST:
-        head(f"才 {people} 位評完，還不能下結論", switch=False)
+        head(f"目前只有 {people} 位完成評分，還看不出穩定差異", switch=False)
     else:
-        head("加上偏好和行為，和只看條件差不多" if abs(gain) < findings.CLOSE else f"加上偏好和行為後，評分比只看條件{compare_words(gain)}", switch=False)
+        head("加入偏好和行為後，平均評分和條件篩選相近" if abs(gain) < findings.CLOSE else f"加入偏好和行為後，平均評分比條件篩選{compare_words(gain)}", switch=False)
     others = two["user_id"].nunique() - people
-    st.html(f'<p class="sim">真人資料：{people} 位{"三種都" if len(arms) == 3 else "前兩種都"}評完。人數少，只能當作初步觀察。{f"另有 {others} 位沒有第三種，不算在內。" if others else ""}</p>')
+    st.html(f'<p class="sim">真人資料：{people} 位完成{"三種" if len(arms) == 3 else "A 和 B 兩種"}推薦的評分。人數較少，僅供初步觀察。{f"另有 {others} 位沒有 C 的評分，未列入這次比較，也不計為 0 分。" if others else ""}</p>')
     if len(arms) == 3 and people >= findings.FEWEST:
         gap, alike = mean["C"] - mean["B"], findings.shared(tests)
-        said = f"和不加表情的 {mean['B']:.1f} 分差不多" if abs(gap) < findings.CLOSE else f"比不加表情的 {mean['B']:.1f} 分{compare_words(gap)}"
-        st.html(f'<p>再加上表情，平均 {mean["C"]:.1f} 分，{said}{"，所以還不能說表情有幫助" if gap < findings.CLOSE else ""}。這兩種各選 {findings.PICKS} 間，{f"平均有 {alike:.1f} 間一樣" if alike else "沒有重複"}。</p>')
+        said = f"和 B 的 {mean['B']:.1f} 分相近" if abs(gap) < findings.CLOSE else f"比 B 的 {mean['B']:.1f} 分{compare_words(gap)}"
+        st.html(f'<p>加入表情資訊後，評分有差異嗎？C 平均 {mean["C"]:.1f} 分，{said}{"，目前看不出表情資訊帶來提升" if gap < findings.CLOSE else ""}。兩種各選 {findings.PICKS} 間，{f"平均有 {alike:.1f} 間相同" if alike else "沒有重複"}。</p>')
     lanes(tests, scores)
-    st.html('<p class="note">一個淡色點是一個人，深色直線是平均。</p>')
+    st.html('<p class="note">每個淡色點代表一位體驗者，深色直線是平均。</p>')
     left, right = st.columns(2, gap="large")
     with left:
-        title("每個人最喜歡哪一種", "同分時都算")
+        title("各種推薦獲得最高分的人數", "同分時分別計入，所以總數可能超過體驗人數")
         top = findings.favourites(scores)
-        chart(bars([NAMES[k][0] for k in arms], [top[k] for k in arms], [f"{top[k]} 人" for k in arms], [True] * len(arms), "最喜歡的有"), "top")
+        chart(bars([NAMES[k][0] for k in arms], [top[k] for k in arms], [f"{top[k]} 人" for k in arms], [True] * len(arms), "最高分："), "top")
     with right:
-        title("觀看順序與推薦評分的關係", "依看到的順序算平均評分。差很多的話，結果就不能直接相信。")
+        title("觀看順序與推薦評分的關係", "依觀看順序計算平均評分。如果差距較大，解讀推薦結果時需要考慮順序影響。")
         order = findings.by_position(tests)
         chart(bars(order, order.values(), [f"{v:.1f}" for v in order.values()], [True] * len(order), "平均"), "order")
 
@@ -571,21 +588,21 @@ def strategy_page():
     source = SOURCES[st.session_state["bo_source"]]
     data = records(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime if paths.MARKETING_DB.exists() else 0)
     kept = report(source, data["customer_clusters"])
-    head("選一群人，讓 AI 依數字給建議")
+    head("依族群資料提出找房服務改善建議")
     if not kept:
-        quiet(f"真人至少要 {segments.FEWEST_PEOPLE} 位才分得出穩定的群，所以沒有各群的建議。請切到「模擬」。" if source == REAL else "還沒有分群結果，請先執行 uv run python -m rentwise.segments。")
+        quiet(f"真人資料至少需要 {segments.FEWEST_PEOPLE} 位才會分群，目前沒有各群的建議。請切換到「模擬」。" if source == REAL else "還沒有分群結果，請先執行 uv run python -m rentwise.segments。")
         return
     honest(source)
     names, groups = insights.short_names(kept["各群"]), {g["cluster"]: g for g in kept["各群"]}
     if st.session_state.get("bo_group_pick") not in groups:
         st.session_state["bo_group_pick"] = min(groups)
-    chosen = st.pills("選一群人", list(groups), format_func=names.get, key="bo_group_pick", required=True, label_visibility="collapsed")
+    chosen = st.pills("選一群人", list(groups), format_func=lambda n: worded(names[n]), key="bo_group_pick", required=True, label_visibility="collapsed")
     name, group, total = names[chosen], groups[chosen], kept["人數"]
     left, right = st.columns([1, 1.7], gap="large")
     with left:
-        title(name)
-        st.html('<dl class="facts3">' + "".join(f"<div><dt>{k}</dt><dd>{ui.e(v)}</dd></div>" for k, v in strategy.facts(group, total).items()) + f'</dl><details><summary>看送給 Gemini 的內容</summary><pre>{ui.e(strategy.build_input(name, group, total))}</pre></details>'
-                '<p class="note">只送這些統計數字，沒有代號、個人紀錄或表情。</p>')
+        title(worded(name))
+        st.html('<dl class="facts3">' + "".join(f"<div><dt>{k}</dt><dd>{ui.e(v)}</dd></div>" for k, v in strategy.facts(group, total).items()) + f'</dl><details><summary>查看送給 Gemini 的內容</summary><pre>{ui.e(strategy.build_input(name, group, total))}</pre></details>'
+                f'<p class="note">只送出{"模擬資料的" if source == SIMULATED else ""}族群統計數字，不包含代號、個人紀錄或表情。</p>')
     with right, st.container(key="idea"):
         turn, idea, message = strategy.kept(name, group, total)
         spot = st.empty()
@@ -594,24 +611,24 @@ def strategy_page():
             """按了就問下一份，問到才換掉畫面。"""
             if not st.button(label, key="idea_make"):
                 return
-            with spot, st.spinner("Gemini 正在寫，約需 5～20 秒"):
+            with spot, st.spinner("Gemini 正在產生建議，約需 5～20 秒"):
                 new, problem = strategy.ask(name, group, total, turn + 1)
             if new is None:
                 st.warning(problem)
             else:
                 st.rerun()
         if idea is None:
-            st.html("<h2>還沒有這一群的建議</h2><p>按下後，會把這群人的統計數字送給 Google Gemini。</p>")
+            st.html("<h2>尚未產生這一群的建議</h2><p>點選後，會把這群人的統計數字傳送至 Google Gemini。</p>")
             make("產生建議")
             return
-        points = lambda items: "<ul>" + "".join(f"<li>{ui.e(x)}</li>" for x in items) + "</ul>" if items else '<p class="note">這一份寫的和數字對不上，沒有列出。</p>'
-        st.html((f"<blockquote>{ui.e(idea['copy'])}</blockquote>" if idea["copy"] else '<p class="note">這一份的文案和數字對不上，沒有列出。</p>') + f"<h2>這群人在意什麼</h2>{points(idea['wants'])}<h2>可以怎麼做</h2>{points(idea['actions'])}")
+        points = lambda items: "<ul>" + "".join(f"<li>{ui.e(x)}</li>" for x in items) + "</ul>" if items else '<p class="note">這份內容和統計數字不符，未顯示。</p>'
+        st.html((f"<blockquote>{ui.e(idea['copy'])}</blockquote>" if idea["copy"] else '<p class="note">這份文案和統計數字不符，未顯示。</p>') + f"<h2>AI 從數字看到的偏好</h2>{points(idea['wants'])}<h2>可以嘗試的做法</h2>{points(idea['actions'])}")
         with st.container(key="idea_acts", horizontal=True):
             if idea["copy"]:
                 _copy((paths.ROOT / "assets" / "copy" / "copy.js").stat().st_mtime)(key="copy", data={"text": idea["copy"]}, width="content")
             if turn < strategy.MOST:
                 make("換一份建議")
-        st.html(f'<p class="note">Gemini 依這群人的統計數字寫的，第 {turn} 份。{ui.e(message)}</p>')
+        st.html(f'<p class="note">由 Gemini 依{"模擬資料的" if source == SIMULATED else ""}統計數字產生，第 {turn} 份。這些是推測，需要再用真人回饋驗證。{ui.e(message)}</p>')
 
 
 def show(run, here, links):
@@ -639,8 +656,8 @@ def show(run, here, links):
     run()
 
 
-MENU = {"顧客分析": [(overview, "總覽", "overview"), (behaviour, "消費者行為", "behaviour"), (groups_page, "顧客分群", "groups"), (value_page, "顧客價值", "value")],
-        "真人體驗": [(emotion_page, "表情辨識", "emotion"), (mood_homes_page, "表情與房源", "mood"), (strategy_page, "行銷策略", "strategy"), (trial_page, "推薦實驗", "trial")]}
+MENU = {"使用者分析": [(overview, "總覽", "overview"), (behaviour, "消費者行為", "behaviour"), (groups_page, "顧客分群", "groups"), (value_page, "活躍度與預算", "value")],
+        "真人體驗": [(emotion_page, "表情辨識", "emotion"), (mood_homes_page, "舊版看房研究", "mood"), (strategy_page, "行銷策略", "strategy"), (trial_page, "推薦實驗", "trial")]}
 
 
 def pages(home):

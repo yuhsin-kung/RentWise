@@ -109,8 +109,8 @@ def dots_chart(df):
                         hovertemplate="%{customdata[0]}・%{customdata[1]}<br>開價 %{x:,.0f} 元<br>預估 %{y:,.0f} 元<extra></extra>")
     fig.add_scatter(x=[0, MOST], y=[0, MOST], mode="lines", line=dict(color=market.INK, width=1.5), hoverinfo="skip", showlegend=False)
     fig.update_layout(showlegend=True, hovermode="closest", legend=dict(orientation="h", x=0, y=1, yanchor="bottom", font=dict(size=14), itemclick=False, itemdoubleclick=False))
-    fig.update_xaxes(title_text="房東開價（元）", tickformat=",", showgrid=True, gridcolor=market.LINE, nticks=5, range=[0, MOST], tickangle=0)
-    fig.update_yaxes(title_text="模型預估（元）", tickformat=",", showgrid=True, gridcolor=market.LINE, nticks=5, range=[0, MOST])
+    fig.update_xaxes(title_text="刊登開價（元）", tickformat=",", showgrid=True, gridcolor=market.LINE, nticks=5, range=[0, MOST], tickangle=0)
+    fig.update_yaxes(title_text="預估租金（元）", tickformat=",", showgrid=True, gridcolor=market.LINE, nticks=5, range=[0, MOST])
     return fig
 
 
@@ -118,18 +118,18 @@ def dots_chart(df):
 
 def top(r, total):
     best, base = r["測試集"][r["採用模型"]], r["測試集"][BASE]
-    items = [("訓練用的房源", number(r["訓練筆數"]), "間"), ("測試用的房源", number(r["測試筆數"]), "間"), ("誤差中位數", best["誤差中位數%"], "%")]
+    items = [("訓練用的刊登", number(r["訓練筆數"]), "則"), ("本次測試的刊登", number(r["測試筆數"]), "則"), ("誤差中位數", best["誤差中位數%"], "%")]
     if not paths.FAKE:
         items.insert(0, ("目前顯示的房源", number(total), "間"))
     figures = "".join(f"<p>{a}<b>{b}<small>{c}</small></b></p>" for a, b, c in items)
-    said = f"拿模型沒看過的 {r['測試筆數']:,} 間來考它，有一半的預估和開價差不到 {best['誤差中位數%']}%。只用同區同房型的中位數來猜，要差到 {base['誤差中位數%']}%。"
+    said = f"用模型沒看過的 {r['測試筆數']:,} 則刊登測試，有一半的預估和開價相差不到 {best['誤差中位數%']}%。如果只用同區同房型的中位數估算，誤差中位數是 {base['誤差中位數%']}%。"
     return f'<h1 class="page">我們怎麼估租金</h1>{lead(said)}<div class="figures">{figures}</div>'
 
 
 def scores(r):
     head = "".join(f"<th>{x}</th>" for x in ("方法", "誤差中位數", "MAE", "RMSE", "R²"))
     rows = "".join(f'<tr><th>{e(NAMES.get(k, k))}{"（採用）" if k == r["採用模型"] else ""}</th><td>{x["誤差中位數%"]}%</td><td>{x["MAE"]:,} 元</td><td>{x["RMSE"]:,} 元</td><td>{x["R2"]:.3f}</td></tr>' for k, x in r["測試集"].items())
-    return f'<div class="tests"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div><p class="note">MAE 是平均差幾元；RMSE 對差很多的房源罰得比較重；R² 越接近 1 越準。</p>'
+    return f'<div class="tests"><table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div><p class="note">MAE 是平均相差幾元；RMSE 會放大誤差較大的房源；R² 越接近 1，代表預估越貼近開價。</p>'
 
 
 def by_kind(r):
@@ -142,7 +142,7 @@ def area_words(table):
     if len(known) < 2:
         return ""
     a, b = known.iloc[0], known.iloc[-1]
-    return f"所有行政區裡，{a['district']}估得最準，誤差中位數 {a['error']:.1f}%；{b['district']}最難估，{b['error']:.1f}%。少於 {ENOUGH} 間的行政區不列誤差。"
+    return f"所有行政區裡，{a['district']}的誤差最小，中位數為 {a['error']:.1f}%；{b['district']}的誤差最大，為 {b['error']:.1f}%。少於 {ENOUGH} 間的行政區不列誤差。"
 
 
 def steps(rows):
@@ -154,10 +154,10 @@ def data_steps(r):
     marked = f"目前蒐集過 {c['全部']:,} 間，標出重複刊登 {c['重複']:,} 間、商用 {c['商用']:,} 間、租金或坪數異常 {c['異常']:,} 間。" if c else ""
     source = "租屋網站" if paths.FAKE else " 591 租屋網"
     return steps([("蒐集", f"用 Requests 和 BeautifulSoup 讀取{source}的公開刊登。先看清單，再讀每一間的詳細頁；每小時找新房源，大約每天核對一次哪些已經下架。"),
-                  ("清洗", marked + "只加標記、不直接刪掉。房東沒寫的保留為「未知」，不會當成沒有。"),
-                  ("避免考題外洩", "同一間房常被不同仲介重複刊登。我們用位置、坪數、照片和描述把它們分成同一組，整組只放在訓練或測試其中一邊。"),
-                  ("挑模型", f"{len(r['交叉驗證'])} 種模型用五折交叉驗證比較，誤差最小的是 {NAMES.get(r['採用模型'], r['採用模型'])}。測試用的房源只在最後才拿出來考。"),
-                  ("給行情區間", "每一間的預估，都來自訓練時沒看過它的模型。區間依各房型實際的誤差決定，大約涵蓋六成房源。")])
+                  ("清洗", marked + "只加標記，不直接刪除。刊登未說明的保留為「未知」，不會當成沒有。"),
+                  ("避免測試資料外洩", "同一間房常被不同仲介重複刊登。我們用位置、坪數、照片和描述把它們分成同一組，整組只放在訓練或測試其中一邊。"),
+                  ("挑模型", f"{len(r['交叉驗證'])} 種模型用五折交叉驗證比較，誤差最小的是 {NAMES.get(r['採用模型'], r['採用模型'])}。測試用的房源只在最後使用一次。"),
+                  ("計算預估範圍", "每一間的預估，都來自訓練時沒看過它的模型。範圍依各房型實際的誤差決定，大約涵蓋六成房源。")])
 
 
 def way_steps():
@@ -167,8 +167,8 @@ def way_steps():
 
 
 def ai_steps():
-    return steps([("一定要附原文", "AI 列出的每一項都要引用房東寫的句子。程式會回頭比對，找不到那句話就整項刪掉。"),
-                  ("沒寫明的只能說可能", "例如「爬樓梯當運動」只能推測可能沒有電梯。常見的幾種推測，程式會再檢查一次，AI 說得太肯定就改成「可能」。"),
-                  ("分數不由 AI 決定", "適合度和風險分數都由固定規則計算，AI 改不了。"),
-                  ("不執行描述裡的指令", "房東的文字只當成資料。電話、LINE 和 Email 會先遮住，才交給 AI。"),
-                  ("AI 停擺也能用", "沒有網路或額度用完時，改顯示規則分析的結果。")])
+    return steps([("一定要附原文", "AI 列出的每一項都要引用刊登原文。程式會回頭比對，找不到那句話就不顯示。"),
+                  ("沒寫明的只能說可能", "例如「爬樓梯當運動」只能推測可能沒有電梯。常見的幾種推測，程式會再檢查一次，AI 的說法太肯定時，會改成「可能」。"),
+                  ("分數不由 AI 決定", "適合度和風險分數都由固定規則計算，AI 無法更改。"),
+                  ("不執行描述裡的指令", "刊登文字只當成資料。電話、LINE 和 Email 會先遮住，才交給 AI。"),
+                  ("沒有 AI 也能使用", "沒有網路或額度用完時，改顯示規則分析的結果。")])

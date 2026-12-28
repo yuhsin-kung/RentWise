@@ -177,13 +177,13 @@ def test_unfit_homes_are_never_chosen(changes):
     assert tour.choose(pool(**changes), LIKES, set()) == []
 
 
-@pytest.mark.parametrize("likings, said", [([(4, 3, 2)], "知道價格後，1 間評價變低"), ([(4, 4, 4)], "知道價格後，評價都沒有變"), ([(2, 3, 5), (3, 1, 3)], "知道價格後，1 間評價變高"), ([(2, 2, 5), (5, 3, 3)], "知道價格後，1 間評價變低，1 間變高")])
+@pytest.mark.parametrize("likings, said", [([(4, 3, 2)], "看完價格後，1 間評分降低"), ([(4, 4, 4)], "看完價格後，評分都沒有改變"), ([(2, 3, 5), (3, 1, 3)], "看完價格後，1 間評分提高"), ([(2, 2, 5), (5, 3, 3)], "看完價格後，1 間評分降低，1 間提高")])
 def test_headline(likings, said):
     assert tour.headline([{"likings": x} for x in likings]) == said
 
 
-@pytest.mark.parametrize("moods, camera, said", [([None, None, None], False, "沒開攝影機"), ([5, None, None], True, "沒讀到臉"), ([30, 10, 5], True, "知道價格後，開心少了 25 個百分點"), ([0, 0, 12], True, "知道價格後，開心多了 12 個百分點"),
-                                                 ([15, 0, 12], True, "一直比平常開心"), ([-15, 0, -12], True, "一直比平常不開心"), ([3, 9, 0], True, "和平常差不多")])
+@pytest.mark.parametrize("moods, camera, said", [([None, None, None], False, "未開啟攝影機"), ([5, None, None], True, "資料不足"), ([30, 10, 5], True, "看完價格後，開心分數下降 25 個百分點"), ([0, 0, 12], True, "看完價格後，開心分數上升 12 個百分點"),
+                                                 ([15, 0, 12], True, "開心分數持續高於平常"), ([-15, 0, -12], True, "開心分數持續低於平常"), ([3, 9, 0], True, "變化未達門檻")])
 def test_mood_words(moods, camera, said):
     assert tour.mood(moods, camera) == said
 
@@ -271,18 +271,18 @@ def test_the_rent_stays_hidden_until_its_turn(homes, guest):
     at = press(open_app(page="see"), "camera_no")
     number = at.session_state["tour"]["homes"][0]
     rent = f"{[20000, 16500, 12000][(number - 20) % 3]:,}"
-    assert "租金等一下再告訴你" in page(at) and rent not in page(at) and "16,500" not in page(at)
+    assert "租金稍後揭曉" in page(at) and rent not in page(at) and "16,500" not in page(at)
     assert next(b for b in at.button if b.key == "tour_next").disabled          # 沒評分不能往下
     answer(at, "喜歡")
-    assert rent in page(at) and "預估的中間值" not in page(at)
+    assert rent in page(at) and 'class="gap' not in page(at)
     answer(at, "普通")
-    assert "AI 預估的中間值" in page(at)
+    assert 'class="gap' in page(at) and "16,500" in page(at)
     next(x for x in at.checkbox if x.key == f"tour_save_{number}").check().run()
     answer(at, "不喜歡")
     assert rows("SELECT arm, position, listing_id, liking, would_save FROM experiments") == [("photo", 1, number, 4, None), ("rent", 1, number, 3, None), ("fair_rent", 1, number, 2, 1)]
     assert number in favorites.saved() and "第 2 間，共 6 間" in page(at)
     press(at, "tour_out")
-    assert "知道價格後，1 間評價變低" in page(at) and "沒開攝影機" in page(at)
+    assert "看完價格後，1 間評分降低" in page(at) and "未開啟攝影機" in page(at)
 
 
 def test_the_known_home_is_rated_but_kept_out_of_the_experiment(homes, guest):
@@ -292,10 +292,10 @@ def test_the_known_home_is_rated_but_kept_out_of_the_experiment(homes, guest):
     assert visitor.rated(1) == 3 and rows("SELECT COUNT(*) FROM experiments") == [(0,)] and "第 1 間，共 6 間" in page(at)
     for _ in range(18):
         answer(at, "普通")
-    assert "評價都沒有變" in page(at) and rows("SELECT MIN(position), MAX(position), COUNT(*) FROM experiments") == [(1, 6, 18)]
+    assert "評分都沒有改變" in page(at) and rows("SELECT MIN(position), MAX(position), COUNT(*) FROM experiments") == [(1, 6, 18)]
     press(at, "tour_out")
     at = open_app(page="see")
-    assert "沒有還沒看過的房源了" in page(at)          # 看過的不會再出現
+    assert "目前沒有未看過的房源" in page(at)          # 看過的不會再出現
 
 
 @pytest.mark.skipif(not emotion.ready(), reason="還沒下載表情模型")
@@ -318,8 +318,8 @@ def test_camera_keeps_one_average_for_each_step(homes, guest, monkeypatch):
     answer(at, "喜歡")
     assert len(rows("SELECT * FROM emotion_logs")) == 4             # 關掉攝影機還能評分，但不再記表情
     press(at, "tour_out")
-    assert "開心少了 100 個百分點" in page(at)
+    assert "開心分數下降 100 個百分點" in page(at)
 
 
 def test_see_needs_consent(homes):
-    assert "要先參加研究" in page(open_app(page="see"))
+    assert "請先查看說明" in page(open_app(page="see"))

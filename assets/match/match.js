@@ -35,10 +35,10 @@ function build(root) {
 <div class="by" role="group" aria-label="用什麼找"><button type="button" data-by="school">學校</button><button type="button" data-by="stop">捷運站</button></div>
 <div class="lines" role="group" aria-label="路線"></div><input type="search" aria-label="找其他學校" placeholder="找其他學校" autocomplete="off"><div class="places"></div>
 <div class="foot"><button type="button" class="plain" data-go="skip">先不選</button><button type="button" class="next" data-go="2">下一題</button></div></div></section>
-<section class="step" data-step="2" hidden><div class="bird"></div><div class="box"><p class="small">第 2 題，共 3 題</p><h1>每個月最多能花多少？</h1><p class="big"><span></span> <small>元</small></p>
-<input type="range" class="budget" aria-label="每月住房總預算"><p class="small">每月住房總預算，包含房租、管理費、水電、瓦斯和網路</p><p class="many" aria-live="polite"></p>
+<section class="step" data-step="2" hidden><div class="bird"></div><div class="box"><p class="small">第 2 題，共 3 題</p><h1>每月住房總預算是多少？</h1><p class="big"><span></span> <small>元</small></p>
+<input type="range" class="budget" aria-label="每月住房總預算"><p class="small">包含房租、管理費、水電、瓦斯和網路，和只計算房租的「月租上限」不同</p><p class="many" aria-live="polite"></p>
 <div class="foot"><button type="button" class="plain" data-go="1">上一題</button><button type="button" class="next" data-go="3">下一題</button></div></div></section>
-<section class="result" data-step="3" hidden><div class="panel"><p class="small">第 3 題，共 3 題</p><h2>你最在意什麼？</h2><div class="modes" role="group" aria-label="快速選擇"></div><p class="small state" aria-live="polite"></p>
+<section class="result" data-step="3" hidden><div class="panel"><p class="small">第 3 題，共 3 題</p><h2>調整你在意的條件</h2><div class="modes" role="group" aria-label="快速選擇"></div><p class="small state" aria-live="polite"></p>
 ${NAMES.map((x, i) => `<div class="weight"><label for="weight${i}"><span>${x}</span><i>自動</i><b></b></label><input type="range" id="weight${i}" min="0" max="100" step="${STEP}"></div>`).join("")}
 <button type="button" class="plain again">重新分配</button>
 <div class="purse"><label for="purse"><span>每月住房總預算</span><b></b></label><input type="range" id="purse"></div>
@@ -110,7 +110,7 @@ function draw(root, my) {
 /* 學校和捷運站分開選：學校先列常用的，其他用搜尋；捷運站先選路線，再點車站 */
 function places(root, my) {
   const { data: d } = my, stop = my.by === "stop", find = root.querySelector("[type=search]"), plain = (x) => x.replace(/臺/g, "台").toLowerCase();
-  root.querySelector(".ask").textContent = stop ? "要離哪一站近？" : "你在哪裡上學？";
+  root.querySelector(".ask").textContent = stop ? "要離哪一站近？" : "你要通勤到哪一所學校？";
   root.querySelectorAll("[data-by]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.by === my.by));
   root.querySelector(".lines").hidden = !stop;
   find.hidden = stop;
@@ -128,7 +128,7 @@ function places(root, my) {
   }
   const box = root.querySelector(".places");
   box.classList.toggle("stops", stop);
-  box.innerHTML = names.map((x) => `<button type="button" data-place="${safe(x)}" aria-pressed="${x === my.place}">${safe(name(x))}</button>`).join("") || "<p>找不到，試試學校簡稱。</p>";
+  box.innerHTML = names.map((x) => `<button type="button" data-place="${safe(x)}" aria-pressed="${x === my.place}">${safe(name(x))}</button>`).join("") || "<p>找不到這所學校，可以改用簡稱搜尋。</p>";
   root.querySelector('[data-step="1"] .next').disabled = !my.place;
 }
 
@@ -138,7 +138,7 @@ function budget(root, my) {
   fill(r);
   root.querySelector(".big span").textContent = money(my.budget);
   const ready = my.data.place === my.place, n = my.data.counts[(my.budget - low) / step];
-  root.querySelector(".many").textContent = ready ? `${my.place ? `到${my.data.short} ${my.data.within} 分鐘內，` : ""}有 ${money(n)} 間。` : "正在算有幾間…";
+  root.querySelector(".many").textContent = ready ? `${my.place ? `到${my.data.short} ${my.data.within} 分鐘內，` : ""}有 ${money(n)} 間符合。` : "正在計算符合的房源…";
 }
 
 function purse(root, my) {
@@ -152,8 +152,8 @@ function weights(root, my) {
   const now = my.weights.join(), mode = [-1, 0, 1, 2, 3, 4].find((i) => (i < 0 ? DEFAULT : favor(i)).join() === now);
   root.querySelector(".modes").innerHTML = [["均衡", -1], ["省錢", 0], [my.place ? "通勤近" : "捷運近", 1], ["空間大", 2], ["設備齊", 3], ["少踩雷", 4]].map(([x, i]) => `<button type="button" data-mode="${i}" aria-pressed="${i === mode}">${x}</button>`).join("");
   const left = 100 - sum(my.weights), auto = my.weights.filter((_, k) => !my.set.includes(k)), some = my.set.length > 0;
-  root.querySelector(".state").textContent = left ? `還有 ${left}% 沒分配，可以加到任何一項。` : my.full ? "100% 分完了。想再加，先把別項調低。"
-    : !some ? "先拉你最在意的那一項，其他的會自動分配。" : auto.length ? `拉過的不會再變，剩下的 ${sum(auto)}% 先自動分配。` : "100% 剛好分完。";
+  root.querySelector(".state").textContent = left ? `還有 ${left}% 未分配，可以加到任何一項。` : my.full ? "已分配 100%。想增加這項，請先調低其他項目。"
+    : !some ? "越往右，對排序的影響越大。" : auto.length ? `調整過的項目會保留，其餘 ${sum(auto)}% 自動分配。` : "已分配 100%。";
   root.querySelector(".again").hidden = !some;
   root.querySelectorAll(".weight").forEach((x, i) => {
     const r = x.querySelector("input");
@@ -168,11 +168,11 @@ function weights(root, my) {
 function list(root, my) {
   const box = root.querySelector(".list"), out = box.querySelector(".ranks"), d = my.data, ready = same(my);
   box.classList.toggle("busy", !ready);
-  if (!ready) { box.querySelector("h2").textContent = "正在幫你挑…"; box.querySelector(".tally").textContent = ""; return; }
+  if (!ready) { box.querySelector("h2").textContent = "正在更新推薦…"; box.querySelector(".tally").textContent = ""; return; }
   const old = {}, top = rank(d.homes, my.weights);
   out.querySelectorAll("li").forEach((x) => (old[x.dataset.id] = x.getBoundingClientRect().top));
-  box.querySelector("h2").textContent = top.length ? `最適合你的 ${top.length} 間` : "沒有符合的房源";
-  box.querySelector(".tally").textContent = `${my.place ? `到${d.short} ${d.within} 分鐘內，` : ""}每月${d.aid ? "扣掉租補後 " : " "}${money(d.budget)} 元以內，共 ${money(d.total)} 間。`;
+  box.querySelector("h2").textContent = top.length ? `依目前條件排序的前 ${top.length} 間` : "沒有符合的房源";
+  box.querySelector(".tally").textContent = `${my.place ? `到${d.short} ${d.within} 分鐘內，` : ""}每月${d.aid ? "扣掉租補後 " : " "}${money(d.budget)} 元以內，共 ${money(d.total)} 間。適合度用來比較這批房源，不代表你會喜歡的機率。`;
   out.innerHTML = top.length ? `<ol>${top.map((x, i) => item(x, i, my)).join("")}</ol>` : `<div class="nobody"><p>${safe(d.none)}</p><button type="button" class="next" data-go="2">改總預算</button></div>`;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   out.querySelectorAll("li").forEach((x) => {        // 名次變了就滑過去
@@ -186,7 +186,7 @@ function item({ h, total }, i, my) {
   const href = `?${my.data.query}&w=${my.weights.join("-")}${my.set.length ? `&set=${my.set.join("-")}` : ""}&id=${h.id}`;
   return `<li data-id="${h.id}"><button class="heart" type="button" data-act="save:${h.id}" aria-pressed="${my.data.saved.includes(h.id)}" aria-label="收藏這間"></button>
 <a class="one" href="${safe(href)}"><div class="pic"><img src="${safe(h.photo)}" alt="" loading="lazy"><i>${i + 1}</i></div><div class="about"><p class="cost"><b>${money(h.rent)}</b> 元／月</p>
-<p class="why">${safe(h.why)}</p><p class="what">${safe(h.what)}</p>${h.tags}${h.miss ? `<p class="miss">要取捨：${safe(h.miss)}</p>` : ""}</div><p class="score">適合度<b>${total}</b></p></a>
-<button type="button" class="how" data-how="${h.id}" aria-expanded="${on}">${on ? "收起" : "怎麼算"}</button>
+<p class="why">${safe(h.why)}</p><p class="what">${safe(h.what)}</p>${h.tags}${h.miss ? `<p class="miss">需要留意：${safe(h.miss)}</p>` : ""}</div><p class="score">適合度<b>${total}</b></p></a>
+<button type="button" class="how" data-how="${h.id}" aria-expanded="${on}">${on ? "收起" : "查看評分明細"}</button>
 ${on ? `<div class="sum">${names.map((x, k) => `<span>${x}</span><span>${my.weights[k]}%</span><i style="--at:${h.scores[k]}%"></i><b>${h.scores[k]} 分</b>`).join("")}</div>` : ""}</li>`;
 }

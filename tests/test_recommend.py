@@ -82,7 +82,7 @@ def test_school_kind_and_subsidy_all_narrow_the_list(df, bands):
 
 def test_nothing_fits_says_how_much_is_needed(df, bands):
     out, scores = quiz.prepare(df, bands, "", 3000, [])
-    assert out["homes"] == [] and scores is None and "每月最少約" in out["none"]
+    assert out["homes"] == [] and scores is None and "每月總支出最少約" in out["none"]
 
 
 @pytest.mark.parametrize("text", [None, "", "35-25-15-10", "35-25-15-10-16", "33-27-15-10-15", "-5-55-25-10-15", "a-b-c-d-e", "³⁵-25-15-10-15"])

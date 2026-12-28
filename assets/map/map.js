@@ -1,7 +1,7 @@
 /* 找房地圖：每一間的租金，加上捷運站和搜尋範圍。資料全部來自 data，文字都用 textContent 放進去。 */
 const TILES = "https://wmts.nlsc.gov.tw/wmts/EMAP01/default/GoogleMapsCompatible/{z}/{y}/{x}";
 const CREDIT = '底圖 <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">內政部國土測繪中心</a>，區界 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-const TONES = [["", ""], ["low", "，比行情低"], ["over", "，高於行情"], ["unknown", "，無法比較行情"]];
+const TONES = [["", ""], ["low", "，低於預估範圍"], ["over", "，高於預估範圍"], ["unknown", "，資料不足"]];
 const WIDE = 92, HIGH = 30;          // 租金標籤的大小
 const NAMED = 13.25;                 // 放大到幾級才標捷運站；再小就擠到寫不下站名，只剩看不懂的方塊
 const HOME = [25.045, 121.525];

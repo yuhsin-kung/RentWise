@@ -65,16 +65,16 @@ def close_likes():
 def preferences(areas):
     """areas：行政區，房源多的在前。"""
     now, name = visitor.likes(), lambda options, value: next((k for k, v in options.items() if v == value and v is not None), None)
-    st.html("<p>五題都可以不填，之後也能改。</p>")
-    identity = st.pills("你是", IDENTITIES, default=now["identity"], key="my_identity")
+    st.html("<p>下列資料可略過，之後可在「我的紀錄」修改。</p>")
+    identity = st.pills("目前的租屋情境（選填）", IDENTITIES, default=now["identity"], key="my_identity")
     budget = st.pills("月租上限，只計算房租", list(BUDGETS), default=name(BUDGETS, now["budget"]), key="my_budget")
     first = areas[:POPULAR]
-    near = st.pills("想住哪一區，可以選好幾個", first, selection_mode="multi", default=[x for x in now["districts"] if x in first], key="my_areas")
+    near = st.pills("想住的地區（可複選）", first, selection_mode="multi", default=[x for x in now["districts"] if x in first], key="my_areas")
     others = st.multiselect("其他行政區", areas[POPULAR:], default=[x for x in now["districts"] if x in areas[POPULAR:]], key="my_other_areas", placeholder="輸入行政區")
-    walk = st.pills("走到捷運站", list(WALKS), default=name(WALKS, now["max_walk_m"] and round(now["max_walk_m"] / SPEED)), key="my_walk")
-    needs = st.pills("一定要有，可以選好幾個", list(NEEDS), selection_mode="multi", default=[x for x in now["needs"] if x in NEEDS], key="my_needs")
+    walk = st.pills("步行到捷運站", list(WALKS), default=name(WALKS, now["max_walk_m"] and round(now["max_walk_m"] / SPEED)), key="my_walk")
+    needs = st.pills("必要設備（可複選）", list(NEEDS), selection_mode="multi", default=[x for x in now["needs"] if x in NEEDS], key="my_needs")
     skip, save = st.columns(2)
-    if skip.button("跳過", key="likes_skip", width="stretch"):
+    if skip.button("略過", key="likes_skip", width="stretch"):
         close_likes()
         st.rerun()
     if save.button("儲存", key="likes_save", width="stretch"):
@@ -156,7 +156,7 @@ def rating(f):
 def invite(f):
     """房源頁的看房模式入口。"""
     if visitor.on():
-        st.html(f'<div class="invite"><div><h2>用看房模式，專心看照片</h2><p>一次看一間，看完再告訴你租金和行情。可以開攝影機，也可以不開。</p></div><a class="go" href="?page=see&amp;from={int(f["id"])}">開始看房模式</a></div>')
+        st.html(f'<div class="invite"><div><h2>分階段看房研究（舊版）</h2><p>分開看照片、開價和預估租金，各評一次，可以不開攝影機。新版挑戰請到「你有多懂租？」。</p></div><a class="go" href="?page=see&amp;from={int(f["id"])}">開始體驗</a></div>')
 
 
 def line():
@@ -173,13 +173,13 @@ def line():
 
 # ---------- 我的紀錄 ----------
 
-@st.dialog("要刪除你的資料嗎？")
+@st.dialog("確定刪除研究紀錄和收藏嗎？")
 def confirm_forget():
-    st.html(f"<p>代號 {visitor.who()} 的研究紀錄、表情統計和收藏會全部刪除，刪除後將無法復原。</p>")
+    st.html(f"<p>代號 {visitor.who()} 的研究紀錄、表情統計和收藏會全部刪除，刪除後無法復原。</p>")
     no, yes = st.columns(2)
     if no.button("取消", key="forget_no", width="stretch"):
         st.rerun()
-    if yes.button("確認刪除", key="forget_yes", width="stretch"):
+    if yes.button("確認刪除紀錄與收藏", key="forget_yes", width="stretch"):
         visitor.forget()
         fresh()
         st.rerun()
@@ -208,7 +208,7 @@ def change_person():
 
 def told(now):
     """偏好寫成一句話。"""
-    parts = [now["identity"], f"{now['budget']:,} 元以內" if now["budget"] else None, "、".join(now["districts"]), f"走路 {round(now['max_walk_m'] / SPEED)} 分鐘內到捷運" if now["max_walk_m"] else None, "、".join(now["needs"])]
+    parts = [now["identity"], f"{now['budget']:,} 元以內" if now["budget"] else None, "、".join(now["districts"]), f"步行 {round(now['max_walk_m'] / SPEED)} 分鐘內到捷運" if now["max_walk_m"] else None, "、".join(now["needs"])]
     return "，".join(x for x in parts if x) or "還沒填"
 
 
@@ -238,6 +238,6 @@ def mine():
                 option("暫停記錄", "先前的紀錄會保留，暫停期間不新增研究紀錄", "暫停記錄", "stop", on_click=visitor.pause)
             else:
                 option("已暫停記錄", "可以隨時恢復，先前的紀錄仍會保留", "繼續記錄", "again", on_click=visitor.resume)
-            option("換下一位體驗", "給下一個人新的代號，收藏也會分開", "換人", "swap", on_click=change_person)
-            if option("刪除我的資料", f"刪除 {code} 的研究紀錄和收藏，刪除後將無法復原", "刪除", "forget"):
+            option("換下一位體驗", "保留目前代號的紀錄與收藏，下一位同意後會取得新代號。同一台電腦請一次只由一位體驗", "換下一位", "swap", on_click=change_person)
+            if option("刪除研究紀錄和收藏", f"刪除 {code} 的研究紀錄和收藏，刪除後將無法復原", "刪除", "forget"):
                 confirm_forget()

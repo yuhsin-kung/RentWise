@@ -21,7 +21,7 @@ NEAREST, FARTHEST, STEP = .5, 5.0, .5      # 搜尋半徑可以拉的範圍（�
 NEAR = 1.5              # 一打開先看幾公里內的
 WALKABLE = 2            # 超過幾公里就不說走路多久
 LISTED = 30             # 旁邊最多列出幾間
-UNKNOWN = 3             # 顏色：無法比較行情
+UNKNOWN = 3             # 顏色：無法比較預估租金
 
 
 def shapes():
@@ -29,7 +29,7 @@ def shapes():
 
 
 def points(found):
-    """房源：[編號, 緯度, 經度, 租金, 顏色]。顏色 0 在行情內、1 比行情低、2 高於行情、3 無法比較。沒有座標的不畫。"""
+    """房源：[編號, 緯度, 經度, 租金, 顏色]。顏色 0 在預估範圍內、1 比預估範圍低、2 高於預估範圍、3 無法比較。沒有座標的不畫。"""
     here = found.dropna(subset=["lat", "lng"])
     unknown = here["predicted_rent"].isna() | (here["social_housing"] == CONFIRMED) | here["after_subsidy"]
     tone = (here["below_market"].astype(int) + here["above_market"].astype(int) * 2).mask(unknown, UNKNOWN)
@@ -98,6 +98,6 @@ def show_home(marks):
 
 
 def explain(place, missing):
-    text = "範圍是直線距離，走路和騎車時間是估算的。" if place else ""
-    text += "顏色是和條件相近的房源比較。位置依刊登資訊標示，實際地址可能略有不同。"
+    text = "搜尋半徑是直線距離，不等於實際步行距離；步行與車程時間為估算。" if place else ""
+    text += "顏色代表開價和預估範圍的比較結果。位置依刊登資訊標示，實際地址可能略有不同。"
     return text + (f"另有 {missing:,} 間房源缺少座標或位置可能標錯，未顯示在地圖上。" if missing else "")
