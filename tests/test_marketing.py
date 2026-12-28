@@ -122,21 +122,29 @@ def test_too_few_people_are_not_clustered(made, homes, db):
         segments.run(db, homes)
 
 
-@pytest.mark.parametrize("last, visits, budget, first, score, segment", [
-    (0, 8, 30000, 40, (5, 5, 5), "高價值活躍顧客"), (2, 5, 20000, 40, (5, 4, 4), "高價值活躍顧客"), (3, 5, 19999, 40, (4, 4, 3), "忠誠顧客"),
-    (7, 4, 15000, 40, (3, 3, 3), "潛力顧客"), (13, 1, 10000, 13, (3, 2, 2), "新進顧客"), (13, 2, 10000, 14, (3, 2, 2), "潛力顧客"),
-    (14, 2, 9999, 40, (2, 2, 1), "流失風險顧客"), (29, 1, 9999, 40, (2, 2, 1), "流失風險顧客"), (30, 0, 50000, 40, (1, 1, 5), "沉睡顧客")])
-def test_rfm_edges(last, visits, budget, first, score, segment):
-    ago = sorted({first, *range(last, last + visits)} if visits else {first, last})
-    sessions = pd.DataFrame({"user_id": "A", "started_at": [f"{END - pd.Timedelta(days=d)}T23:30:00" for d in ago for _ in range(2)]})     # 一天來兩次只算一天
-    got = segments.rfm(pd.DataFrame({"user_id": ["A"], "budget": [budget]}), sessions, events_of([]), END).loc["A"]
+@pytest.mark.parametrize("last, visits, budget, score, segment", [
+    (0, 8, 30000, (5, 5, 5), "近期常看房"), (2, 5, 9999, (5, 4, 1), "近期常看房"), (6, 5, 19999, (4, 4, 3), "近期常看房"), (6, 4, 50000, (4, 3, 5), "近期偶爾看房"),
+    (0, 1, 15000, (5, 2, 3), "近期偶爾看房"), (7, 8, 20000, (3, 5, 4), "一週以上未看房"), (13, 1, 10000, (3, 2, 2), "一週以上未看房"),
+    (14, 9, 30000, (2, 5, 5), "兩週以上未看房"), (29, 1, 9999, (2, 2, 1), "兩週以上未看房"), (30, 0, 50000, (1, 1, 5), "30 天以上未看房")])
+def test_rfm_edges(last, visits, budget, score, segment):
+    """類型只看 R 和 F，預算再高也不會改變。"""
+    ago = range(last, last + max(visits, 1))
+    events = pd.DataFrame([{"user_id": "A", "at": f"{END - pd.Timedelta(days=d)}T{h}:30:00", "action": "view", "listing_id": 1, "rent": 9000, "seconds": 30} for d in ago for h in (21, 23)])     # 一天看兩次只算一天
+    got = segments.rfm(pd.DataFrame({"user_id": ["A"], "budget": [budget]}), events, END).loc["A"]
     assert (got["recency_days"], got["visit_days_30"]) == (last, visits)
     assert tuple(got[["r", "f", "m"]]) == score and got["segment"] == segment
+
+
+def test_only_real_looks_count():
+    row = lambda action, seconds=None, listing=1: {"user_id": "A", "at": "2026-12-01T10:00:00", "action": action, "listing_id": listing, "seconds": seconds}
+    events = pd.DataFrame([row("view", 9.9), row("view", 10), row("view", 600), row("view", 601), row("view"), row("click"), row("search", listing=None), row("favorite"), row("unfavorite"), row("open_591")])
+    assert segments.viewings(events)[["action", "seconds"]].fillna(0).values.tolist() == [["view", 10], ["view", 600], ["favorite", 0], ["open_591", 0]]
 
 
 def test_whole_run_keeps_sources_apart(db, made, homes):
     person(db, "R1", day="2026-12-25", budget=None, session=1)
     person(db, "R2", day="2026-12-25", budget=22000, session=2)
+    marketing.add(db, "events", [{"session_id": 2, "user_id": "R2", "at": "2026-12-25T20:01:00", "action": "view", "listing_id": 1, "rent": 20000, "seconds": 30}])
     simulate.save(db, made)
     report, scores = segments.run(db, homes)
     segments.run(db, homes)                                            # 重跑不會重複
@@ -147,7 +155,7 @@ def test_whole_run_keeps_sources_apart(db, made, homes):
     assert marketing.read(db, "rfm_scores", REAL).empty
     json.dumps(report)
     real, scores = segments.run(db, homes, REAL)
-    assert real is None and list(scores.index) == ["R2"]                # R1 沒填預算也沒看過房源，算不出 M
+    assert real is None and list(scores.index) == ["R2"]                # R1 只有造訪，沒有看房
     assert len(marketing.read(db, "customer_clusters", SIMULATED)) == len(groups)
 
 

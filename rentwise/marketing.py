@@ -81,8 +81,8 @@ CREATE TABLE IF NOT EXISTS customer_clusters (
 CREATE TABLE IF NOT EXISTS rfm_scores (
   user_id TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
   as_of TEXT NOT NULL,
-  recency_days INTEGER NOT NULL,
-  visit_days_30 INTEGER NOT NULL,
+  recency_days INTEGER NOT NULL,      -- 最近一次有效看房距今幾天
+  visit_days_30 INTEGER NOT NULL,     -- 近 30 天有幾天有效看房
   budget INTEGER NOT NULL,
   budget_guessed INTEGER NOT NULL,   -- 1：沒填預算，用看過的租金中位數代替
   r INTEGER NOT NULL CHECK (r BETWEEN 1 AND 5),

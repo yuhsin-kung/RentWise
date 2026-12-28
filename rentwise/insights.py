@@ -111,14 +111,3 @@ def ends(weights):
     size = [(np.mean([weights[segments.FEATURES[c]] for c in columns]), high, low) for columns, high, low in segments.TRAITS]
     value, high, low = max(size, key=lambda x: abs(x[0]))
     return (low, high) if value > 0 else (high, low)
-
-
-def recency_table(scores):
-    """R × F 的人數，上面是最近來過的，左邊是來得少的。"""
-    return pd.crosstab(scores["r"], scores["f"]).reindex(index=range(5, 0, -1), columns=range(1, 6), fill_value=0).to_numpy()
-
-
-def crossing(clusters, scores, names):
-    """每一群裡六類顧客各占多少（%）。names 是 {群: (名稱, 顏色)}。"""
-    count = segments.crossed(clusters.assign(name=clusters["cluster"].map(lambda n: names[n][0])), scores)
-    return (count.div(count.sum(axis=1), axis=0) * 100).reindex([name for name, _ in names.values()]).dropna()

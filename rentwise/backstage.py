@@ -9,7 +9,7 @@ from functools import partial
 import pandas as pd
 import streamlit as st
 
-from rentwise import camera, conditions, emotion, findings, frame, groups, insights, journey, market, marketing, paths, segments, store, strategy, ui
+from rentwise import activity, camera, conditions, emotion, findings, frame, groups, insights, journey, market, marketing, paths, segments, store, strategy, ui
 from rentwise.findings import HAPPY, NAMES, SAME, UNHAPPY
 from rentwise.market import CONFIG, INK, LIGHT, LINE, MAIN, SOFT, _figure
 from rentwise.marketing import REAL, SIMULATED
@@ -19,10 +19,7 @@ SOURCES = {"模擬": SIMULATED, "真人": REAL}
 COLORS = ["#2b6cb0", "#e39a2d", "#2f9e6e", "#a8457f"]      # 檢查過色盲也分得出來；超過四群時其餘用灰色，靠名稱分
 OTHER = "#8a97a5"
 BLUES = [[0, "#f3f7fb"], [.5, "#8fb0d1"], [1, MAIN]]
-ACTIONS = {"高價值活躍顧客": "優先顯示新上架的房源", "忠誠顧客": "提供比較和費用試算", "潛力顧客": "推薦條件相近的房源", "新進顧客": "協助設定偏好、認識租補", "流失風險顧客": "提供收藏房源的降價資訊", "沉睡顧客": "可能已找到房，先確認是否仍有需求"}
 # 畫面上的說法。資料庫和分群報告裡的名稱不變，存過的分群結果才對得起來
-KIND_SAID = {"高價值活躍顧客": "近期活躍、預算 2 萬以上", "忠誠顧客": "近期活躍、預算未滿 2 萬", "潛力顧客": "近期來過、造訪較少", "新進顧客": "近 14 天首次造訪", "流失風險顧客": "14～29 天未造訪", "沉睡顧客": "30 天以上未造訪"}
-KIND_SHORT = {"高價值活躍顧客": "高預算", "忠誠顧客": "活躍", "潛力顧客": "少造訪", "新進顧客": "新使用者", "流失風險顧客": "14–29 天", "沉睡顧客": "30 天+"}
 GROUP_SAID = {"高預算大坪數": "預算和坪數較高", "低預算小坪數": "預算和坪數較低", "重視電梯陽台": "常看有電梯陽台", "不挑電梯陽台": "較少看電梯陽台", "找可養寵物": "常看可養寵物房源", "不養寵物": "較少看可養寵物房源", "離捷運遠也看": "常看離捷運較遠房源", "要離捷運近": "常看近捷運房源",
               "看得仔細": "瀏覽時間較長", "看得快": "瀏覽時間較短", "常收藏比較": "較常收藏和比較", "少收藏比較": "較少收藏和比較"}
 ANY_AREA, ANY_RENT = "全部地區", "全部租金"
@@ -318,36 +315,26 @@ def groups_page():
     frame.charts("groups", groups_data(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime, paths.APP_DB, store.version(paths.APP_DB), kept, looks(kept["各群"])))
 
 
+@st.cache_data(show_spinner="正在計算活躍度", max_entries=2)
+def activity_data(source, path, changed, homes_path, homes_changed, names):
+    """活躍度分析的全部數字。房源和市場條件分析同一份。"""
+    order, fair = [x["n"] for x in market_data(homes_path, homes_changed)["areas"]], market.fair(store.ready(homes_path))
+    return activity.build(records(source, path, changed), fair[fair["district"].isin(order) & fair["kind"].isin(marketing.KINDS)], names) | {"real": source == REAL}
+
+
 def value_page():
     got = opened()
     if not got:
         return
     source, data = got
-    scores = data["rfm_scores"]
-    if scores.empty:
-        head("還沒有找房活躍度資料", label="目前狀態")
-        quiet("請先執行 uv run python -m rentwise.segments" + (" --source real。" if source == REAL else "。"))
+    days, many = activity.enough(data)
+    if days < activity.FEWEST_DAYS or many < activity.FEWEST_PEOPLE:
+        head(f"目前有 {many} 位使用者、{days} 天的紀錄，還不能分析活躍度", label="目前狀態")
+        quiet(f"至少需要 {activity.FEWEST_PEOPLE} 位使用者和 {activity.FEWEST_DAYS} 天的紀錄。短期測試時，每個人都是最近才使用，看不出誰已經停止找房。")
         return
-    count = scores["segment"].value_counts().reindex(segments.SEGMENTS, fill_value=0)
-    head(f"{count['沉睡顧客'] / len(scores) * 100:.0f}% 的人 30 天以上未造訪")
-    title("找房活躍度與預算（改良版 RFM）", f"計算至 {scores['as_of'].iloc[0].replace('-', '/')}。R 是距最近一次造訪的天數，F 是近 30 天的造訪天數，M 是月租預算，沒有實際消費金額。未再造訪，也可能是已找到房。")
-    table(["使用者類型", "人數", "可以嘗試的做法"], [(KIND_SAID[n], f"{v:,}", v / count.max() * 100, ACTIONS[n]) for n, v in count.items()])
-    left, right = st.columns(2, gap="large")
-    with left:
-        title("最近造訪 × 造訪頻率", "左側是最近一次造訪，上方是近 30 天的造訪天數，格內是人數")
-        z = insights.recency_table(scores)
-        with st.container(key="wide_recency"):
-            chart(heat(z, ["0 天", "1–2 天", "3–4 天", "5–7 天", "8 天以上"], ["0–2 天前", "3–6 天前", "7–13 天前", "14–29 天前", "30 天以上"], [[f"{v:,}" if v else "" for v in row] for row in z], 300, high=max(1, pd.Series(z.ravel()).nlargest(2).iloc[-1] * 1.2),
-                       tip="%{y}來過，近 30 天來 %{x}：%{z} 人<extra></extra>"), "recency")
-    with right:
-        title("各行為分群的活躍度", "每一群裡，六種使用者類型的占比。活躍指近 30 天造訪 5 天以上；高預算指其中預算 2 萬元以上；14–29 天、30 天+ 是未造訪的天數。")
-        names = group_names(source, data)
-        if not names:
-            quiet("還沒有分群結果。")
-            return
-        both = insights.crossing(data["customer_clusters"], scores, names)
-        with st.container(key="wide_cross"):
-            chart(heat(both.to_numpy(), [KIND_SHORT[s] for s in both.columns], list(both.index), [[f"{v:.0f}%" for v in row] for row in both.to_numpy()], 300), "cross")
+    head()
+    kept = report(source, data["customer_clusters"])
+    frame.charts("activity", activity_data(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime, paths.APP_DB, store.version(paths.APP_DB), looks(kept["各群"]) if kept else {}))
 
 
 def emotion_page():
@@ -576,7 +563,7 @@ def show(run, here, links):
 
 BOTH = "both"               # 可以切換模擬和真人的頁面
 # 網址 → (選單上的名字, 這頁要回答的問題, 資料來源)
-TITLES = {"overview": ("行為總覽", "使用者平常如何找房子？", BOTH), "groups": ("租客分群", "不同租屋族群重視哪些條件？找房困難是否不同？", BOTH), "value": ("活躍度分析", "不同活躍程度的使用者有什麼差異？", BOTH), "conditions": ("市場條件分析", "哪些租屋條件最難被滿足？", frame.HOMES),
+TITLES = {"overview": ("行為總覽", "使用者平常如何找房子？", BOTH), "groups": ("租客分群", "不同租屋族群重視哪些條件？找房困難是否不同？", BOTH), "value": ("活躍度分析", "使用者目前有多活躍？還在找房嗎？", BOTH), "conditions": ("市場條件分析", "哪些租屋條件最難被滿足？", frame.HOMES),
           "trial": ("推薦成效研究", "加入行為與表情資訊，推薦會更符合喜好嗎？", REAL), "behaviour": ("瀏覽與收藏", "哪些房源比較常被收藏？", BOTH), "strategy": ("服務改善建議", "各族群的找房體驗可以怎麼改善？", BOTH), "emotion": ("表情模型示範", "表情模型如何判讀畫面？", None),
           "mood": ("舊版看房研究", "看到開價和預估租金後，評分如何改變？", REAL)}
 MENU = {"": [(overview, "overview"), (groups_page, "groups"), (value_page, "value"), (conditions_page, "conditions"), (trial_page, "trial")],

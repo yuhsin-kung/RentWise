@@ -4,7 +4,7 @@
     python -m rentwise.segments --listings 路徑      房源資料在別的地方時
 
 K-Means：清洗 → 每人十個特徵 → StandardScaler → 手肘法＋輪廓係數選群數 → K-Means → PCA 畫成平面。
-RFM：R 距離最後造訪幾天、F 近 30 天來幾天、M 每月租金預算（沒有成交紀錄，用預算代替）。
+RFM：R 最近一次有效看房距今幾天、F 近 30 天有幾天有效看房、M 每月租金預算（沒有成交紀錄，用預算代替，不參與分類）。
 選群數的過程和各群平均存在 data/clusters.json，給後台畫圖。
 """
 
@@ -36,8 +36,10 @@ TRAITS = [(["budget", "rent", "ping"], "高預算大坪數", "低預算小坪數
           (["walk_m"], "離捷運遠也看", "要離捷運近"), (["seconds"], "看得仔細", "看得快"), (["save_rate", "compares"], "常收藏比較", "少收藏比較")]
 SKEWED = ["rent", "ping", "seconds", "compares", "budget"]      # 少數人特別大，先取對數
 
-SEGMENTS = ["高價值活躍顧客", "忠誠顧客", "潛力顧客", "新進顧客", "流失風險顧客", "沉睡顧客"]
-NEW_DAYS = 14
+SEGMENTS = ["近期常看房", "近期偶爾看房", "一週以上未看房", "兩週以上未看房", "30 天以上未看房"]          # 活躍度類型，由活躍到久未看房
+GLANCE = 10                 # 看不到 10 秒，當作點錯或只是滑過
+SERIOUS = ["favorite", "compare", "cost", "risk", "open_591"]
+RECENT_DAYS = 30
 
 
 def clean(events):
@@ -152,29 +154,34 @@ def cluster(table):
     return people, report
 
 
-def rfm(users, sessions, events, as_of):
-    """每人的 R、F、M、1 到 5 分和顧客類型。分數用固定門檻，不和別人比，所以人少時也能用。"""
+def viewings(events):
+    """有效看房：在網站上看一間房源 10 秒到 10 分鐘，或對它收藏、比較、查費用、看避雷、前往原刊登。不是到現場看房。"""
+    looked = (events["action"] == "view") & events["seconds"].between(GLANCE, IDLE)
+    out = events[(looked | events["action"].isin(SERIOUS)) & events["listing_id"].notna()]
+    return out.assign(day=pd.to_datetime(out["at"]).dt.normalize())
+
+
+def rfm(users, events, as_of):
+    """每人的 R、F、M、1 到 5 分和活躍度類型。沒有有效看房的人不在裡面。
+
+    R 是最近一次有效看房距今幾天，F 是近 30 天有幾天有效看房。M 用月租預算代替，因為沒有成交金額；它不是消費價值，也不參與分類。
+    分數用固定門檻，不和別人比，所以人少時也能用。
+    """
     today = pd.Timestamp(as_of)
-    days = sessions.assign(day=pd.to_datetime(sessions["started_at"]).dt.normalize())
-    days = days[days["day"] <= today]
-    by = days.groupby("user_id")["day"]
+    seen = viewings(events)
+    by = seen[seen["day"] <= today].drop_duplicates(["user_id", "day"]).groupby("user_id")["day"]
     budget, guessed = budgets(users, events)
-    out = pd.DataFrame({"recency_days": (today - by.max()).dt.days, "visit_days_30": days[days["day"] > today - pd.Timedelta(days=30)].groupby("user_id")["day"].nunique(),
-                        "budget": budget, "budget_guessed": guessed.astype(float), "since": (today - by.min()).dt.days})
-    out["visit_days_30"] = out["visit_days_30"].fillna(0)
-    out = out.dropna().astype(int)
+    out = pd.DataFrame({"recency_days": (today - by.max()).dt.days, "visit_days_30": by.agg(lambda d: (d > today - pd.Timedelta(days=RECENT_DAYS)).sum()), "budget": budget, "budget_guessed": guessed.astype(float)}).dropna().astype(int)
     grade = lambda values, edges: np.searchsorted(edges, values, side="right") + 1
     out["r"] = 6 - grade(out["recency_days"], [3, 7, 14, 30])         # 2 天內 5 分、6 天內 4、13 天內 3、29 天內 2
     out["f"] = grade(out["visit_days_30"], [1, 3, 5, 8])               # 0 天 1 分、1–2 天 2、3–4 天 3、5–7 天 4、8 天以上 5
     out["m"] = grade(out["budget"], [10000, 15000, 20000, 30000])
-    out["segment"] = np.select(                                        # 由上往下，先符合的算
-        [out["r"] == 1, out["r"] == 2, out["since"] < NEW_DAYS, (out["f"] >= 4) & (out["m"] >= 4), out["f"] >= 4],
-        ["沉睡顧客", "流失風險顧客", "新進顧客", "高價值活躍顧客", "忠誠顧客"], "潛力顧客")
-    return out.drop(columns="since")
+    out["segment"] = np.select([out["r"] == 1, out["r"] == 2, out["r"] == 3, out["f"] >= 4], [SEGMENTS[4], SEGMENTS[3], SEGMENTS[2], SEGMENTS[0]], SEGMENTS[1])
+    return out
 
 
 def crossed(groups, scores):
-    """每個 K-Means 族群裡，六類顧客各有幾人。"""
+    """每個 K-Means 族群裡，五種活躍度各有幾人。"""
     both = groups.set_index("user_id")[["name"]].join(scores.set_index("user_id")["segment"], how="inner")
     return pd.crosstab(both["name"], both["segment"]).reindex(columns=SEGMENTS, fill_value=0)
 
@@ -190,7 +197,7 @@ def run(db, homes, source=SIMULATED, as_of=None):
     if sessions.empty:
         raise SystemExit("還沒有造訪紀錄。模擬資料請先執行 python -m rentwise.simulate")
     as_of, report = as_of or date.fromisoformat(sessions["started_at"].max()[:10]), None
-    scores = rfm(users, sessions, events, as_of)
+    scores = rfm(users, events, as_of)
     table = features(users, events, homes)
     if source == SIMULATED or len(table) >= FEWEST_PEOPLE:
         people, report = cluster(table)

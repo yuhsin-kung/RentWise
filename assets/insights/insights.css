@@ -132,5 +132,16 @@
   .clans { grid-template-columns: 1fr 1fr; gap: 10px; } .ins .clans button { align-content: start; padding: 13px 14px; } .clans .name { font-size: 16px; } .clans .many b { font-size: 28px; }
   .stApp .fig .scale table { min-width: 0; } .stApp .scale th, .stApp .scale td { padding-right: 10px; font-size: 14px; }
   .stApp .fig .who table { min-width: 0; } .stApp .who thead { display: none; } .stApp .who tr, .stApp .who td { display: block; } .stApp .who tr { padding: 12px 0; border-bottom: 1px solid var(--line); } .stApp .who td { padding: 2px 0; border: 0; } .stApp .who td + td { display: flex; justify-content: space-between; } .who td[data-name]::before { content: attr(data-name); color: var(--soft); }
-  .stApp .todo.five td, .stApp .todo.five td:first-child { width: auto; } .stApp .todo.five td:nth-child(2)::before { content: "困難　"; } .stApp .todo.five td:nth-child(3)::before { content: "現有功能　"; } .stApp .todo.five td:nth-child(4)::before { content: "可以測試　"; } .stApp .todo.five td:nth-child(5)::before { content: "需要留意　"; color: var(--soft); }
+  .stApp .todo.five td, .stApp .todo.five td:first-child { width: auto; } .stApp .todo.five td:nth-child(2)::before { content: "狀況　"; } .stApp .todo.five td:nth-child(3)::before { content: "現有功能　"; } .stApp .todo.five td:nth-child(4)::before { content: "可以測試　"; } .stApp .todo.five td:nth-child(5)::before { content: "需要留意　"; color: var(--soft); }
+}
+
+/* ---------- 活躍度分析 ---------- */
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 0; } .versus > div { padding: 2px 32px 2px 0; } .versus > div + div { padding-left: 32px; border-left: 1px solid var(--line); } .stApp .versus h3 { font-size: 16px; color: var(--main); } .stApp .versus p { font-size: 20px; font-weight: 700; line-height: 1.6; } .stApp .versus small { display: block; margin: 2px 0 0; font-size: 15px; color: var(--soft); }
+.stApp .five-types { margin-top: 14px; } .stApp .five-types td:first-child { white-space: nowrap; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 44px; } .stApp .three h4 { margin: 0; font-size: 16px; } .three h4 b { display: inline-block; width: 26px; margin-right: 10px; border-radius: 7px; color: #fff; text-align: center; } .stApp .three p { min-height: 5.1em; margin-top: 6px; font-size: 15px; color: var(--soft); }
+.three li { display: grid; grid-template-columns: 8.2em 2.4em minmax(0, 1fr) 2.6em; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; } .three em { font-style: normal; color: var(--soft); } .three li i { height: 12px; } .three li u { display: block; height: 100%; min-width: 2px; border-radius: 3px; } .three li b { text-align: right; font-variant-numeric: tabular-nums; }
+@container (max-width: 960px) { .three { grid-template-columns: minmax(0, 1fr); } .stApp .three p { min-height: 0; } }
+@container (max-width: 700px) {
+  .versus { grid-template-columns: minmax(0, 1fr); gap: 18px; } .versus > div { padding: 0; } .versus > div + div { padding: 18px 0 0; border-left: 0; border-top: 1px solid var(--line); } .stApp .versus p { font-size: 18px; }
+  .stApp .fig .five-types table { min-width: 0; } .stApp .five-types thead { display: none; } .stApp .five-types tr, .stApp .five-types td { display: block; } .stApp .five-types tr { padding: 12px 0; border-bottom: 1px solid var(--line); } .stApp .five-types td { padding: 2px 0; border: 0; } .stApp .five-types td[data-name] { display: flex; gap: 6px; } .five-types td[data-name]::before { content: attr(data-name); flex: 1; color: var(--soft); }
 }

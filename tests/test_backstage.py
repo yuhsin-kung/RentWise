@@ -114,7 +114,7 @@ st.navigation([home, *pages], position="hidden").run()
     return page
 
 
-@pytest.mark.parametrize("name, words", [("overview", "使用者平常如何找房子？"), ("behaviour", "造訪最多"), ("groups", "找房困難是否不同？"), ("value", "改良版 RFM"), ("mood", "目前資料不足"), ("strategy", "各族群的找房體驗"), ("trial", "目前資料不足"), ("conditions", "哪些租屋條件最難被滿足？")])
+@pytest.mark.parametrize("name, words", [("overview", "使用者平常如何找房子？"), ("behaviour", "造訪最多"), ("groups", "找房困難是否不同？"), ("value", "還在找房嗎？"), ("mood", "目前資料不足"), ("strategy", "各族群的找房體驗"), ("trial", "目前資料不足"), ("conditions", "哪些租屋條件最難被滿足？")])
 def test_every_page_opens(ready, name, words):
     page = visit(name)
     assert words in text(page)
@@ -151,7 +151,7 @@ def test_real_people_are_kept_apart(ready, name):
     st.cache_data.clear()
     said = text(visit(name, source="真人", group=2))          # 剛才在模擬資料選過族群，真人沒有分群
     assert "資料來源：真人研究</b><span>1 位" in said and "資料來源：模擬使用者" not in said
-    assert {"overview": "1 位體驗者，0 位完成三個步驟", "behaviour": "暫時無法計算可靠的比例", "groups": "需要 100 位看過至少", "value": "--source real"}[name] in said
+    assert {"overview": "1 位體驗者，0 位完成三個步驟", "behaviour": "暫時無法計算可靠的比例", "groups": "需要 100 位看過至少", "value": "還不能分析活躍度"}[name] in said
     if name == "overview":          # 不到 5 位只列人數
         assert "滿 5 位才計算比例" in said and "查看房源<b>1 位" in said and "%" not in said.split("各項操作人數")[1]
 
