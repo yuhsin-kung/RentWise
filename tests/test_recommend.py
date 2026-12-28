@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from rentwise import advise, paths, predict, quiz, recommend, store, transit
+from rentwise import advise, costs, paths, predict, quiz, recommend, store, transit
 from rentwise.social_housing import CONFIRMED
 
 DEMO_DB, DEMO_MODEL = paths.ROOT / "demo" / "demo.db", paths.ROOT / "demo" / "rent_model.joblib"
@@ -130,3 +130,34 @@ def test_needs_really_filter_the_list(df, bands):
     cook = set(df.loc[df["can_cook"] == 1, "id"])
     assert out["homes"] and {h["id"] for h in out["homes"]} <= cook and all("可開伙" in h["what"] for h in out["homes"])      # 沒寫的也不列
     assert set(quiz.NEEDS.values()) <= set(store.WANTS)
+
+
+# ---------- 使用者的費用設定 ----------
+
+SHARED = {**costs.USUAL, "people": 3, "normal": 200, "summer": 420, "tap": 9, "days": 5, "fare": 80, "wash": 4, "extra": 500}
+
+
+@pytest.mark.parametrize("aid", [False, True])
+@pytest.mark.parametrize("settings", [SHARED, {**costs.USUAL, "people": 2}, {**costs.USUAL, "extra": 700}])
+def test_own_costs_equal_checking_one_by_one(df, bands, settings, aid):
+    """推薦整批算的分數和支出，要和房源詳細頁、比較頁逐間算的一樣。"""
+    own = df.drop(columns=["monthly", "monthly_grant", "monthly_silent"]).join(recommend.with_costs(df, bands, settings), how="inner")
+    assert (own["people"] == settings["people"]).any() and (own["people"] == 1).any()
+    scores = recommend.scored(own, 14000, aid)
+    for i in own.index:
+        one = advise.judge(store.record(df.loc[i]), 14000, aid, settings)
+        assert {k: scores.loc[i, k] for k in PARTS} == one["scores"] and scores.loc[i, "cost"] == one["cost"]
+
+
+def test_usual_settings_change_nothing(df, bands):
+    own = recommend.with_costs(df, bands, costs.USUAL)
+    assert (own["monthly"] == df.loc[own.index, "monthly"]).all() and (own["monthly_grant"] == df.loc[own.index, "monthly_grant"]).all()
+    assert costs.told(costs.USUAL) == "" and "3 人合租" in costs.told(SHARED) and "每天 80 元" in costs.told(SHARED)
+
+
+def test_one_home_gets_the_same_total_everywhere(df, bands):
+    weights = {k: v for k, v in zip(PARTS, [35, 25, 15, 10, 15])}
+    own = df.drop(columns=["monthly", "monthly_grant", "monthly_silent"]).join(recommend.with_costs(df, bands, SHARED), how="inner")
+    best = recommend.ranked(recommend.scored(own, 14000), list(weights.values()), 60)
+    for i, line in best.iterrows():
+        assert advise.rank([store.record(df.loc[i])], weights, 14000, False, SHARED)[0]["total"] == line["total"]

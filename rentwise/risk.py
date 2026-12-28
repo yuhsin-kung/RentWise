@@ -14,6 +14,7 @@ https://glrs.moi.gov.tw/LawContent.aspx?id=GL000907
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 
 from rentwise.clean import cn_number, fee_is_free, fee_months, kind_mismatch, parse_service_fee
 from rentwise.crawl_591 import mask
@@ -74,6 +75,7 @@ BAN = r"(?:不可以?|不能|不得|禁止|嚴禁|禁|無法|謝絕|不提供|�
 GAP = r"[^\n,。、/|⭕✅✓可菸煙]"
 
 
+@lru_cache(maxsize=8)          # 算一間的費用會連續用到同一段文字好幾次
 def normalize(text):
     text = unicodedata.normalize("NFKC", text or "").replace("\ufe0f", "").replace("\u20e3", "")
     return BOILERPLATE.sub("", mask(text)).strip()

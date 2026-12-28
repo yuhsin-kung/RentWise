@@ -43,7 +43,7 @@ ${NAMES.map((x, i) => `<div class="weight"><label for="weight${i}"><span>${x}</s
 <button type="button" class="plain again">重新分配</button>
 <div class="purse"><label for="purse"><span>每月住房總預算</span><b></b></label><input type="range" id="purse"></div>
 <div class="only"></div></div>
-<div class="list"><h2></h2><p class="small tally"></p><p><button type="button" class="plain" data-go="2">改總預算</button>　<button type="button" class="plain" data-go="1">換地點</button></p><div class="ranks"></div></div></section>`;
+<div class="list"><h2></h2><p class="small tally"></p><p class="small own"></p><p><button type="button" class="plain" data-go="2">改總預算</button>　<button type="button" class="plain" data-go="1">換地點</button></p><div class="ranks"></div></div></section>`;
 }
 
 export default function ({ data, setTriggerValue, parentElement: root }) {
@@ -173,6 +173,7 @@ function list(root, my) {
   out.querySelectorAll("li").forEach((x) => (old[x.dataset.id] = x.getBoundingClientRect().top));
   box.querySelector("h2").textContent = top.length ? `依目前條件排序的前 ${top.length} 間` : "沒有符合的房源";
   box.querySelector(".tally").textContent = `${my.place ? `到${d.short} ${d.within} 分鐘內，` : ""}每月${d.aid ? "扣掉租補後 " : " "}${money(d.budget)} 元以內，共 ${money(d.total)} 間。適合度用來比較這批房源，不代表你會喜歡的機率。`;
+  box.querySelector(".own").innerHTML = d.own ? `已套用你的費用設定：${safe(d.own)}。<a href="${safe(d.usual)}">改用一般用量</a>` : "";
   out.innerHTML = top.length ? `<ol>${top.map((x, i) => item(x, i, my)).join("")}</ol>` : `<div class="nobody"><p>${safe(d.none)}</p><button type="button" class="next" data-go="2">改總預算</button></div>`;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   out.querySelectorAll("li").forEach((x) => {        // 名次變了就滑過去
@@ -185,7 +186,7 @@ function item({ h, total }, i, my) {
   const on = my.open === h.id, names = my.place ? NAMES : NAMES.with(1, "捷運近");
   const href = `?${my.data.query}&w=${my.weights.join("-")}${my.set.length ? `&set=${my.set.join("-")}` : ""}&id=${h.id}`;
   return `<li data-id="${h.id}"><button class="heart" type="button" data-act="save:${h.id}" aria-pressed="${my.data.saved.includes(h.id)}" aria-label="收藏這間"></button>
-<a class="one" href="${safe(href)}"><div class="pic"><img src="${safe(h.photo)}" alt="" loading="lazy"><i>${i + 1}</i></div><div class="about"><p class="cost"><b>${money(h.rent)}</b> 元／月</p>
+<a class="one" href="${safe(href)}"><div class="pic"><img src="${safe(h.photo)}" alt="" loading="lazy"><i>${i + 1}</i></div><div class="about"><p class="cost"><b>${money(h.rent)}</b> 元／月</p>${h.spend ? `<p class="spend">${safe(h.spend)}</p>` : ""}
 <p class="why">${safe(h.why)}</p><p class="what">${safe(h.what)}</p>${h.tags}${h.miss ? `<p class="miss">需要留意：${safe(h.miss)}</p>` : ""}</div><p class="score">適合度<b>${total}</b></p></a>
 <button type="button" class="how" data-how="${h.id}" aria-expanded="${on}">${on ? "收起" : "查看評分明細"}</button>
 ${on ? `<div class="sum">${names.map((x, k) => `<span>${x}</span><span>${my.weights[k]}%</span><i style="--at:${h.scores[k]}%"></i><b>${h.scores[k]} 分</b>`).join("")}</div>` : ""}</li>`;

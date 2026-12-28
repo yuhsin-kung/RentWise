@@ -125,7 +125,8 @@ def rank(homes, weights, budget=BUDGET, with_grant=False, settings=None):
     """分數高的在前，同分時便宜的在前。遠超出預算的排在最後，彼此之間便宜的在前。"""
     out = [judge(f, budget, with_grant, settings) for f in homes]
     for x in out:
-        x["total"] = round(sum(x["scores"][k] * w for k, w in weights.items()) / sum(weights.values()))
+        points, full = sum(x["scores"][k] * w for k, w in weights.items()), sum(weights.values())
+        x["total"] = int(points / full + .5 + 1e-9)          # 四捨五入，和 recommend.ranked、match.js 一樣，各頁分數才會相同
         best = sorted(weights, key=lambda k: -weights[k] * x["scores"][k])
         x["good"] = [k for k in best if x["scores"][k] >= GOOD and weights[k] and not (k == "安心" and x["warnings"])]
         x["weak"] = [k for k in sorted(weights, key=lambda k: -weights[k] * (100 - x["scores"][k])) if x["scores"][k] < WEAK and weights[k]]

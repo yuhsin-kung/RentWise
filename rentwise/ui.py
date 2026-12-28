@@ -476,11 +476,11 @@ def gone(items):
 
 
 def monthly_line(f):
-    """卡片上的每月總支出，和詳細頁的試算相同。"""
+    """卡片上的每月總支出，和詳細頁的試算相同。people：合租人數，多於一人時是每人的金額。"""
     if f.get("monthly") is None:
         return '<p class="monthly"><span>每月</span>總支出需另行確認</p>'
     silent = f'<small>未含{e(f["monthly_silent"])}</small>' if f.get("monthly_silent") else ""
-    return f'<p class="monthly"><span>每月</span>總支出約 <b>{number(f["monthly"])}</b> 元{"起" if silent else ""}{silent}</p>'
+    return f'<p class="monthly">{"每人" if (f.get("people") or 1) > 1 else ""}<span>每月</span>總支出約 <b>{number(f["monthly"])}</b> 元{"起" if silent else ""}{silent}</p>'
 
 
 def commute_line(f):

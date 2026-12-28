@@ -69,6 +69,13 @@ def water_amount(quote):
 USUAL = dict(normal=NORMAL, summer=SUMMER, people=1, extra=0, tap=TAP, days=0, fare=FARE, wash=0)
 
 
+def told(s):
+    """使用者改過哪些設定，寫成一句話；都和預設一樣是空字串。"""
+    parts = [("people", f"整層住家 {s['people']} 人合租"), ("normal", f"平常每月用電 {s['normal']} 度"), ("summer", f"夏天每月用電 {s['summer']} 度"), ("tap", f"每月用水 {s['tap']} 度"),
+             ("days", f"每週通勤 {s['days']} 天、每天 {s['fare']:,} 元"), ("wash", f"每月自助洗衣 {s['wash']} 次"), ("extra", f"其他費用每月 {s['extra']:,} 元")]
+    return "、".join(text for key, text in parts if s[key] != USUAL[key])
+
+
 def bill(kwh, hot):
     """一戶一個月用這麼多度的電費。"""
     total, start = 0, 0

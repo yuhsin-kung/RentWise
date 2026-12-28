@@ -996,3 +996,43 @@ def test_research_status_does_not_wait_for_591(db, monkeypatch):
     monkeypatch.setattr(alive, "check", lambda number: (order.append("591"), (alive.UNSURE, "2026-12-27 01:00:00"))[1])
     app = open_app(id="1")
     assert order == ["line", "591"] and "目前未參加研究" in page(app) and "目前無法確認" in captions(app)
+
+
+def test_recommendations_follow_the_cost_settings(busy, monkeypatch):
+    """改過合租人數等設定後，推薦、詳細頁和理由用同一套數字；沒改過就不重算。"""
+    from rentwise import quiz, recommend
+    with sqlite3.connect(busy) as conn:
+        conn.execute("UPDATE listings SET kind = '整層住家', rent = 36000, ping = 36, female_only = NULL WHERE id = 100")
+        conn.execute("INSERT INTO predictions VALUES (100, 36000, 30000, 42000)")
+    conn.close()
+    shown, times, real = [], [], recommend.with_costs
+    monkeypatch.setattr(quiz, "show", lambda data, done: shown.append(data))
+    monkeypatch.setattr(recommend, "with_costs", lambda *a: (times.append(1), real(*a))[1])
+    open_app(page="match", w="35-25-15-10-15", budget="15000")
+    assert not times and shown[-1]["own"] == "" and 100 not in [x["id"] for x in shown[-1]["homes"]] and not shown[-1]["homes"][0]["spend"]
+    ask = dict(budget="15000", w="35-25-15-10-15", share="3", extra="500")
+    open_app(page="match", **ask)
+    data = shown[-1]
+    home = next(x for x in data["homes"] if x["id"] == 100)
+    assert times and "3 人合租" in data["own"] and "share=" not in data["usual"] and "budget=15000" in data["usual"] and "share=3" in data["query"]
+    html = page(open_app(page="match", id="100", **ask))
+    total = (2 * sum(a * b for a, b in zip(home["scores"], (35, 25, 15, 10, 15))) + 100) // 200
+    assert f"適合度 <b>{total}</b>" in html and home["spend"] == f"每人每月總支出約 {paid(html):,} 元"
+
+
+def test_fare_without_commuting_is_not_a_change(db):
+    assert "已套用你調整的費用設定" not in page(open_app(id="1", fare="90")) and "已套用你調整的費用設定" in page(open_app(id="1", fare="90", days="5"))
+
+
+def test_saved_cards_use_the_same_costs_as_the_fit(busy):
+    """收藏頁卡片上的總支出，要和旁邊適合度用的費用設定相同。"""
+    from rentwise import favorites
+    with sqlite3.connect(busy) as conn:
+        conn.execute("UPDATE listings SET kind = '整層住家', rent = 36000, ping = 36 WHERE id = 100")
+    conn.close()
+    favorites.toggle(100), favorites.toggle(101)
+    cards = lambda **more: page(open_app(page="saved", **more))
+    paid_by = lambda **more: paid(page(open_app(id="100", **more)))
+    assert f'<span>每月</span>總支出約 <b>{paid_by():,}</b>' in cards() and "每人<span>每月</span>" not in cards()
+    shared = dict(share="3", extra="500")
+    assert f'每人<span>每月</span>總支出約 <b>{paid_by(**shared):,}</b>' in cards(**shared)

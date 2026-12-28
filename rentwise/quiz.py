@@ -75,7 +75,8 @@ def describe(line, score, place, bands, only=()):
     f = store.record(line)
     rating = predict.rate(f["rent"], f["predicted_rent"], f["kind"], bands, f["social_housing"])
     ping = f"{f['ping']:.0f} 坪" if f["ping"] else "坪數未提供"
-    return {"id": int(f["id"]), "rent": int(f["rent"]), "cost": float(score["cost"]), "scores": [int(score[k]) for k in advise.WEIGHTS], "why": why(f, place),
+    spend = f"{'每人' if f['people'] > 1 else ''}每月總支出約 {score['cost']:,.0f} 元" if f.get("people") else ""          # 改過費用設定才寫，不然月租和預算會對不起來
+    return {"id": int(f["id"]), "rent": int(f["rent"]), "cost": float(score["cost"]), "spend": spend, "scores": [int(score[k]) for k in advise.WEIGHTS], "why": why(f, place),
             "what": "，".join([f"{f['district']}{f['kind']}", ping] + [x for x in only if x in NEEDS and x != AID]), "miss": "、".join(misses(f, score, place)), "tags": ui.tags(f, rating, int(score["warnings"])), "photo": store.photos(f, "1000x")[0]}
 
 

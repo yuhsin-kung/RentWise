@@ -78,6 +78,8 @@
 .quiz .cost { line-height: 1.3; } .quiz .cost b { font-size: 30px; }
 .quiz .why { margin-top: 6px; font-size: 18px; font-weight: 700; line-height: 1.5; }
 .quiz .what { color: var(--soft); }
+.quiz .spend { margin-top: 2px; font-size: 15px; color: var(--ink); }
+.quiz .own:empty { display: none; } .quiz .own { margin-top: 4px; color: var(--ink); } .quiz .own a { color: var(--main); text-underline-offset: 4px; white-space: nowrap; }
 .quiz .tags { margin-top: 12px; }
 .quiz .score { padding: 18px 24px 0 0; text-align: right; font-size: 15px; line-height: 1.3; color: var(--soft); }
 .quiz .score b { display: block; font-size: 40px; line-height: 1.15; color: var(--main); font-variant-numeric: tabular-nums; }

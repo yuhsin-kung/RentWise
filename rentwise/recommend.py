@@ -31,12 +31,21 @@ def scored(df, budget, aid=False):
     if "calm" not in df:
         df = df.copy()
         store.add_calm(df)
+    ping = df["ping"].astype(float) / (df["people"] if "people" in df else 1)          # 合租時看每人分到幾坪
     out = pd.DataFrame({"預算": np.where(cost > budget, between(cost, 1.3 * budget, budget) * .6, 60 + between(cost, budget, .5 * budget) * .4), "近捷運": near.fillna(50),
-                        "空間": between(df["ping"].astype(float), 2, 12).fillna(50), "設備": 100 * have / len(advise.EQUIPMENT), "安心": df["calm"]}, index=df.index)
+                        "空間": between(ping, 2, 12).fillna(50), "設備": 100 * have / len(advise.EQUIPMENT), "安心": df["calm"]}, index=df.index)
     out = out.round().astype(int)
     out["cost"], out["id"] = cost, df["id"]
     out["warnings"] = df["calm_warnings"].astype(int)
     return out
+
+
+def with_costs(df, bands, settings):
+    """照使用者的費用設定重算可以推薦的房源，算法和詳細頁同一套。一萬多間約需一兩秒，由 app.py 記住結果。"""
+    out = distinct(eligible(df, bands)).copy()
+    store.add_monthly(out, **settings)
+    out["people"] = np.where(out["kind"] == "整層住家", settings["people"], 1)
+    return out[["monthly", "monthly_grant", "monthly_silent", "people"]]
 
 
 def distinct(df):

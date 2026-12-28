@@ -10,6 +10,7 @@ from rentwise import advise, alive, board, checklist, compare, costs, explain, f
 from rentwise.paths import APP_DB, MODEL_FILE, ROOT
 
 PAGE = 12
+COST_KEYS = ("kwh", "hot", "tap", "share", "days", "fare", "wash", "extra")          # 費用試算在網址上的參數
 ANY, WALKS, PINGS = relax.ANY, relax.WALKS, relax.PINGS
 BACK = {"saved": "回到收藏", "market": "回到行情", "match": "回到推薦結果"}
 PRICES = [(0, 8000), (8000, 12_000), (12_000, 18_000), (18_000, 30_000)]     # 租金常用價位
@@ -645,14 +646,15 @@ def cost_section(f):
     answer.html(ui.cost_box(f, month, costs.move_in(f, month["people"]), own_budget()))
 
 
-def cost_settings(f):
-    """試算用的假設目前是多少。適合度排在輸入框上面，要先知道。"""
+def cost_settings(f=None):
+    """試算用的假設目前是多少。適合度排在輸入框上面，要先知道。沒給 f 是整批計算用的，合租人數由計算時再看房型。"""
     def now(key, usual, most):
         try:
             return min(most, max(0, int(float((picked_value(key) or [usual])[0]))))
         except (TypeError, ValueError, OverflowError):
             return usual
-    return dict(normal=now("kwh", costs.NORMAL, 500), summer=now("hot", costs.SUMMER, 800), extra=now("extra", 0, 50_000), tap=now("tap", costs.TAP, 30), days=now("days", 0, 7), fare=now("fare", costs.FARE, 2000), wash=now("wash", 0, 60), people=max(1, now("share", 1, 10)) if f["kind"] == "整層住家" else 1)
+    days = now("days", 0, 7)          # 沒有通勤時，交通費改了也不影響總支出
+    return dict(normal=now("kwh", costs.NORMAL, 500), summer=now("hot", costs.SUMMER, 800), extra=now("extra", 0, 50_000), tap=now("tap", costs.TAP, 30), days=days, fare=now("fare", costs.FARE, 2000) if days else costs.FARE, wash=now("wash", 0, 60), people=max(1, now("share", 1, 10)) if f is None or f["kind"] == "整層住家" else 1)
 
 
 def fit_of(f, here):
@@ -673,8 +675,7 @@ def fit_of(f, here):
         x = advise.rank([f], weights, budget, aid, settings)[0]
     else:
         weights = dict(zip(advise.WEIGHTS, quiz.read_weights(first("w")) or advise.WEIGHTS.values()))
-        x, all_of = advise.rank([f], weights, budget, aid, settings)[0], sum(weights.values())
-        x["total"] = (2 * sum(x["scores"][k] * w for k, w in weights.items()) + all_of) // (2 * all_of)      # 進位和推薦頁一樣，沒改過用量時分數才會相同
+        x = advise.rank([f], weights, budget, aid, settings)[0]
     names = quiz.NAMES if place else [*quiz.NAMES[:1], "捷運近", *quiz.NAMES[2:]]
     change = ui.link({k: v for k, v in here.items() if k not in ("id", "page", "care")}, page="match", budget=str(quiz.read_budget(budget)), w=first("w") or "-".join(map(str, advise.WEIGHTS.values())))
     return ui.fit(x, names, weights, transit.short(place).removesuffix("外雙溪校區") if place else "", budget, change, own=settings != costs.USUAL)
@@ -789,8 +790,16 @@ def how_scored(ranked, weights, extra=False):
 
 
 @st.cache_resource(max_entries=60, show_spinner=False)
-def quiz_data(changed, place, budget, only, aid, homes, _df, _bands):
+def quiz_data(changed, place, budget, only, aid, homes, settings, _df, _bands):
+    if dict(settings) != costs.USUAL:
+        _df = _df.drop(columns=["monthly", "monthly_grant", "monthly_silent"]).join(own_costs(changed, settings, _df, _bands), how="inner")
     return quiz.prepare(_df, _bands, place, budget, only, aid, homes)
+
+
+@st.cache_resource(max_entries=8, show_spinner="正在依你的費用設定重新計算")
+def own_costs(changed, settings, _df, _bands):
+    """改過費用設定才需要。只和設定有關，換學校、預算或條件時不用再算。"""
+    return recommend.with_costs(_df, _bands, dict(settings))
 
 
 def match_page(df, bundle, updated):
@@ -815,23 +824,24 @@ def match_page(df, bundle, updated):
             else:
                 st.query_params.pop(key, None)
 
-    data, scores = quiz_data((store.version(APP_DB), len(df)), place, budget, tuple(only), aid, weights is not None, df, bundle["bands"])
+    settings = cost_settings()
+    data, scores = quiz_data((store.version(APP_DB), len(df)), place, budget, tuple(only), aid, weights is not None, tuple(settings.items()), df, bundle["bands"])
     if weights is None:
         st.html(ui.explore_invite())
     quiz.show({**data, "start": 3 if weights else 1, "place": place, "short": transit.short(place).removesuffix("外雙溪校區"), "budget": budget, "weights": weights or list(advise.WEIGHTS.values()), "set": quiz.read_set(first("set")) if weights else [],
-               "only": only, "aid": aid, "saved": list(favorites.saved()), "query": ui.link({k: v for k, v in here.items() if k not in ("id", "w", "set", "n")})[1:]}, done)
+               "only": only, "aid": aid, "own": costs.told(settings), "usual": ui.link({k: v for k, v in here.items() if k not in COST_KEYS}), "saved": list(favorites.saved()), "query": ui.link({k: v for k, v in here.items() if k not in ("id", "w", "set", "n")})[1:]}, done)
     if scores is not None:
-        words_section(df, scores, weights, budget, aid)
+        words_section(df, scores, weights, budget, aid, settings)
         st.caption(f"社會住宅、開價已扣除補助、開價明顯偏低，地圖位置可能標錯，以及沒有照片的房源不列入推薦。{'通勤時間為估算值，實際時間請以地圖為準。' if place else ''}")
     st.html(ui.footer(updated))
 
 
-def words_section(df, scores, weights, budget, aid):
+def words_section(df, scores, weights, budget, aid, settings):
     """前幾名的推薦理由和雷達圖。排名用畫面上那一份，不重算。"""
     best = recommend.ranked(scores, weights, advise.MOST)
     total = dict(zip(best["id"], best["total"]))
     share = dict(zip(advise.WEIGHTS, weights))
-    top = advise.rank([store.record(df.loc[i]) for i in best.index], share, budget, aid)
+    top = advise.rank([store.record(df.loc[i]) for i in best.index], share, budget, aid, settings)
     for x in top:
         x["total"] = int(total[x["home"]["id"]])
     top.sort(key=lambda x: list(total).index(x["home"]["id"]))
@@ -914,9 +924,13 @@ def saved_page(df, bundle, updated):
         weights, budget, aid, settings = compare_section(side, bundle, kept, here)
         fit = {x["home"]["id"]: x["total"] for x in advise.rank(homes, weights, budget, aid, settings)}
     else:
-        fit = {}
+        fit, settings = {}, cost_settings()
         if homes:
             st.html(ui.note(f"已選 {len(side)}／{favorites.MOST} 間。選取 2～{favorites.MOST} 間房源，即可並排比較租金、每月總支出、租補和室友資訊。"))
+    if settings != costs.USUAL:          # 改過費用設定，卡片上的總支出要和旁邊的適合度同一個基準
+        for f in homes:
+            month = costs.monthly(f, **settings)
+            f.update(people=month["people"], monthly=None if f["monthly"] is None else round(month["average"], -1), monthly_silent="、".join(month["silent"]))
     if homes:
         with section("saved", f"可查看房源（{len(homes)}）", "依適合度排列。" if fit else "依收藏時間由新到舊排列。"):
             shown = sorted(homes, key=lambda f: list(fit).index(f["id"])) if fit else homes

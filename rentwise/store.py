@@ -134,8 +134,8 @@ def filled(df):
     return sum(x.astype(int) for x in known)
 
 
-def add_monthly(df):
-    """每一間的每月總支出，用一人的預設用電量估算，和詳細頁一開始顯示的數字相同。
+def add_monthly(df, **settings):
+    """每一間的每月總支出。沒給 settings 就用一人的預設用量估算，和詳細頁一開始顯示的數字相同；給了就照使用者的費用設定算。
 
     monthly 是全年平均；monthly_grant 是符合資格時每月最多再少付多少；monthly_silent 是房東沒寫、還沒算進去的費用。
     開價已扣掉補助的，實際會更高，當成未知。
@@ -143,7 +143,7 @@ def add_monthly(df):
     used = ["city", "district", "kind", "title", "description", "tags", "rent", "rent_includes", "management_monthly", "electric_fee", "electric_per_kwh", "water_fee", "has_internet",
             "has_gas", "subsidy", "social_housing", "is_rooftop_addition", "after_subsidy"]
     here = df.reindex(columns=used).astype(object)
-    months = [costs.monthly(x) for x in here.where(here.notna(), None).to_dict("records")]
+    months = [costs.monthly(x, **settings) for x in here.where(here.notna(), None).to_dict("records")]
     known = ~df["after_subsidy"].astype(bool)
     df["monthly"] = pd.Series([round(m["average"], -1) for m in months], index=df.index, dtype=float).where(known)
     df["monthly_grant"] = pd.Series([m["grant"] for m in months], index=df.index, dtype=float)
