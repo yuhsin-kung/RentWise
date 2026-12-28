@@ -85,6 +85,7 @@ def ready(built, tmp_path, monkeypatch):
         (tmp_path / file).write_bytes((built / file).read_bytes())
         monkeypatch.setattr(paths, name, tmp_path / file)
     monkeypatch.setattr(paths, "APP_DB", DEMO)
+    monkeypatch.setattr(paths, "INSIGHTS_FILE", tmp_path / "insights.json")
     return tmp_path
 
 

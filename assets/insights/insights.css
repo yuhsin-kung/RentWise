@@ -156,3 +156,14 @@
   .stApp .four thead { display: none; } .stApp .four tr, .stApp .four td { display: block; } .stApp .four tr { padding: 14px 0; border-bottom: 1px solid var(--line); } .stApp .four td, .stApp .four td:nth-child(2) { width: auto; padding: 3px 0; border: 0; }
   .stApp .todo.rules td, .stApp .todo.rules td:first-child { width: auto; } .stApp .todo.rules td:nth-child(2)::before { content: "寫法　"; } .stApp .todo.rules td:nth-child(3)::before { content: "建議　"; }
 }
+
+/* ---------- AI 數據洞察 ---------- */
+.st-key-insight { margin-top: 48px; padding: 30px 36px; border-radius: 20px; background: var(--pale); }
+.stApp .st-key-insight h2 { margin: 0; font-size: 22px; color: var(--main); } .stApp .st-key-insight .soft { color: var(--soft); }
+.reading { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 36px; margin: 10px 0 6px; } .stApp .reading h3 { margin: 0; padding: 0 0 8px; border-bottom: 2px solid var(--main); font-size: 17px; }
+.stApp .reading ul { margin: 0; padding: 0; list-style: none; } .stApp .reading li { padding: 12px 0; font-size: 16px; line-height: 1.7; } .stApp .reading li + li { border-top: 1px solid #cfdce7; } .stApp .reading summary { padding: 4px 0 0; font-size: 14px; } .stApp .reading details p { margin: 6px 0; font-size: 14px; color: var(--soft); }
+.kind { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 6px; font-weight: 500; background: #fff; color: #40526a; box-shadow: inset 0 0 0 1px #9db0c2; } .kind.homes { background: var(--main); color: #fff; box-shadow: none; }
+.stApp .st-key-insight pre { background: #fff; }
+@media (max-width: 900px) { .reading { grid-template-columns: minmax(0, 1fr); } .st-key-insight { padding: 22px 20px; } }
+.terms dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; margin: 12px 0 0; } .stApp .terms dt { font-weight: 700; color: var(--main); } .stApp .terms dd { margin: 2px 0 0; font-size: 16px; line-height: 1.7; }
+@media (max-width: 900px) { .terms dl { grid-template-columns: minmax(0, 1fr); } }

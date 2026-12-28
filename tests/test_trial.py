@@ -269,7 +269,7 @@ def test_few_people_get_no_conclusion(ready):  # noqa: F811
 
 GROUP = {"cluster": 1, "人數": 537, "平均": {"平均瀏覽租金": 8947.0, "平均瀏覽坪數": 5.7, "平均瀏覽秒數": 39.0, "收藏比例": .133, "比較次數": 1.6, "到捷運步行公尺": 799.0, "租金預算": 9524.0, "看有電梯的比例": .107, "看有陽台的比例": .321, "看可養寵物的比例": .124},
          "和整體差幾個標準差": {"平均瀏覽租金": -1.1, "平均瀏覽坪數": -.9, "平均瀏覽秒數": -.6, "收藏比例": 0, "比較次數": -.1, "到捷運步行公尺": .4, "租金預算": -1.1, "看有電梯的比例": -.8, "看有陽台的比例": -.7, "看可養寵物的比例": -.1}}
-ANSWER = strategy.AiStrategy(wants=["平均預算 9,524 元，租金是重點", "看的房源有 45% 有電梯", "他們多半是學生"], actions=["先推 9,524 元以內的房源", "把每月總支出寫清楚"], copy_text="把水電和管理費一次算給你看。")
+ANSWER = strategy.AiStrategy(wants=["平均預算 9,524 元，租金是重點", "看的房源有 45% 有電梯", "他們多半是學生"], actions=["先推 9,524 元以內的房源", "把每月總支出寫清楚"], cautions=["不要預設他們能提高預算", "可以搭配促銷廣告"])
 
 
 def test_only_group_numbers_are_sent():
@@ -281,7 +281,7 @@ def test_only_group_numbers_are_sent():
 
 def test_sentences_with_wrong_numbers_or_guesses_are_dropped():
     out, dropped = strategy.check(ANSWER, strategy.build_input("低預算小坪數", GROUP, 1845))
-    assert out == {"wants": [ANSWER.wants[0]], "actions": ANSWER.actions, "copy": ANSWER.copy_text} and dropped == 2
+    assert out == {"wants": [ANSWER.wants[0]], "actions": ANSWER.actions, "cautions": ANSWER.cautions[:1]} and dropped == 3
     for bad in ("九千五以內也有好房間", "全台最便宜", "5 分鐘找到房", ""):
         assert not strategy.fine(bad, strategy.build_input("x", GROUP, 1845))
 
@@ -297,10 +297,10 @@ def cache(tmp_path, monkeypatch):
 
 def test_page_asks_only_when_pressed_and_keeps_the_answer(ready, cache):  # noqa: F811
     at = visit("strategy")
-    assert "尚未產生這一群的建議" in text(at) and "只送出模擬資料的族群統計數字" in text(at) and cache == []
+    assert "尚未產生這一群的建議" in text(at) and "只傳送模擬資料的族群統計" in text(at) and cache == []
     at.button(key="idea_make").click().run()
-    assert not at.exception and len(cache) == 1 and ANSWER.copy_text in text(at) and "第 1 份" in text(at)
-    assert ANSWER.copy_text in text(visit("strategy")) and len(cache) == 1            # 再打開是存好的，不重問
+    assert not at.exception and len(cache) == 1 and ANSWER.cautions[0] in text(at) and "促銷" not in text(at) and "第 1 份" in text(at)
+    assert ANSWER.cautions[0] in text(visit("strategy")) and len(cache) == 1            # 再打開是存好的，不重問
     at.button(key="idea_make").click().run()
     assert len(cache) == 2 and "第 2 份" in cache[1] and "第 2 份" in text(at)
 
@@ -313,7 +313,7 @@ def test_no_key_says_why(ready, cache, monkeypatch):  # noqa: F811
 
 
 def test_real_people_have_no_groups_to_advise(ready, cache):  # noqa: F811
-    assert "請切換到「模擬」" in text(visit("strategy", source="真人"))
+    assert "不會傳送給 Gemini" in text(visit("strategy", source="真人"))
 
 
 # ---------- 試測或正式研究 ----------

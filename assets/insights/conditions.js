@@ -280,7 +280,7 @@ function scenario(w, { all, few, areas, budgets, enough, rows: list, checked }) 
   });
   const lift = get("不限電梯"), rent = get("月租提高 10%"), best = list[0];
   const compared = lift && lift.share > rent.share ? `在要求電梯的 ${lift.of} 種裡，不限電梯能讓 ${lift.share}% 達到 ${enough} 間；提高 10% 預算適用全部 ${rent.of} 種，只有 ${rent.share}%。可見放寬電梯比提高預算更能增加選擇，並非只出現在上面的範例。` : `「${best.name}」最有效，能讓 ${best.share}% 的相關情境達到 ${enough} 間。`;
-  const same = checked.every((c) => Math.max(...Object.values(c.rows)) === c.rows[best.name]), why = `為什麼是 ${enough} 間？找房頁一頁顯示 ${enough} 間，少於這個數量就湊不滿一頁，可以比較的選擇有限。這是本研究自訂的門檻，不是學術標準，所以另外用 ${checked.map((c) => c.enough).join(" 間和 ")} 間重算：「${best.name}」的達標比例分別為 ${checked.map((c) => `${c.rows[best.name]}%`).join("和 ")}，${same ? "都仍然是最有效的一項" : "排名會隨門檻改變，解讀時需要留意"}。`;
+  const same = checked.every((c) => Math.max(...Object.values(c.rows)) === c.rows[best.name]), why = `為什麼是 ${enough} 間？找房頁一頁顯示 ${enough} 間，少於這個數量就湊不滿一頁，可以比較的選擇有限。這是本研究自訂的門檻，不是學術標準，所以另外用 ${checked.map((c) => c.enough).join(" 間和 ")} 間重算：「${best.name}」的達標比例分別為 ${checked.map((c) => `${c.rows[best.name]}%`).join(" 和 ")}，${same ? "都仍然是最有效的一項" : "排名會隨門檻改變，解讀時需要留意"}。`;
   return { svg: svg(w, head + list.length * step + 28, s, "多種搜尋條件的試算結果"), say: `我們另外試算 ${N(all)} 種套房搜尋條件，其中 ${N(few)} 種不到 ${enough} 間。${compared}</p><p>${why}`, src: `真實房源，${areas} 個行政區 × ${budgets} 種預算 × 7 種條件組合`, unit: `原本不到 ${enough} 間、放寬後達到 ${enough} 間的情境占比`,
     table: rows(["放寬方式", "適用情境數", `達到 ${enough} 間`, "占比", "增加間數的中位數"], list.map((r) => [r.name, r.of, r.done, `${r.share}%`, `${r.more} 間`])) };
 }

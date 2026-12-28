@@ -161,7 +161,7 @@ function why(D) {
 function scale(D, src) {
   const list = D.scale, max = list.reduce((a, b) => (b[2] > a[2] ? b : a)), min = list.reduce((a, b) => (b[2] < a[2] ? b : a));
   return { svg: `<div class="tab scale"><table><thead><tr><th scope="col">特徵</th><th scope="col">全體平均</th><th scope="col">標準差</th><th scope="col">處理方式</th></tr></thead><tbody>${list.map(([f, m, d, log]) => `<tr><td>${f}</td><td>${amount(f, m)}</td><td>${f.includes("比例") ? `${P(d * 100, 0)}` : amount(f, d)}</td><td>${log ? "取對數，再標準化" : "標準化"}</td></tr>`).join("")}</tbody></table></div>`,
-    say: `${max[0]}的標準差是 ${amount(max[0], max[2])}，${min[0]}只有 ${min[2].toFixed(2)}。如果不處理，分群幾乎只會看${max[0]}。標準化後，每項特徵的平均都是 0、標準差都是 1。金額、坪數等少數人特別高的特徵，會先取對數，避免被極端值影響。`, src, unit: `共 ${list.length} 項特徵，K-Means 全部使用` };
+    say: `${max[0]}的標準差是 ${amount(max[0], max[2])}，${min[0]}只有 ${amount(min[0], min[2])}。兩者的數字大小差很多，如果不處理，分群幾乎只會看${max[0]}。標準化後，每項特徵的平均都是 0、標準差都是 1。金額、坪數等少數人特別高的特徵，會先取對數，避免被極端值影響。`, src, unit: `共 ${list.length} 項特徵，K-Means 全部使用` };
 }
 
 function tried(w, D, at, mark, label, src) {

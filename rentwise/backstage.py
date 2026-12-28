@@ -9,7 +9,7 @@ from functools import partial
 import pandas as pd
 import streamlit as st
 
-from rentwise import activity, camera, conditions, effects, emotion, findings, frame, groups, insights, journey, market, marketing, paths, segments, store, strategy, ui
+from rentwise import activity, camera, conditions, effects, emotion, findings, frame, groups, insights, journey, market, marketing, paths, reader, segments, store, strategy, ui
 from rentwise.findings import HAPPY, SAME, UNHAPPY
 from rentwise.market import CONFIG, INK, LIGHT, LINE, MAIN, SOFT, _figure
 from rentwise.marketing import REAL, SIMULATED
@@ -164,6 +164,7 @@ def conditions_page():
     used, listed = len(data["homes"]["r"]), data["repeats"]["shown"]
     head(used=used, note=f"網站共收錄 {listed:,} 則房源。本頁排除社會住宅及開價已扣除補助的 {listed - used:,} 則刊登，共納入 {used:,} 則進行市場分析。")
     frame.charts("conditions", data)
+    insight("conditions", data)
 
 
 # ---------- 使用者行為、分群、活躍度 ----------
@@ -212,10 +213,12 @@ def overview():
     changed = paths.MARKETING_DB.stat().st_mtime
     data = records(source, str(paths.MARKETING_DB), changed)
     names = {n: name for n, (name, _) in group_names(source, data).items()}
-    frame.charts("overview", journey_data(source, str(paths.MARKETING_DB), changed, paths.APP_DB, store.version(paths.APP_DB), names))
+    trips = journey_data(source, str(paths.MARKETING_DB), changed, paths.APP_DB, store.version(paths.APP_DB), names)
+    frame.charts("overview", trips)
     if people is not None:
         title(said)
         progress_table(people)
+    insight("overview", None if source == REAL else trips, source == REAL)
 
 
 def equipment_chart(rates, say="{:.1f}", unit="%"):
@@ -312,7 +315,9 @@ def groups_page():
         quiet("請先執行 uv run python -m rentwise.segments。" if source == SIMULATED else f"需要 {segments.FEWEST_PEOPLE} 位看過至少 {segments.FEWEST_HOMES} 間房源的真人，目前還缺 {max(0, segments.FEWEST_PEOPLE - enough_people(data))} 位。達到人數後，仍需檢查分群是否穩定。")
         return
     head()
-    frame.charts("groups", groups_data(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime, paths.APP_DB, store.version(paths.APP_DB), kept, looks(kept["各群"])))
+    made = groups_data(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime, paths.APP_DB, store.version(paths.APP_DB), kept, looks(kept["各群"]))
+    frame.charts("groups", made)
+    insight("groups", None if source == REAL else made, source == REAL)
 
 
 @st.cache_data(show_spinner="正在計算活躍度", max_entries=2)
@@ -334,7 +339,9 @@ def value_page():
         return
     head()
     kept = report(source, data["customer_clusters"])
-    frame.charts("activity", activity_data(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime, paths.APP_DB, store.version(paths.APP_DB), looks(kept["各群"]) if kept else {}))
+    made = activity_data(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime, paths.APP_DB, store.version(paths.APP_DB), looks(kept["各群"]) if kept else {})
+    frame.charts("activity", made)
+    insight("value", None if source == REAL else made, source == REAL)
 
 
 def emotion_page():
@@ -448,39 +455,109 @@ def trial_page():
     switch = partial(st.segmented_control, "資料來源", [REAL, SIMULATED], key="bo_study", required=True, label_visibility="collapsed", format_func=lambda x: {REAL: "真人研究", SIMULATED: "模擬演練"}[x])
     frame.top(page, question, REAL if real else SIMULATED, switch, made["people"] if made else None, "這裡是推薦研究的演練，評分和表情由程式產生，不是研究結果。" if made else "")
     if real:
-        frame.charts("trial", study_data(str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime if paths.MARKETING_DB.exists() else 0))
+        found = study_data(str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime if paths.MARKETING_DB.exists() else 0)
+        frame.charts("trial", found)
+        insight("trial", found, real=True)
     elif made:
         frame.charts("trial", made)
+        insight("trial", made)
     else:
         frame.finding("還沒有演練資料", label="目前狀態")
         quiet("請先執行 uv run python -m rentwise.rehearsal。")
 
 
-# ---------- 行銷策略 ----------
+# ---------- 名詞說明 ----------
 
-@st.cache_resource(show_spinner=False)
-def _copy(changed):
-    return st.components.v2.component("copy", html='<button type="button" class="copy">複製文案</button>', js=(paths.ROOT / "assets" / "copy" / "copy.js").read_text(encoding="utf-8"), isolate_styles=False)
+MEDIAN = ("中位數", "把所有數字由小到大排列，排在正中間的那一個。不容易被少數特別大或特別小的數字影響。")
+POINTS = ("百分點", "兩個百分比相減的差距。例如從 40% 到 47%，是增加 7 個百分點。")
+TERMS = {
+    "overview": [MEDIAN, POINTS, ("收藏率", "看過的房源中，有多少比例被收藏。同一個人看過的同一間只算一次。"), ("一種搜尋", "同一個人用相同條件搜尋很多次，只算一種。")],
+    "groups": [("K-Means 分群", "把看房習慣相近的人自動分成一組的方法。要分成幾組由研究者決定，所以需要第 2、3 步來選擇。"), ("標準差", "數字分散的程度。圖上的 ＋1，代表比全體平均多出 1 個標準差；數字離 0 越遠，這一群越特別。"),
+               ("手肘法", "群數越多，同群的人會越相似，但改善會越來越小。從改善開始變慢的地方選擇群數。"), ("輪廓係數", "檢查各群分得清不清楚，介於 −1 到 1。越接近 1，同群越相近、不同群差得越遠；接近 0 代表各群重疊。"),
+               ("PCA", "把 10 項特徵濃縮成 2 個方向，才能畫在平面上。濃縮時會少掉一部分資訊。"), ("調整蘭德指數", "比較兩種分組方式有多相似。1 代表完全一樣，0 代表和隨機分組差不多。"), POINTS],
+    "value": [("RFM", "原本是零售業整理顧客的方法，看最近一次消費（R）、消費次數（F）和金額（M）。這裡改成最近一次看房、看房天數和租金預算。"), MEDIAN, POINTS, ("退回 30 天前驗證", "假裝今天是 30 天前，只用當時的紀錄評分，再看後來誰真的回來看房。")],
+    "conditions": [MEDIAN, ("中間一半房源", "由小到大排列後，去掉最小和最大的各四分之一，剩下的範圍。"), ("一種情境", "一組搜尋條件，例如「板橋區、15,000 元以內、要有電梯」。"), ("占比", "符合條件的間數，除以同一範圍的總間數。")],
+    "trial": [("A、B、C 三種推薦", "A 從符合條件的房源中隨機抽取；B 再參考偏好與行為；C 比 B 多參考看照片時的表情。"), ("95% 區間", "也叫 95% 信賴區間。用目前的參與者估計，真正的平均差距可能落在哪個範圍。範圍包含 0，代表還看不出穩定的差異。滿 20 位才呈現，是本研究事先設定的門檻。"),
+              ("吻合程度", "每次拿兩間比較，模型排在前面的，剛好也是本人評分較高的比例。50% 代表和隨機一樣。"), ("打亂對照", "把表情隨機分給其他房源再算一次。如果打亂後結果差不多，就不能說是表情的幫助。"), POINTS]}
 
+
+def terms(page):
+    st.html('<details class="terms"><summary>名詞說明</summary><dl>' + "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in TERMS[page]) + "</dl></details>")
+
+
+# ---------- AI 數據洞察 ----------
+
+def told(parts, given=None):
+    """三件事，各列幾句。given 是依據的數據，有的話每一句都能點開看。"""
+    out = ""
+    for part, name in reader.PARTS.items():
+        lines = ""
+        for line in parts[part]:
+            text, used = (line, []) if isinstance(line, str) else line
+            proof = "".join(f'<p><b class="kind {given[n - 1][0]}">{reader.KINDS[given[n - 1][0]]}</b>{ui.e(given[n - 1][1])}</p>' for n in used)
+            lines += f"<li>{ui.e(text)}{f'<details><summary>查看依據的數據</summary>{proof}</details>' if proof else ''}</li>"
+        out += f"<div><h3>{name}</h3>{f'<ul>{lines}</ul>' if lines else '<p class="note">這部分沒有通過數據檢查，因此不顯示。</p>'}</div>"
+    st.html(f'<div class="reading">{out}</div>')
+
+
+def insight(page, data=None, real=False):
+    """每一頁最後的 AI 數據洞察。這一塊出錯時，不能影響前面的圖表。data 是這一頁算好的數據。"""
+    terms(page)
+    with st.container(key="insight"):
+        if real:
+            st.html('<h2>數據洞察</h2><p class="soft">真人研究的統計不會傳送給 Gemini。' + ("以下由程式依算好的結果整理。" if data else "請直接參考上方的圖表和說明。") + "</p>")
+            if data:
+                told(reader.by_rule(data))
+            return
+        try:
+            given = reader.facts(page, data)
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError):        # 數據少了一項，圖表照常
+            st.html('<h2>AI 數據洞察</h2><p class="soft">目前的數據不足以整理成洞察，請參考上方的圖表。</p>')
+            return
+        st.html('<h2>AI 數據洞察</h2><p class="soft">由 Gemini 協助解讀這一頁算好的數據。它是閱讀輔助，不是研究結論，請以圖表和數據為準。</p>')
+        spot, kept = st.empty(), reader.last(page)
+        if kept:
+            with spot.container():
+                told(kept["out"], kept["facts"])
+                day, old = frame.day(kept["at"]), kept["facts"] != given
+                st.html(f'<p class="note">{day}由 Gemini 產生。{"之後數據已更新，這裡列的是當時的數據。" if old else ""}{f"另有 {kept["dropped"]} 句沒有通過數據檢查，已略過。" if kept["dropped"] else ""}系統會核對數字、單位和用語，但仍可能誤解，請對照依據的數據。</p>')
+        with st.container(key="insight_acts"):
+            if st.button("依最新數據重新解讀" if kept and kept["facts"] != given else "換一個切入點" if kept else "產生 AI 洞察", key="insight_make"):
+                with spot, st.spinner("Gemini 正在解讀數據，約需 5～40 秒"):
+                    problem = reader.ask(page, given)
+                if not problem:
+                    st.rerun()
+                if kept:
+                    with spot.container():
+                        told(kept["out"], kept["facts"])
+                st.warning(f"{problem}上方的圖表和分析不受影響。")
+        note = {"conditions": "以頁面一開始的範例條件和固定試算為準，不會隨你選的條件改變。", "overview": "以近 30 天的全部使用者為準，不會隨你選的期間和族群改變。"}.get(page, "")
+        st.html(f'<details><summary>查看傳送給 Gemini 的內容</summary><p class="note">只傳送下列彙整統計，不含代號、個人紀錄、影像或真人研究結果。{note}</p><pre>{ui.e(reader.build_input(page, given))}</pre></details>')
+
+
+# ---------- 服務改善建議 ----------
 
 def strategy_page():
     source = SOURCES[st.session_state["bo_source"]]
+    head()
+    if source == REAL:
+        quiet("真人研究的統計不會傳送給 Gemini，因此這裡沒有真人資料的建議。請切換到「模擬使用者」。")
+        return
     data = records(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime if paths.MARKETING_DB.exists() else 0)
     kept = report(source, data["customer_clusters"])
-    head()
     if not kept:
-        quiet(f"真人資料至少需要 {segments.FEWEST_PEOPLE} 位才會分群，目前沒有各群的建議。請切換到「模擬」。" if source == REAL else "還沒有分群結果，請先執行 uv run python -m rentwise.segments。")
+        quiet("還沒有分群結果，請先執行 uv run python -m rentwise.segments。")
         return
     names, groups = insights.short_names(kept["各群"]), {g["cluster"]: g for g in kept["各群"]}
     if st.session_state.get("bo_group_pick") not in groups:
         st.session_state["bo_group_pick"] = min(groups)
-    chosen = st.pills("選一群人", list(groups), format_func=lambda n: worded(names[n]), key="bo_group_pick", required=True, label_visibility="collapsed")
-    name, group, total = names[chosen], groups[chosen], kept["人數"]
+    chosen = st.pills("選擇族群", list(groups), format_func=lambda n: worded(names[n]), key="bo_group_pick", required=True, label_visibility="collapsed")
+    name, group, total = worded(names[chosen]), groups[chosen], kept["人數"]
     left, right = st.columns([1, 1.7], gap="large")
     with left:
-        title(worded(name))
-        st.html('<dl class="facts3">' + "".join(f"<div><dt>{k}</dt><dd>{ui.e(v)}</dd></div>" for k, v in strategy.facts(group, total).items()) + f'</dl><details><summary>查看送給 Gemini 的內容</summary><pre>{ui.e(strategy.build_input(name, group, total))}</pre></details>'
-                f'<p class="note">只送出{"模擬資料的" if source == SIMULATED else ""}族群統計數字，不包含代號、個人紀錄或表情。</p>')
+        title(name)
+        st.html('<dl class="facts3">' + "".join(f"<div><dt>{k}</dt><dd>{ui.e(v)}</dd></div>" for k, v in strategy.facts(group, total).items()) + f'</dl><details><summary>查看傳送給 Gemini 的內容</summary><pre>{ui.e(strategy.build_input(name, group, total))}</pre></details>'
+                '<p class="note">只傳送模擬資料的族群統計，不含代號、個人紀錄或表情。</p>')
     with right, st.container(key="idea"):
         turn, idea, message = strategy.kept(name, group, total)
         spot = st.empty()
@@ -496,17 +573,14 @@ def strategy_page():
             else:
                 st.rerun()
         if idea is None:
-            st.html("<h2>尚未產生這一群的建議</h2><p>點選後，會把這群人的統計數字傳送至 Google Gemini。</p>")
+            st.html("<h2>尚未產生這一群的建議</h2><p>點選後，會把這群模擬使用者的統計數字傳送給 Gemini。</p>")
             make("產生建議")
             return
-        points = lambda items: "<ul>" + "".join(f"<li>{ui.e(x)}</li>" for x in items) + "</ul>" if items else '<p class="note">這份內容和統計數字不符，未顯示。</p>'
-        st.html((f"<blockquote>{ui.e(idea['copy'])}</blockquote>" if idea["copy"] else '<p class="note">這份文案和統計數字不符，未顯示。</p>') + f"<h2>AI 從數字看到的偏好</h2>{points(idea['wants'])}<h2>可以嘗試的做法</h2>{points(idea['actions'])}")
-        with st.container(key="idea_acts", horizontal=True):
-            if idea["copy"]:
-                _copy((paths.ROOT / "assets" / "copy" / "copy.js").stat().st_mtime)(key="copy", data={"text": idea["copy"]}, width="content")
-            if turn < strategy.MOST:
-                make("換一份建議")
-        st.html(f'<p class="note">由 Gemini 依{"模擬資料的" if source == SIMULATED else ""}統計數字產生，第 {turn} 份。這些是推測，需要再用真人回饋驗證。{ui.e(message)}</p>')
+        points = lambda items: "<ul>" + "".join(f"<li>{ui.e(x)}</li>" for x in items) + "</ul>" if items else '<p class="note">這部分沒有通過數據檢查，因此不顯示。</p>'
+        st.html(f"<h2>從數據看到的特徵</h2>{points(idea['wants'])}<h2>可以測試的做法</h2>{points(idea['actions'])}<h2>需要留意</h2>{points(idea['cautions'])}")
+        if turn < strategy.MOST:
+            make("換一份建議")
+        st.html(f'<p class="note">由 Gemini 依模擬資料的統計產生，第 {turn} 份。這些是待驗證的建議，目前沒有改動網站。{ui.e(message)}</p>')
 
 
 def show(run, here, links):

@@ -81,7 +81,7 @@ def test_switches_model_when_first_reply_is_broken(monkeypatch):
 
 def test_all_models_failing_gives_readable_reason(monkeypatch):
     fake_client(monkeypatch, [TimeoutError(), TimeoutError()])
-    with pytest.raises(ai.AiUnavailable, match="無法取得"):
+    with pytest.raises(ai.AiUnavailable, match="沒有在時間內回應"):
         ai.call_gemini("p", "k")
 
 

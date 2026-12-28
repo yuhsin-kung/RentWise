@@ -137,6 +137,8 @@ def call_gemini(prompt, key, models=MODELS, instructions=INSTRUCTIONS, schema=Ai
             elif code in (500, 503):
                 busy.append(model)
                 problem = "Gemini 目前忙碌中，請稍後再試。"
+            elif "Timeout" in type(e).__name__:
+                problem = "Gemini 沒有在時間內回應，請稍後再試。"
             else:
                 problem = f"無法取得 Gemini 的分析（{code or type(e).__name__}）。"
     raise AiUnavailable(problem)
