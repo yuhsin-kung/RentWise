@@ -53,6 +53,9 @@ def joined():
 
 def flow():
     bar("", "回到找房", "")
+    if not study.must_swap():
+        with st.container(key="phase"):
+            study.stage()
     if not joined():
         return
     now, _ = mine()

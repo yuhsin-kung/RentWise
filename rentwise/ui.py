@@ -295,7 +295,7 @@ def nav(total, here, links):
     """右上角的入口。here 是目前在哪一頁，詳細頁是 None。links：{頁面: 網址}，已經帶著搜尋條件。"""
     current = ' aria-current="page"'
     items = "".join(f'<a href="{e(links[key])}"{current if here == key else ""} data-short="{short}" aria-label="{name}"><span>{name}</span>{f"<b>{total}</b>" if key == "saved" and total else ""}</a>' for key, name, short in PAGES)
-    office = "" if paths.DEMO else '<a class="office" href="overview">行銷後台</a>'
+    office = "" if paths.DEMO else '<a class="office" href="overview">數據研究</a>'
     return f'<nav class="nav{" public" if paths.DEMO else ""}" aria-label="主要功能">{items}{office}</nav>'
 
 

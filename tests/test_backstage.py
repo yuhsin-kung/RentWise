@@ -1,4 +1,4 @@
-"""行銷分析後台：計算對不對，八頁打不打得開，真人和模擬會不會混在一起。"""
+"""租屋數據研究中心：計算對不對，每一頁打不打得開，真人和模擬會不會混在一起。"""
 
 import json
 from datetime import date
@@ -120,11 +120,13 @@ st.navigation([home, *pages], position="hidden").run()
     return page
 
 
-@pytest.mark.parametrize("name, words", [("overview", "曾收藏"), ("behaviour", "造訪最多"), ("groups", "依瀏覽與收藏紀錄分成"), ("value", "改良版 RFM"), ("mood", "目前資料不足"), ("strategy", "依族群資料提出"), ("trial", "目前資料不足")])
+@pytest.mark.parametrize("name, words", [("overview", "曾收藏"), ("behaviour", "造訪最多"), ("groups", "依瀏覽與收藏紀錄分成"), ("value", "改良版 RFM"), ("mood", "目前資料不足"), ("strategy", "各族群的找房體驗"), ("trial", "目前資料不足"), ("conditions", "哪些租屋條件最難被滿足？")])
 def test_every_page_opens(ready, name, words):
     page = visit(name)
     assert words in text(page)
-    assert ("模擬資料：" in text(page)) == (name in ("overview", "behaviour", "groups", "value", "strategy"))
+    said = text(page)
+    want = "真實房源" if name == "conditions" else "真人研究" if name in ("mood", "trial") else "模擬使用者"
+    assert f"資料來源：{want}</b>" in said and said.count("資料來源：") == 1 and "本站有四種資料，分開計算" in said
 
 
 def test_filters_change_the_numbers(ready):
@@ -155,7 +157,7 @@ def test_real_people_are_kept_apart(ready, name):
     import streamlit as st
     st.cache_data.clear()
     said = text(visit(name, source="真人", group=2))          # 剛才在模擬資料選過族群，真人沒有分群
-    assert "真人資料：" in said and "模擬資料：" not in said
+    assert "資料來源：真人研究</b><span>1 位" in said and "資料來源：模擬使用者" not in said
     assert {"overview": "1 位體驗者，0 位完成三個步驟", "behaviour": "暫時無法計算可靠的比例", "groups": "需要 100 位看過至少", "value": "--source real"}[name] in said
 
 
@@ -188,7 +190,7 @@ def test_the_two_sides_are_linked(ready):
     links = {k: "?" for k, *_ in ui.PAGES}
     assert 'href="overview"' in ui.nav(0, "", links)
     labels = [x.proto.label for x in visit().get("page_link")]
-    assert labels[0] == "總覽" and len(labels) == 9 and labels[-1] == "回到找房"
+    assert labels == ["行為總覽", "租客分群", "活躍度分析", "市場條件分析", "推薦成效研究", "瀏覽與收藏", "服務改善建議", "表情模型示範", "舊版看房研究", "回到租得懂"]
 
 
 def test_public_site_has_no_back_office(monkeypatch):

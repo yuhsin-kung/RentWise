@@ -1,4 +1,4 @@
-/* 行銷分析後台 */
+/* 租屋數據研究中心：選單和各頁共用的版面。頁首和市場條件分析在 insights/insights.css */
 .stMainBlockContainer { max-width: 1320px; padding: 26px 40px 56px; container-type: inline-size; }
 .stMainBlockContainer > .stVerticalBlock { gap: 14px; }
 .stApp .stColumn .stVerticalBlock { gap: 4px; }
@@ -7,8 +7,8 @@
 .stApp .note { font-size: 14px; line-height: 1.6; color: var(--soft); }
 .stApp .sim { font-size: 15px; color: var(--soft); } .stApp .sim a { color: var(--main); }
 .stApp .quiet { padding: 14px 0; color: var(--soft); }
-.st-key-head .stColumn:last-child .stVerticalBlock { align-items: flex-end; }
-.st-key-head .stColumn:last-child { flex: none; width: auto; min-width: 136px; }
+.st-key-head .stColumn:last-child .stVerticalBlock { align-items: flex-end; gap: 8px; }
+.st-key-head .stColumn:last-child { flex: none; width: auto; max-width: 100%; }
 .st-key-filters { gap: 8px; }
 .st-key-filters > div { flex: 0 0 168px; width: 168px !important; min-width: 0; }
 

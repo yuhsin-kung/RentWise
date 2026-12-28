@@ -105,3 +105,10 @@
 .st-key-explore_eye { gap: 14px; justify-content: flex-end; } .st-key-explore_eye p { font-size: 15px; color: var(--soft); }
 .st-key-explore_off button { min-height: 32px; padding: 0; } .st-key-explore_off button p { font-size: 15px; color: var(--main); text-decoration: underline; text-underline-offset: 4px; }
 .st-key-explore_usual { padding: 12px 0 60px; gap: 16px; } .stApp .st-key-explore_usual h1 { margin-bottom: 6px; font-size: 30px; line-height: 1.4; color: var(--main); }
+/* 試測或正式研究：體驗入口最上面 */
+[class*="st-key-stage_"] { flex-wrap: wrap; gap: 10px 20px; padding: 14px 20px; border: 1.5px dashed transparent; border-radius: 14px; } [class*="st-key-stage_"] .stHtml { min-width: 240px; } [class*="st-key-stage_"] .stButton { flex: none; }
+:is(.stApp, [role="dialog"]) [class*="st-key-stage_"] .stHtml p { font-size: 15px; line-height: 1.6; } :is(.stApp, [role="dialog"]) [class*="st-key-stage_"] p b { display: block; font-size: 18px; }
+[class*="st-key-stage_pilot"] { border-color: #b8611a; background: repeating-linear-gradient(135deg, #fffaf4 0 7px, #fdeedd 7px 10px); } :is(.stApp, [role="dialog"]) [class*="st-key-stage_pilot"] .stHtml p { color: #7d3f0c; }
+[class*="st-key-stage_real"] { background: #dcefe3; } :is(.stApp, [role="dialog"]) [class*="st-key-stage_real"] .stHtml p { color: #1c6741; }
+[class*="st-key-stage_wrong"] { border: 2px solid var(--alert); background: #fdeeea; } :is(.stApp, [role="dialog"]) [class*="st-key-stage_wrong"] .stHtml p { color: #8a2f0e; }
+.st-key-phase { max-width: 860px; margin: 64px auto 0; } .st-key-phase + *, .stElementContainer:has(> .st-key-phase) + * .st-key-flow { margin-top: 0; }

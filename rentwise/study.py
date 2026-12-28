@@ -4,7 +4,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from rentwise import store, transit, ui, visitor
+from rentwise import marketing, store, transit, ui, visitor
 from rentwise.paths import ROOT
 from rentwise.walk import SPEED
 
@@ -33,6 +33,47 @@ def faces(label, key, **more):
     return 5 - FACES.index(picked) if picked else None
 
 
+# ---------- 試測或正式研究 ----------
+
+def phase():
+    """現在的紀錄算試測還是正式：(樣式, 標題, 說明)。wrong 是已經正式開始，卻還在用試測的代號。"""
+    code, first = visitor.who(), datetime.fromisoformat(marketing.FORMAL_FROM)
+    start = f"{first.year} 年 {first.month} 月 {first.day} 日"
+    if code and visitor.pilot():
+        if visitor.formal():
+            return "wrong", f"{code} 是試測代號，請先換下一位", "正式研究已經開始。用這個代號繼續體驗，紀錄不會列入研究結果。"
+        return "pilot", "目前為試測", f"代號 {code} 的紀錄只用來檢查流程，不列入研究結果。正式研究從 {start}開始。"
+    if code:
+        return "real", "目前為正式研究", f"代號 {code} 的紀錄會列入研究結果。換另一個人體驗前，請先換下一位。"
+    if visitor.formal():
+        return "real", "目前為正式研究", "同意參加後會取得新代號，紀錄會列入研究結果。"
+    return "pilot", "目前為試測", f"現在參加的紀錄只用來檢查流程，不列入研究結果。正式研究從 {start}開始。"
+
+
+@st.dialog("確定換下一位體驗嗎？")
+def confirm_swap():
+    st.html(f"<p>{visitor.who()} 的紀錄和收藏會保留，但換人後不能再用這個代號繼續。下一位同意後會取得新代號。</p>")
+    no, yes = st.columns(2)
+    if no.button("取消", key="swap_no", width="stretch"):
+        st.rerun()
+    if yes.button("換下一位", key="swap_yes", type="primary", width="stretch", on_click=change_person):
+        st.rerun()
+
+
+def must_swap():
+    """正式研究開始了還在用試測代號：每一頁最上面都提醒（ask），流程頁就不再重複。"""
+    return visitor.on() and phase()[0] == "wrong"
+
+
+def stage(place="page"):
+    """試測或正式研究的標示。place：放在頁面（有人在體驗時，旁邊有換下一位）或同意視窗；兩個會同時出現，名稱不能一樣。"""
+    look, name, text = phase()
+    with st.container(key=f"stage_{look}_{place}", horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"):
+        st.html(f"<p><b>{name}</b>{text}</p>", width="stretch")
+        if place == "page" and visitor.who() and st.button("換下一位體驗", key="phase_swap", type="primary" if look == "wrong" else "secondary"):
+            confirm_swap()
+
+
 # ---------- 同意和偏好 ----------
 
 CONSENT = """<div class="consent"><p>我們希望了解租客如何搜尋、比較和選擇房源，進一步改善 RentWise 的個人化推薦。</p>
@@ -46,6 +87,7 @@ CONSENT = """<div class="consent"><p>我們希望了解租客如何搜尋、比�
 
 @st.dialog("願意參加租屋推薦研究嗎？", width="medium", dismissible=False)
 def consent():
+    stage("ask")
     st.html(CONSENT)
     no, yes = st.columns(2)
     if no.button("不參加，繼續找房", key="consent_no", width="stretch"):
@@ -86,6 +128,8 @@ def preferences(areas):
 
 def ask(df):
     """還沒回答的先問要不要參加，同意後問偏好。"""
+    if must_swap():
+        stage()
     if visitor.status() == visitor.NEW:
         consent()
     elif st.session_state.get(ASK) and visitor.who():
@@ -163,7 +207,7 @@ def line():
     """每頁最下面：現在有沒有在記錄。"""
     now, code = visitor.status(), visitor.who()
     if now == visitor.YES:
-        text, on = f"研究記錄中，代號 {code}", " on"
+        text, on = f"研究記錄中，代號 {code}（{'試測' if visitor.pilot() else '正式研究'}）", " on"
     elif now == visitor.PAUSED:
         text, on = f"已暫停研究記錄，代號 {code}", ""
     else:

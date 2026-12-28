@@ -317,3 +317,35 @@ def test_no_key_says_why(ready, cache, monkeypatch):  # noqa: F811
 
 def test_real_people_have_no_groups_to_advise(ready, cache):  # noqa: F811
     assert "請切換到「模擬」" in text(visit("strategy", source="真人"))
+
+
+# ---------- 試測或正式研究 ----------
+
+def stages(at):
+    return page(at).count("目前為試測"), page(at).count("目前為正式研究"), page(at).count("是試測代號，請先換下一位")
+
+
+def test_everyone_sees_whether_it_is_a_trial_run(many, monkeypatch):
+    """同意視窗和流程頁會同時出現標示，不能互相衝突。"""
+    monkeypatch.setattr(marketing, "FORMAL_FROM", "2999-01-03")
+    paths.VISITOR_FILE.unlink(missing_ok=True)
+    at = open_app(page="try")
+    assert stages(at) == (2, 0, 0) and "2999 年 1 月 3 日開始" in page(at)
+    visitor.agree()
+    at = open_app(page="try")
+    assert stages(at) == (1, 0, 0) and "代號 R-01 的紀錄只用來檢查流程" in page(at)
+    assert stages(open_app()) == (0, 0, 0) and "代號 R-01（試測）" in page(open_app())
+
+
+def test_a_trial_code_is_stopped_once_the_study_starts(many, monkeypatch):
+    monkeypatch.setattr(marketing, "FORMAL_FROM", "2999-01-03")
+    visitor.agree()
+    monkeypatch.setattr(marketing, "FORMAL_FROM", "2000-01-01")
+    for where in ({}, {"page": "try"}, {"page": "explore"}, {"page": "rate"}):         # 不管從哪裡進來都看得到，而且只有一個
+        assert stages(open_app(**where)) == (0, 0, 1), where
+    at = press(open_app(page="try"), "phase_swap")
+    assert "換人後不能再用這個代號繼續" in page(at) and visitor.who() == "R-01"
+    press(at, "swap_yes")
+    assert visitor.status() == visitor.NEW and visitor.agree() == "R-02" and visitor.pilot() is False
+    at = open_app(page="try")
+    assert stages(at) == (0, 1, 0) and "代號 R-02（正式研究）" in page(open_app())

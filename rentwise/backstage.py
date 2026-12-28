@@ -1,4 +1,7 @@
-"""行銷分析後台（大數據課期末）。從找房網站右上角的「行銷後台」進來，公開版沒有。"""
+"""RentWise Insights 租屋數據研究中心（大數據課期末）。從找房網站右上角的「數據研究」進來，公開版沒有。
+
+五頁主要分析加上附錄。每頁共用的研究問題、資料來源和主要發現在 frame.py。
+"""
 
 import json
 from functools import partial
@@ -6,7 +9,7 @@ from functools import partial
 import pandas as pd
 import streamlit as st
 
-from rentwise import camera, emotion, findings, insights, marketing, paths, segments, strategy, ui
+from rentwise import camera, conditions, emotion, findings, frame, insights, marketing, paths, segments, store, strategy, ui
 from rentwise.findings import HAPPY, NAMES, SAME, UNHAPPY
 from rentwise.market import CONFIG, INK, LIGHT, LINE, MAIN, SOFT, _figure
 from rentwise.marketing import REAL, SIMULATED
@@ -62,16 +65,14 @@ def looks(groups):
 
 # ---------- 畫面零件 ----------
 
-def head(title, switch=True):
-    """標題和模擬、真人的切換。"""
-    left, right = st.container(key="head").columns([4, 1], vertical_alignment="center")
-    left.html(f"<h1>{ui.e(title)}</h1>")
-    if switch:
-        right.segmented_control("資料來源", list(SOURCES), key="bo_source", required=True, label_visibility="collapsed")
-
-
-def honest(source):
-    st.html('<p class="sim">模擬資料：房源來自真實刊登，使用者和操作由電腦產生，只用來展示分析流程。</p>' if source == SIMULATED else '<p class="sim">真人資料：同意參加研究的體驗者。人數較少，僅供初步觀察。</p>')
+def head(said="", used=None, label="主要發現", note=""):
+    """研究問題、資料來源和主要發現。使用者資料的頁面可以切換模擬和真人。還沒有結果時 label 寫目前狀態。"""
+    here = st.session_state["bo_page"]
+    page, question, kind = TITLES[here]
+    switch = partial(st.segmented_control, "資料來源", list(SOURCES), key="bo_source", required=True, label_visibility="collapsed", format_func=lambda x: {"模擬": "模擬使用者", "真人": "真人研究"}[x])
+    frame.top(page, question, SOURCES[st.session_state["bo_source"]] if kind == BOTH else kind, switch if kind == BOTH else None, used, note)
+    if said:
+        frame.finding(said, label=label)
 
 
 def title(text, note=""):
@@ -140,10 +141,10 @@ def opened():
     if not data["events"].empty:
         return source, data
     if source == REAL:
-        head("還沒有真人資料")
+        head("還沒有真人資料", label="目前狀態")
         quiet("體驗者同意參加並開始使用後，這裡會顯示結果。目前可以先切換到「模擬」。")
     else:
-        head("還沒有模擬資料")
+        head("還沒有模擬資料", label="目前狀態")
         quiet("請先執行 uv run python -m rentwise.simulate，再執行 uv run python -m rentwise.segments。")
     return None
 
@@ -157,7 +158,22 @@ def group_names(source, data):
     return looks(kept["各群"]) if kept else {}
 
 
-# ---------- 八頁 ----------
+# ---------- 市場條件分析 ----------
+
+@st.cache_data(show_spinner="正在整理房源條件", max_entries=1)
+def market_data(path, changed):
+    return conditions.build(store.ready(path), path)
+
+
+def conditions_page():
+    """只用真實房源。主要發現會跟著條件改變，所以和圖表一起在瀏覽器裡算。"""
+    data = market_data(paths.APP_DB, store.version(paths.APP_DB))
+    used, listed = len(data["homes"]["r"]), data["repeats"]["shown"]
+    head(used=used, note=f"網站共收錄 {listed:,} 則房源。本頁排除社會住宅及開價已扣除補助的 {listed - used:,} 則刊登，共納入 {used:,} 則進行市場分析。")
+    frame.charts("conditions", data)
+
+
+# ---------- 使用者行為、分群、活躍度 ----------
 
 def kpis(now, before):
     def one(name, value, unit, change, by="%"):
@@ -204,7 +220,6 @@ def overview():
     if SOURCES[st.session_state["bo_source"]] == REAL and not (data := everyone())["users"].empty:
         people = findings.progress(data)
         head(f"{len(people)} 位體驗者，{people['done'].sum()} 位完成三個步驟")
-        honest(REAL)
         progress_table(people)
         if data["events"].empty:
             quiet("目前還沒有找房紀錄。")
@@ -224,8 +239,6 @@ def overview():
             head(said)
         else:
             title(said)
-    if people is None:
-        honest(source)
     if now.empty:
         quiet("這些條件下沒有使用紀錄，換個條件試試。")
         return
@@ -292,14 +305,13 @@ def behaviour():
     now, _, _, _ = filters(data, spot, names)
     with top:
         if now.empty:
-            head("瀏覽與收藏行為")
+            head()
         else:
             seen, when = insights.pairs(now, spot), insights.hours(now)
             busiest = int(when.sum(axis=0).argmax()) * 2
             equipment = insights.by_equipment(seen)
             liked = [n for n, (without, have) in equipment.items() if have - without >= 1][:2]
             head(f"{insights.between(busiest, busiest + 2)}造訪最多" + (f"，有{'、有'.join(liked)}的房源收藏率較高" if liked else ""))
-    honest(source)
     if now.empty:
         quiet("這些條件下沒有使用紀錄，換個條件試試。")
         return
@@ -370,13 +382,11 @@ def groups_page():
     source, data = got
     kept = report(source, data["customer_clusters"])
     if not kept:
-        head("還沒有分群結果")
-        honest(source)
+        head("還沒有分群結果", label="目前狀態")
         quiet("請先執行 uv run python -m rentwise.segments。" if source == SIMULATED else f"需要 {segments.FEWEST_PEOPLE} 位看過至少 {segments.FEWEST_HOMES} 間房源的真人，目前還缺 {max(0, segments.FEWEST_PEOPLE - enough_people(data))} 位。達到人數後，仍需檢查分群是否穩定。")
         return
     groups, names = kept["各群"], looks(kept["各群"])
     head(f"{kept['人數']:,} 位使用者，依瀏覽與收藏紀錄分成 {kept['群數']} 群")
-    honest(source)
     st.html('<div class="groups">' + "".join(
         f'<div><h3><i style="background:{names[g["cluster"]][1]}"></i>{ui.e(names[g["cluster"]][0])}</h3><p class="big"><b>{g["人數"]:,}</b> 人<span>{g["人數"] / kept["人數"] * 100:.0f}%</span></p><p>平均月租預算 {g["平均"]["租金預算"]:,.0f} 元</p>'
         f'<p>{ui.e(ADVICE[g["name"].split("、")[0]])}</p></div>' for g in groups) + "</div>")
@@ -407,14 +417,12 @@ def value_page():
     source, data = got
     scores = data["rfm_scores"]
     if scores.empty:
-        head("還沒有找房活躍度資料")
-        honest(source)
+        head("還沒有找房活躍度資料", label="目前狀態")
         quiet("請先執行 uv run python -m rentwise.segments" + (" --source real。" if source == REAL else "。"))
         return
     count = scores["segment"].value_counts().reindex(segments.SEGMENTS, fill_value=0)
-    head(f"找房活躍度與預算（改良版 RFM）")
-    honest(source)
-    title(f"{count['沉睡顧客'] / len(scores) * 100:.0f}% 的人 30 天以上未造訪", f"計算至 {scores['as_of'].iloc[0].replace('-', '/')}。R 是距最近一次造訪的天數，F 是近 30 天的造訪天數，M 是月租預算，沒有實際消費金額。未再造訪，也可能是已找到房。")
+    head(f"{count['沉睡顧客'] / len(scores) * 100:.0f}% 的人 30 天以上未造訪")
+    title("找房活躍度與預算（改良版 RFM）", f"計算至 {scores['as_of'].iloc[0].replace('-', '/')}。R 是距最近一次造訪的天數，F 是近 30 天的造訪天數，M 是月租預算，沒有實際消費金額。未再造訪，也可能是已找到房。")
     table(["使用者類型", "人數", "可以嘗試的做法"], [(KIND_SAID[n], f"{v:,}", v / count.max() * 100, ACTIONS[n]) for n, v in count.items()])
     left, right = st.columns(2, gap="large")
     with left:
@@ -435,7 +443,7 @@ def value_page():
 
 
 def emotion_page():
-    head("表情模型示範", switch=False)
+    head()
     st.html('<p class="sim">此頁不保存研究紀錄。要參加研究，請前往<a href="./?page=explore">你有多懂租？</a></p>')
     if not emotion.ready():
         quiet("還沒有表情模型，請先執行 uv run python -m rentwise.emotion。")
@@ -450,9 +458,9 @@ def emotion_page():
         camera.trial(watch, playing)
 
 
-def few_people(name, what, need):
+def few_people(what, need):
     """資料還不夠的頁面：說明缺什麼、之後會看到什麼。"""
-    head(name, switch=False)
+    head()
     st.html(f'<div class="empty"><h2>目前資料不足</h2><p>{ui.e(need)}</p><h3>資料足夠後會顯示</h3><ul>' + "".join(f"<li>{ui.e(x)}</li>" for x in what) + "</ul></div>")
 
 
@@ -488,10 +496,10 @@ def mood_homes_page():
     seen = findings.priced(data["experiments"])
     lines = findings.reveal(seen)
     if not lines:
-        few_people("舊版看房研究：不同房源條件下的表情分數", ["看到開價和預估租金後，評分如何變化", "不同採光、裝潢、陽台和電梯條件下的開心類別分數", "表情分數和本人評分的吻合比例"], f"每種價位至少需要 {findings.FEWEST} 次評分，目前共 {len(seen)} 次。這裡只計算舊版看房研究，不含「你有多懂租？」的回合，也不會用模擬資料代替。")
+        few_people(["看到開價和預估租金後，評分如何變化", "不同採光、裝潢、陽台和電梯條件下的開心類別分數", "表情分數和本人評分的吻合比例"], f"每種價位至少需要 {findings.FEWEST} 次評分，目前共 {len(seen)} 次。這裡只計算舊版看房研究，不含「你有多懂租？」的回合，也不會用模擬資料代替。")
         return
     most, people = findings.biggest_change(lines), seen["user_id"].nunique()
-    head(f"舊版看房研究：開價{most[0]}的房源，評分{'下降' if most[1] < 0 else '上升'}最多" if most else "舊版看房研究：看完價格後，評分變化不大", switch=False)
+    head(f"舊版看房研究：開價{most[0]}的房源，評分{'下降' if most[1] < 0 else '上升'}最多" if most else "舊版看房研究：看完價格後，評分變化不大")
     st.html(f'<p class="sim">真人資料：{people} 位體驗者、{len(seen)} 次看房，不含「你有多懂租？」的回合。人數較少，僅供初步觀察。每個人都先看照片再看價格，變化也可能來自觀看順序。</p>')
     felt = findings.with_moods(seen, data["emotion_logs"])
     few = f"可用的表情資料不足，目前 {len(felt)} 次。"
@@ -549,15 +557,15 @@ def trial_page():
     arms = findings.ARMS if tests["user_id"].nunique() >= findings.FEWEST or tests["user_id"].nunique() == two["user_id"].nunique() else ["A", "B"]
     tests = tests if len(arms) == 3 else two
     if tests.empty:
-        few_people("推薦評分比較", ["A 條件篩選、B 條件＋偏好與行為、C B＋照片階段表情的平均評分", "各種推薦中，願意收藏的比例", "觀看順序與平均評分"], "需要體驗者完成推薦房源的評分。每個人都評同樣幾種推薦，順序隨機，評分前不會說明是哪一種。")
+        few_people(["A 條件篩選、B 條件＋偏好與行為、C B＋照片階段表情的平均評分", "各種推薦中，願意收藏的比例", "觀看順序與平均評分"], "需要體驗者完成推薦房源的評分。每個人都評同樣幾種推薦，順序隨機，評分前不會說明是哪一種。")
         return
     scores = findings.arm_scores(tests)[arms]
     mean, people = scores.mean(), len(scores)
     gain = mean["B"] - mean["A"]
     if people < findings.FEWEST:
-        head(f"目前只有 {people} 位完成評分，還看不出穩定差異", switch=False)
+        head(f"目前只有 {people} 位完成評分，還看不出穩定差異")
     else:
-        head("加入偏好和行為後，平均評分和條件篩選相近" if abs(gain) < findings.CLOSE else f"加入偏好和行為後，平均評分比條件篩選{compare_words(gain)}", switch=False)
+        head("加入偏好和行為後，平均評分和條件篩選相近" if abs(gain) < findings.CLOSE else f"加入偏好和行為後，平均評分比條件篩選{compare_words(gain)}")
     others = two["user_id"].nunique() - people
     st.html(f'<p class="sim">真人資料：{people} 位完成{"三種" if len(arms) == 3 else "A 和 B 兩種"}推薦的評分。人數較少，僅供初步觀察。{f"另有 {others} 位沒有 C 的評分，未列入這次比較，也不計為 0 分。" if others else ""}</p>')
     if len(arms) == 3 and people >= findings.FEWEST:
@@ -588,11 +596,10 @@ def strategy_page():
     source = SOURCES[st.session_state["bo_source"]]
     data = records(source, str(paths.MARKETING_DB), paths.MARKETING_DB.stat().st_mtime if paths.MARKETING_DB.exists() else 0)
     kept = report(source, data["customer_clusters"])
-    head("依族群資料提出找房服務改善建議")
+    head()
     if not kept:
         quiet(f"真人資料至少需要 {segments.FEWEST_PEOPLE} 位才會分群，目前沒有各群的建議。請切換到「模擬」。" if source == REAL else "還沒有分群結果，請先執行 uv run python -m rentwise.segments。")
         return
-    honest(source)
     names, groups = insights.short_names(kept["各群"]), {g["cluster"]: g for g in kept["各群"]}
     if st.session_state.get("bo_group_pick") not in groups:
         st.session_state["bo_group_pick"] = min(groups)
@@ -632,20 +639,23 @@ def strategy_page():
 
 
 def show(run, here, links):
-    """後台的每一頁都先放選單和樣式。here 是這一頁的網址，links 是 (找房的頁面, {選單的段落: [頁面]})。"""
-    st.set_page_config("行銷分析後台", page_icon=str(ui.ICON_FILE), layout="wide")
-    css = "".join((paths.ROOT / "assets" / name).read_text(encoding="utf-8") for name in ("emotion.css", "backstage.css"))
+    """每一頁都先放選單和樣式。here 是這一頁的網址，links 是 (找房的頁面, {選單的段落: [頁面]})。"""
+    st.set_page_config(f"{TITLES[here][0]}｜RentWise Insights", page_icon=str(ui.ICON_FILE), layout="wide")
+    css = "".join((paths.ROOT / "assets" / name).read_text(encoding="utf-8") for name in ("emotion.css", "backstage.css", "insights/insights.css"))
     st.html(ui.styles() + f"<style>{css}</style>")
     st.logo(str(ui.LOGO_FILE), size="large")
     home, groups = links
     with st.sidebar:
+        st.html('<p class="center"><b>RentWise Insights</b><span>租屋數據研究中心</span></p>')
         for name, pages in groups.items():
-            st.html(f'<p class="part">{name}</p>')
+            if name:
+                st.html(f'<p class="part">{name}</p>')
             for page in pages:
                 with st.container(key="here" if page.url_path == here else f"to_{page.url_path}"):
                     st.page_link(page)
         with st.container(key="home"):
-            st.page_link(home, label="回到找房")
+            st.page_link(home, label="回到租得懂")
+    st.session_state["bo_page"] = here
     st.session_state.setdefault("bo_source", "模擬")
     for name in KEPT:           # 換到沒有這個選項的頁面時，Streamlit 會把它清掉，重新指定一次就會留著
         if name in st.session_state:
@@ -656,8 +666,13 @@ def show(run, here, links):
     run()
 
 
-MENU = {"使用者分析": [(overview, "總覽", "overview"), (behaviour, "消費者行為", "behaviour"), (groups_page, "顧客分群", "groups"), (value_page, "活躍度與預算", "value")],
-        "真人體驗": [(emotion_page, "表情辨識", "emotion"), (mood_homes_page, "舊版看房研究", "mood"), (strategy_page, "行銷策略", "strategy"), (trial_page, "推薦實驗", "trial")]}
+BOTH = "both"               # 可以切換模擬和真人的頁面
+# 網址 → (選單上的名字, 這頁要回答的問題, 資料來源)
+TITLES = {"overview": ("行為總覽", "使用者平常如何找房子？", BOTH), "groups": ("租客分群", "不同租屋族群重視什麼？", BOTH), "value": ("活躍度分析", "不同活躍程度的使用者有什麼差異？", BOTH), "conditions": ("市場條件分析", "哪些租屋條件最難被滿足？", frame.HOMES),
+          "trial": ("推薦成效研究", "加入行為與表情資訊，推薦會更符合喜好嗎？", REAL), "behaviour": ("瀏覽與收藏", "哪些房源比較常被收藏？", BOTH), "strategy": ("服務改善建議", "各族群的找房體驗可以怎麼改善？", BOTH), "emotion": ("表情模型示範", "表情模型如何判讀畫面？", None),
+          "mood": ("舊版看房研究", "看到開價和預估租金後，評分如何改變？", REAL)}
+MENU = {"": [(overview, "overview"), (groups_page, "groups"), (value_page, "value"), (conditions_page, "conditions"), (trial_page, "trial")],
+        "附錄": [(behaviour, "behaviour"), (strategy_page, "strategy"), (emotion_page, "emotion"), (mood_homes_page, "mood")]}
 
 
 def pages(home):
@@ -665,5 +680,5 @@ def pages(home):
     groups = {}
     links = home, groups
     for part, items in MENU.items():
-        groups[part] = [st.Page(partial(show, run, path, links), title=name, url_path=path) for run, name, path in items]
+        groups[part] = [st.Page(partial(show, run, path, links), title=TITLES[path][0], url_path=path) for run, path in items]
     return [page for part in groups.values() for page in part]

@@ -73,6 +73,27 @@ def favorites_file():
     return paths.FAVORITES_DB.with_name(f"favorites-{code}.db") if code else paths.FAVORITES_DB
 
 
+# ---------- 試測和正式研究 ----------
+
+def formal():
+    """現在是不是正式研究的期間。"""
+    return _now() >= marketing.FORMAL_FROM
+
+
+def pilot():
+    """現在這位是不是試測。沒有人參加是 None。"""
+    code = who()
+    if not code:
+        return None
+    try:
+        with marketing.connect() as db:
+            row = db.execute("SELECT pilot FROM users WHERE user_id = ?", (code,)).fetchone()
+        return bool(row[0]) if row else None
+    except sqlite3.Error:
+        log_file.warning("讀不到試測標示", exc_info=True)
+        return None
+
+
 # ---------- 同意、停止、換人、刪除 ----------
 
 def agree():
