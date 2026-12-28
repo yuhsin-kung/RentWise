@@ -79,14 +79,15 @@ def flow():
 # ---------- 推薦評分 ----------
 
 def plan(df, everything, kept):
-    """要評的名單。第一次進來時從現在還有的房源（df）選好存起來，之後都用同一份。"""
+    """要評的名單。第一次進來時從現在還有的房源（df）選好，連同各項分數存起來，之後都用同一份。存不進去是 None。"""
     known = set(everything["id"])
     if not (chosen := visitor.plan()):
         with st.spinner("正在挑選房源"):
             group = suggest.nearest_group(kept, marketing.homes()) if paths.MARKETING_DB.exists() else None
-            arms = suggest.pick(df, wishes(), kept, visitor.seen(), group)
+            arms, record = suggest.choose(df, wishes(), kept, visitor.seen(), group)
         chosen = {"arms": arms, "homes": suggest.shuffled(arms)}
-        visitor.save_plan(**chosen)
+        if not visitor.save_plan(**chosen, record=record):
+            return None
     return chosen | {"open": [n for n in chosen["homes"] if n in known]}
 
 
@@ -119,6 +120,10 @@ def rate(df, everything):
         flow()
         return
     chosen = plan(df, everything, kept)
+    if not chosen:
+        bar("", "回到找房", "")
+        st.warning("暫時無法保存推薦資料，因此還沒有開始評分。請重新整理頁面再試一次。")
+        return
     tests = kept["experiments"][kept["experiments"]["experiment"] == "recommend"]
     left = [n for n in chosen["open"] if n not in set(tests["listing_id"])]
     if not left:

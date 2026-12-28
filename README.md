@@ -193,7 +193,7 @@ uv run python -m rentwise.segments         # K-Means 分群和 RFM
 
 房源資料不在 `data/app.db` 時（例如在 worktree 裡），模擬和分群的指令加 `--listings 路徑`。房源資料庫只讀不寫。
 
-- **十二張表**（`rentwise/marketing.py`）：`users`、`sessions`、`events`、`emotion_logs`、`feedback`、`customer_clusters`、`rfm_scores`、`experiments`，以及租屋偏好探索的 `explore_runs`、`explore_homes`、`explore_duels`、`explore_moods`。看房模式和偏好探索分開存，不會混在一起算。模擬或真人只記在 `users.source`，讀資料一定要指定其中一種。不存姓名、信箱、IP 或照片。
+- **十四張表**（`rentwise/marketing.py`）：`users`、`sessions`、`events`、`emotion_logs`、`feedback`、`customer_clusters`、`rfm_scores`、`experiments`，租屋偏好探索的 `explore_runs`、`explore_homes`、`explore_duels`、`explore_moods`，以及推薦分數的 `recommend_runs`、`recommend_scores`。看房模式和偏好探索分開存，不會混在一起算。模擬或真人只記在 `users.source`，讀資料一定要指定其中一種。不存姓名、信箱、IP 或照片。
 - **模擬資料**（`rentwise/simulate.py`）：2,000 人、90 天，房源是真的，人和操作是亂數產生的。六類人的偏好寫在 `PERSONAS`，所以**分析結果只反映這些設定，不能當成真實租屋族的結論**，例如「有陽台的收藏率較高」是設定造成的。房源用現在的名單，不管 90 天前是否已刊登。表情和實驗不模擬，兩張表留給真人。重跑只換掉模擬的部分。
 - **K-Means**（`rentwise/segments.py`）：看過至少 5 間的人才分群。先去掉連點、把超過 10 分鐘的瀏覽當作沒記到，再取十個特徵標準化。群數先用手肘法找範圍，再從前後各一群裡挑輪廓係數最高的；兩種方法的數字和 PCA 權重都存在 `data/clusters.json`。族群名稱由和平均差最多的特點組成。
 - **RFM**：每項用固定門檻給 1 到 5 分，門檻是我們自己訂的。
@@ -256,6 +256,16 @@ uv run python -m rentwise.segments         # K-Means 分群和 RFM
 - 採光和新裝潢看刊登有沒有寫，不是我們判斷的。
 - 後台「舊版看房研究」「推薦實驗」只用真人資料，次數或人數不到 5 就不下結論；總覽切到「真人」可以看每個人做到哪裡。
 - 後台「行銷策略」只把各群的統計數字送給 Gemini，沒有代號、個人紀錄或表情。寫的數字和資料對不上，或寫了資料沒有的事，那一句不顯示。同樣的內容只問一次。需要 `.env` 的 `GEMINI_API_KEY`。
+
+**模型分數紀錄**：選好推薦房源時，先把每一間的行為、分群、B、表情和 C 分數存進 `recommend_scores`，再開始評分；分數存不進去就不開始評分。`recommend_runs` 存規則版本、亂數、候選房源數和重現分數需要的數字。沒有資料的項目是空的，不是 0；沒有影像。`suggest.replay` 可以用存下的數字重算 C，也能把表情打亂後再算一次。
+
+**試測和正式**：2027 年 1 月 3 日前加入的體驗者自動標為試測，之後是正式。試測紀錄保留，但 `marketing.read(db, 表, REAL)` 只讀正式的；要看試測用 `PILOT`。舊資料庫第一次開啟時會自動加上這個標記，不改其他內容。
+
+```powershell
+uv run python -m rentwise.participants                 # 名單，以及每個人缺少哪些研究資料
+uv run python -m rentwise.participants --pilot R-05    # 改標為試測
+uv run python -m rentwise.participants --formal R-05   # 改標為正式
+```
 
 程式：`rentwise/trial.py`（流程和評分）、`rentwise/suggest.py`（三種推薦）、`rentwise/findings.py`（真人分析）、`rentwise/strategy.py`（Gemini 行銷策略）。
 

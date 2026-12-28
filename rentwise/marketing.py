@@ -1,7 +1,8 @@
-"""行銷資料庫 data/marketing.db：匿名使用者、造訪、操作、表情統計、喜好、分群、RFM、實驗，加上租屋偏好探索的四張（explore_ 開頭），共十二張表。
+"""行銷資料庫 data/marketing.db：匿名使用者、造訪、操作、表情統計、喜好、分群、RFM、實驗，加上租屋偏好探索的四張（explore_ 開頭）和推薦分數的兩張（recommend_ 開頭），共十四張表。
 租屋偏好探索是新版的實驗，和舊的看房模式（experiments、emotion_logs）分開存，不混在一起算。
 
-模擬和真人只由 users.source 區分，其他表都透過 user_id 找到來源，不會兩邊寫得不一樣。
+模擬和真人由 users.source 區分，真人再由 users.pilot 分成試測和正式；其他表都透過 user_id 找到來源，不會兩邊寫得不一樣。
+讀真人資料時預設只有正式的，要看試測必須指定 PILOT。
 不存姓名、信箱、IP、照片或影片。
 """
 
@@ -12,7 +13,8 @@ import pandas as pd
 
 from rentwise import paths
 
-SIMULATED, REAL = "simulated", "real"
+SIMULATED, REAL, PILOT = "simulated", "real", "pilot"      # 讀資料時的三種來源。REAL 只有正式的；試測在資料庫裡是 source=real、pilot=1
+FORMAL_FROM = "2027-01-03"                               # 真人測試第一天，在這之前同意參加的都算試測
 KINDS = ["雅房", "分租套房", "獨立套房", "整層住家"]
 ACTIONS = {"search": "搜尋", "click": "點擊房源", "view": "瀏覽時間", "favorite": "收藏", "unfavorite": "取消收藏",
            "compare": "加入比較", "cost": "費用試算", "risk": "AI 避雷", "open_591": "前往 591 看原頁"}
@@ -29,7 +31,8 @@ CREATE TABLE IF NOT EXISTS users (
   districts TEXT,                 -- 偏好地區，JSON 陣列
   max_walk_m INTEGER,             -- 走到捷運最多幾公尺
   needs TEXT,                     -- 需要的設備，JSON 陣列
-  persona TEXT                    -- 產生模擬資料時的設定，分群不使用，只用來驗算
+  persona TEXT,                   -- 產生模擬資料時的設定，分群不使用，只用來驗算
+  pilot INTEGER NOT NULL DEFAULT 0 CHECK (pilot IN (0, 1))        -- 1：試測，保留紀錄但不列入正式研究
 );
 CREATE TABLE IF NOT EXISTS sessions (
   session_id INTEGER PRIMARY KEY,
@@ -150,13 +153,39 @@ CREATE TABLE IF NOT EXISTS explore_moods (
   reads INTEGER NOT NULL,
   angry REAL, disgust REAL, fear REAL, happy REAL, calm REAL, sad REAL, surprise REAL
 );
+CREATE TABLE IF NOT EXISTS recommend_runs (
+  run_id INTEGER PRIMARY KEY,
+  session_id INTEGER NOT NULL REFERENCES sessions ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  at TEXT NOT NULL,               -- 算完分數的時間，一定早於評分
+  version TEXT NOT NULL,          -- 推薦規則的版本
+  seed INTEGER NOT NULL,          -- 打散候選房源用的亂數，A 的抽選由它決定
+  level INTEGER NOT NULL,         -- 條件放寬到第幾層，1 是全部符合
+  pool INTEGER NOT NULL,          -- 候選房源幾間
+  cluster INTEGER,                -- 最接近模擬資料的哪一群，沒有是空的
+  emotion TEXT NOT NULL CHECK (emotion IN ('used', 'flat', 'few', 'none')),       -- 有使用、各間差異太小、有效資料太少、沒有記錄
+  detail TEXT NOT NULL            -- 重現分數需要的數字，JSON：規則的份量、篩選條件、口味來源、各項平均和標準差、表情變化
+);
+CREATE TABLE IF NOT EXISTS recommend_scores (
+  record_id INTEGER PRIMARY KEY,
+  run_id INTEGER NOT NULL REFERENCES recommend_runs ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+  listing_id INTEGER NOT NULL,
+  position INTEGER NOT NULL,      -- 第幾個展示
+  arms TEXT NOT NULL,             -- 由哪幾種方式選出，例如 AB
+  rank_a INTEGER NOT NULL,        -- A 是隨機抽取，沒有分數，只有抽到的順序
+  behaviour REAL, cluster REAL, base REAL, expression REAL, final REAL,           -- 原始分數：只用行為、只用分群、B、只用表情、C。沒有資料是空的，不是 0
+  behaviour_z REAL, cluster_z REAL, base_z REAL, expression_z REAL,               -- 和所有候選房源相比高幾個標準差，才能互相比較
+  room TEXT NOT NULL,             -- 表情模型使用的房間特色，JSON
+  UNIQUE (run_id, listing_id)
+);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id, started_at);
 CREATE INDEX IF NOT EXISTS events_user ON events (user_id, at);
 CREATE INDEX IF NOT EXISTS events_session ON events (session_id);
 CREATE INDEX IF NOT EXISTS events_listing ON events (listing_id);
 CREATE INDEX IF NOT EXISTS feedback_session ON feedback (session_id);
 """
-TABLES = ["users", "sessions", "events", "emotion_logs", "feedback", "customer_clusters", "rfm_scores", "experiments", "explore_runs", "explore_homes", "explore_duels", "explore_moods"]
+TABLES = ["users", "sessions", "events", "emotion_logs", "feedback", "customer_clusters", "rfm_scores", "experiments", "explore_runs", "explore_homes", "explore_duels", "explore_moods", "recommend_runs", "recommend_scores"]
 
 
 @contextmanager
@@ -169,6 +198,12 @@ def connect(path=None):
         db.executescript(SCHEMA)
         if "detail" not in {x[1] for x in db.execute("PRAGMA table_info(experiments)")}:       # 第 5 步建的資料庫沒有這一欄
             db.execute("ALTER TABLE experiments ADD COLUMN detail TEXT")
+        if "pilot" not in {x[1] for x in db.execute("PRAGMA table_info(users)")}:              # 2026-12-28 以前的資料庫沒有這一欄，正式開始前的真人紀錄標成試測
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if "pilot" not in {x[1] for x in db.execute("PRAGMA table_info(users)")}:      # 等待時別的頁面可能已經加好
+                    db.execute("ALTER TABLE users ADD COLUMN pilot INTEGER NOT NULL DEFAULT 0 CHECK (pilot IN (0, 1))")
+                    db.execute("UPDATE users SET pilot = 1 WHERE source = ? AND created_at < ?", (REAL, FORMAL_FROM))
         db.execute("PRAGMA foreign_keys = ON")
         with db:
             yield db
@@ -184,10 +219,10 @@ def add(db, table, rows):
 
 
 def read(db, table, source):
-    """讀某個來源的整張表。一定要指定模擬或真人，免得混在一起算。"""
-    if table not in TABLES or source not in (SIMULATED, REAL):
+    """讀某個來源的整張表。一定要指定模擬、正式或試測，免得混在一起算。"""
+    if table not in TABLES or source not in (SIMULATED, REAL, PILOT):
         raise ValueError(f"沒有這張表或來源：{table}、{source}")
-    return pd.read_sql(f"SELECT * FROM {table} WHERE user_id IN (SELECT user_id FROM users WHERE source = ?)", db, params=[source])
+    return pd.read_sql(f"SELECT * FROM {table} WHERE user_id IN (SELECT user_id FROM users WHERE source = ? AND pilot = ?)", db, params=[SIMULATED if source == SIMULATED else REAL, int(source == PILOT)])
 
 
 def homes(path=None):

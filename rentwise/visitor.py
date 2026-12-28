@@ -81,7 +81,7 @@ def agree():
         used = [int(m[1]) for (x,) in db.execute("SELECT user_id FROM users WHERE source = ?", (marketing.REAL,)) if (m := CODE.fullmatch(x))]
         number = max([_read()["next"], *(n + 1 for n in used)])
         code, now = f"R-{number:02d}", _now()
-        marketing.add(db, "users", [{"user_id": code, "source": marketing.REAL, "created_at": now, "consent_at": now}])
+        marketing.add(db, "users", [{"user_id": code, "source": marketing.REAL, "created_at": now, "consent_at": now, "pilot": int(now < marketing.FORMAL_FROM)}])
     _write(status=YES, user_id=code, next=number + 1, plan=None)
     return code
 
@@ -275,9 +275,16 @@ def plan():
     return None if paths.DEMO else _read()["plan"]
 
 
-def save_plan(arms, homes):
-    if who():
-        _write(plan={"arms": arms, "homes": homes})
+def save_plan(arms, homes, record=None):
+    """存名單。record 是 suggest.choose 的計算紀錄，先存好分數才存名單；分數存不進去就不開始評分，回傳 False。"""
+    def write(db, same):
+        run = _put(db, "recommend_runs", {**same, **record["run"]})
+        marketing.add(db, "recommend_scores", [{"run_id": run, "user_id": same["user_id"], "position": homes.index(x["listing_id"]) + 1, **x} for x in record["scores"]])
+        return run
+    if not who() or record and not _save(write):
+        return False
+    _write(plan={"arms": arms, "homes": homes})
+    return True
 
 
 def records():

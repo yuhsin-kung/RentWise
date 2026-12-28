@@ -4,8 +4,11 @@
 A 只看條件：符合條件的隨機挑。
 B 加上偏好和行為：看過、收藏、給高分的房源算出他的口味，再和所屬那一群的平均混在一起，挑最接近的。
 C 再加上表情：B 的分數，加上「哪種房間讓他比平常開心」。沒開攝影機的人沒有這一種。
+
+選好的時候就把每一項的分數記下來（choose），評分之後不重算，免得用到評分當時還沒有的資料。
 """
 
+import json
 import random
 
 import numpy as np
@@ -14,6 +17,7 @@ import pandas as pd
 from rentwise import findings, marketing, paths, segments, store, study
 from rentwise.findings import PICKS
 
+VERSION = "2026-12-28"  # 推薦規則的版本，改了下面的份量或算法就要換
 FAR = .5                # 開價和預估差超過五成，多半是資料有問題
 PHOTOS = 4              # 至少幾張照片
 ROOM = 12               # 符合條件的不到這麼多間就放寬，不然三種方式會選到一樣的
@@ -157,21 +161,75 @@ def even(scores):
     return (scores - scores.mean()) / (scores.std() or 1)
 
 
-def pick(df, likes, mine, seen, group=None, rng=random):
-    """{"A": 三間編號, "B": …, "C": …}。df 是全部房源，seen 是已經知道租金的。"""
+def rooms(df):
+    """表情模型看的房間特色。"""
+    return looks(df).assign(ping=traits(df)["ping"])
+
+
+def number(value):
+    """存進資料庫的數字，沒有的是空的。"""
+    return None if value is None or pd.isna(value) else float(value)
+
+
+def choose(df, likes, mine, seen, group=None, rng=random):
+    """(三種推薦, 計算紀錄)。三種推薦是 {"A": 三間編號, "B": …, "C": …}；df 是全部房源，seen 是已經知道租金的。
+    計算紀錄的 run 是這一次的狀況，scores 是被選到的房源在每一項的分數。"""
     pool = fit(df, seen)
-    pool = next((part for keep in levels(pool, likes) if len(part := pool[keep]) >= ROOM), pool)
-    pool = pool.sample(frac=1, random_state=rng.randrange(2 ** 32))        # 同分時不要永遠是編號小的
-    about, everything = traits(pool), df.set_index("id")
-    base = liking(about, profile(interest(mine), traits(everything), group))
+    level, pool = next(((i, part) for i, keep in enumerate(levels(pool, likes), 1) if len(part := pool[keep]) >= ROOM), (4, pool))
+    seed = rng.randrange(2 ** 32)
+    pool = pool.sample(frac=1, random_state=seed)                          # 同分時不要永遠是編號小的
+    about, everything, points = traits(pool), df.set_index("id"), interest(mine)
+    known = traits(everything)
+    tastes = {"behaviour": profile(points, known, None), "cluster": profile({}, known, group), "base": profile(points, known, group)}
+    parts = {name: liking(about, taste) for name, taste in tastes.items()}
+    base = parts["base"]
     out = {"A": best(pd.Series(0.0, pool.index), pool), "B": best(base, pool)}
     logs = mine["explore_moods"] if len(mine.get("explore_moods", [])) else mine["emotion_logs"]        # 新舊實驗不混著算，有新的就用新的
     felt = findings.moods(logs)
     felt = felt[felt["stage"] == "photo"].set_index("listing_id")["change"]
-    if felt.index.isin(everything.index).sum() >= MOODS:
-        room = lambda t: looks(t).assign(ping=traits(t)["ping"])
-        out["C"] = best(even(base) + MOOD_SHARE * even(cheer(room(pool), room(everything.loc[everything.index.isin(felt.index)]), felt)), pool)
-    return out
+    felt = felt[felt.index.isin(everything.index)].astype(float)
+    room, emotion, moods, spread = rooms(pool), "few" if len(logs) else "none", [], None
+    if len(felt) >= MOODS:
+        watched = rooms(everything.loc[felt.index])
+        parts["expression"] = cheer(room, watched, felt)
+        parts["final"] = even(base) + MOOD_SHARE * even(parts["expression"])
+        out["C"] = best(parts["final"], pool)
+        emotion = "flat" if (felt - felt.mean()).abs().max() < FLAT else "used"
+        scale = room.std().replace(0, 1).fillna(1)
+        moods = [[int(n), change, list(z)] for n, change, z in zip(felt.index, felt, ((watched - room.mean()) / scale).to_numpy().tolist())]
+        spread = ((room - room.mean()) / scale).cov().fillna(0).to_numpy().tolist()
+    missing = {name for name, taste in tastes.items() if taste is None}
+    ids, scale, sd = pool["id"].astype(int), room.std().replace(0, 1).fillna(1), {k: number(v.std() or 1) for k, v in parts.items()}
+    chosen = pool.index[ids.isin([n for part in out.values() for n in part])]
+    place = pd.Series(range(1, len(pool) + 1), pool.index)
+    scores = [{"listing_id": int(ids[i]), "arms": "".join(k for k in out if ids[i] in out[k]), "rank_a": int(place[i]),
+               **{k: number(parts[k][i]) if k in parts and k not in missing else None for k in ("behaviour", "cluster", "base", "expression", "final")},
+               **{f"{k}_z": number(even(parts[k])[i]) if k in parts and k not in missing else None for k in ("behaviour", "cluster", "base", "expression")},
+               "room": json.dumps(((room.loc[i] - room.mean()) / scale).tolist())} for i in chosen]
+    detail = {"rules": {"weight": WEIGHT, "liked": LIKED, "long": LONG, "group": GROUP, "moods": MOODS, "flat": FLAT, "mood_share": MOOD_SHARE, "picks": PICKS, "room": ROOM}, "wishes": {k: likes.get(k) for k in ("budget", "kinds", "districts", "max_walk_m", "needs")},
+              "points": points, "group": None if group is None else {k: number(v) for k, v in group.items()}, "sd": sd, "mean": {k: number(v.mean()) for k, v in parts.items()},
+              "room": list(room.columns), "room_cov": spread, "moods": moods}
+    run = {"version": VERSION, "seed": seed, "level": level, "pool": len(pool), "cluster": None if group is None or group.name is None else int(group.name), "emotion": emotion, "detail": json.dumps(detail, ensure_ascii=False)}
+    return out, {"run": run, "scores": scores}
+
+
+def pick(*args, **more):
+    """只要三種推薦，不要計算紀錄。"""
+    return choose(*args, **more)[0]
+
+
+def replay(run, scores, changes=None):
+    """用存好的數字重算表情分數和 C，不需要房源資料或影像。
+    changes 是看照片時每一間的表情變化，照 detail 裡 moods 的順序；不給就用本人的，打亂後再給就是對照實驗。沒有表情分數的回傳 None。"""
+    kept = json.loads(run["detail"])
+    if run["emotion"] not in ("used", "flat"):
+        return None
+    given = np.array([x[1] for x in kept["moods"]] if changes is None else changes, dtype=float)
+    lift, seen, room = given - given.mean(), np.array([x[2] for x in kept["moods"]]), np.array([json.loads(x) for x in scores["room"]])
+    way = lift @ seen / np.abs(lift).sum() if np.abs(lift).max() >= kept["rules"]["flat"] else np.zeros(room.shape[1])
+    spread = float(np.sqrt(max(way @ np.array(kept["room_cov"]) @ way, 0))) or 1
+    raw = room @ way
+    return pd.DataFrame({"expression": raw, "expression_z": raw / spread, "final": scores["base_z"].fillna(0).to_numpy(dtype=float) + kept["rules"]["mood_share"] * raw / spread}, scores["listing_id"].to_numpy())
 
 
 def shuffled(arms, rng=random):
