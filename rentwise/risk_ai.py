@@ -3,8 +3,9 @@
 防止 AI 亂編的做法：
 1. 每一項都必須附原文；程式會回頭比對，描述裡找不到的句子整項剔除。
 2. 原文沒有直接寫出來的事，AI 說得太肯定時由程式改成「可能」（見 hedge）。
-3. 風險分數仍由規則程式計算，AI 不能更改。
-4. 沒有金鑰、斷線、超過免費額度時，自動退回規則分析，功能不會中斷。
+3. 房東的廣告詞要標明是「房東表示」，和頁面上的提醒矛盾時直接拿掉（見 ads）。
+4. 風險分數仍由規則程式計算，AI 不能更改。
+5. 沒有金鑰、斷線、超過免費額度時，自動退回規則分析，功能不會中斷。
 
 同一段文字只會呼叫一次，結果存在 data/ai_cache.db。
 """
@@ -185,6 +186,50 @@ def hedge(words, text, report):
     return words
 
 
+_VERY = r"(?:也|都|相當|十分|非常|很|極為|極|又|更)*"
+# (房東常用的廣告詞, 和哪些提醒矛盾)。「租金超值」還會和我們估的租金矛盾，另外看 price_rating
+ADS = [(rf"(?:租金|房租|價格|價位|開價)?{_VERY}(?:物超所值|超值|超划算|划算|實惠|[Cc][Pp]\s*值{_VERY}(?:超?高))|(?:租金|房租|價格|開價){_VERY}(?:便宜|親民|低廉|低於(?:市價|行情))", {"too_cheap"}),
+       (r"冬暖夏涼", {"rooftop", "rooftop_maybe", "west_sun"}),
+       (rf"採光{_VERY}(?:良好|明亮|充足|漂亮|優良|極佳|絕佳|佳|好|棒)|明亮採光", {"no_window", "basement"}),
+       (rf"通風{_VERY}(?:良好|極佳|絕佳|佳|好)", {"no_window", "basement"}),
+       (rf"環境{_VERY}(?:安靜|寧靜|清幽)|鬧中取靜", {"noise", "construction"}),
+       (rf"(?:交通(?:與|和|及))?生活機能(?:(?:與|和|及)交通)?{_VERY}(?:便利|方便|極佳|絕佳|良好|完善|成熟|齊全|佳|好)", set()),
+       (r"優質|首選", set())]
+TOLD = re.compile(r"(?:房東|屋主|刊登(?:內容|者)?|描述|原文)(?:中|裡)?(?:也|還|均|都)?(?:表示|提到|標榜|宣稱|寫|稱|強調|形容|註明)")
+ADVICE = re.compile(r"[，,](?=(?:但|不過|並|且|惟)?(?:仍|也|還)?(?:需要?|須|應|請|建議|可能|特別|留意|注意))")
+
+
+def _cut(sentence, ad):
+    """拿掉一句裡的廣告詞，前後的連接詞一起拿掉；拿掉後不通順的，整個小句不要。"""
+    sentence = re.sub(rf"(?:{ad})的", "", sentence)
+    sentence = re.sub(rf"(?:[，,、]\s*(?:而且|並且|且|並|也|又)?|(?:而且|並且|且|與|和)|^)(?:{ad})(?=[，,、。!！?？]|而且|並且|且|但|$)", "", sentence)
+    parts = [x for x in re.findall(r"[^，,。!！?？]+[，,。!！?？]?", sentence) if not re.search(ad, x)]
+    out = re.sub(r"^(?:[，,、]|而且|並且|且|但)+", "", "".join(parts))
+    return re.sub(r"[，,、]$", "。", out) if re.search(r"\w", out) else ""
+
+
+def _clash(words, clash):
+    """這句話裡，和頁面提醒矛盾的廣告詞。房東說法和提醒寫在一起的（房東表示冬暖夏涼，但頂樓較熱）不算。"""
+    return [] if TOLD.search(words) else [ad for ad, keys in ADS if keys & clash and re.search(ad, words)]
+
+
+def ads(summary, clash):
+    """摘要裡的廣告詞：和提醒矛盾的拿掉，其他的標明是房東說的。clash：頁面上已有的提醒代號。"""
+    out = ""
+    for sentence in re.findall(r"[^。!！?？\n]+[。!！?？]?", summary):
+        for ad in _clash(sentence, clash):
+            sentence = _cut(sentence, ad)
+        if not TOLD.search(sentence) and any(re.search(ad, sentence) for ad, _ in ADS):
+            sentence = "房東表示，" + ADVICE.sub("。", sentence.lstrip("，,、 "), count=1)          # 後半句的提醒是我們說的，另起一句
+        out += sentence
+    return out.strip()
+
+
+def clashing(report, price_rating):
+    """頁面上有哪些提醒。租金高於預估範圍時，「租金超值」一樣是矛盾的。"""
+    return {x.key for x in report.findings} | ({"too_cheap"} if "高於" in (price_rating or "") else set())
+
+
 DO_NOT_PAY = "房東要求看房前先付款，請先不要付款。"
 ABOUT_PAYING = re.compile(r"匯款|付款|支付|轉帳|訂金|定金|預付|先付|金流|金錢")
 
@@ -196,7 +241,7 @@ def warn_first(summary, report):
     return DO_NOT_PAY + "".join(x for x in re.findall(r"[^。!?！？\n]+[。!?！？]?", summary) if not ABOUT_PAYING.search(x)).strip()
 
 
-def merge(report, ai, text, model):
+def merge(report, ai, text, model, price_rating=None):
     """把通過原文驗證的 AI 結果併入規則報告。回傳被剔除的數量。"""
     dropped = 0
     seen = [_plain(x.quote) for x in report.findings if x.source == "描述"]
@@ -214,14 +259,16 @@ def merge(report, ai, text, model):
         report.findings.append(risk.Finding("prepay" if PAY_FIRST.search(x.title) else "ai", x.category, title, x.level if title == x.title else risk.MAYBE, level[x.severity], x.quote, "AI", hedge(x.note, text, report)))
     report.findings.sort(key=lambda x: (-x.severity, x.level != risk.SURE))
 
+    clash = clashing(report, price_rating)
     have = [_plain(q) for _, q in report.positives]
     for x in ai.positives:
         if not quoted_in(x.quote, text):
             dropped += 1
         elif not any(_plain(x.quote) in h or h in _plain(x.quote) for h in have if h):
-            report.positives.append((x.point, x.quote))
+            if not any(keys & clash and re.search(ad, x.point) for ad, keys in ADS):          # 頂樓加蓋的「冬暖夏涼」不是優點
+                report.positives.append((x.point if TOLD.search(x.point) or not any(re.search(ad, x.point) for ad, _ in ADS) else f"房東表示{x.point}", x.quote))
     report.tips = list(dict.fromkeys(report.tips + ai.tips))[:10]
-    report.summary = warn_first(hedge(ai.summary.strip(), text, report) or report.summary, report)
+    report.summary = warn_first(ads(hedge(ai.summary.strip(), text, report), clash) or report.summary, report)
     report.engine = f"規則分析 + {model}"
     return dropped
 
@@ -281,5 +328,5 @@ def analyze(description, title="", fields=None, price_rating=None, key=None, cal
         ai, model = remembered(digest, AiResult, prompt, key, call)
     except AiUnavailable as e:
         return report, f"{e}目前顯示依系統規則整理的結果。"
-    dropped = merge(report, ai, text, model)
+    dropped = merge(report, ai, text, model, price_rating)
     return report, f"有 {dropped} 項 AI 分析缺少原文依據，已略過。" if dropped else ""

@@ -149,10 +149,63 @@ def test_ai_payment_warning_goes_to_the_top():
 
 
 @pytest.mark.parametrize("said,left", [
-    ("看房前請先匯款訂金，請特別留意相關金錢交易風險。房東表示近捷運站，位於五樓。", "房東表示近捷運站，位於五樓。"), ("請先匯款訂金2000元", ""), ("採光好！記得先付款。押金兩個月。", "採光好！押金兩個月。")])
+    ("看房前請先匯款訂金，請特別留意相關金錢交易風險。房東表示近捷運站，位於五樓。", "房東表示近捷運站，位於五樓。"), ("請先匯款訂金2000元", ""), ("近學校！記得先付款。押金兩個月。", "近學校！押金兩個月。")])
 def test_summary_never_tells_people_to_pay_first(said, left):
     text = "近學校採光好，看房前請先匯款訂金2000元。"
     report, _ = ai.analyze(text, key="k", call=lambda p, k: (result(summary=said), "m"))
     assert report.summary == ai.DO_NOT_PAY + left
     report, _ = ai.analyze("近學校採光好，請勿在看房前支付訂金。", key="k", call=lambda p, k: (result(summary=said), "m"))
     assert report.summary == said                    # 房東沒有要求先付款，就不動
+
+
+# ---------- 房東的廣告詞 ----------
+
+BARGAIN = "近永春捷運站,有裝潢優質套房,租金超值,週遭生活機能絕佳。電費一度5元,另收垃圾費400元"
+ROOF = "近公館站雅房,頂樓加蓋,冬暖夏涼,月租6800元,水費每月150元"
+
+
+def read(text, summary, positives=(), rating=None, fields=None):
+    said = result(summary=summary, positives=[dict(point=p, quote=q) for p, q in positives], findings=[], tips=[])
+    return ai.analyze(text, "", fields, rating, key="k", call=lambda p, k: (said, "m"))[0]
+
+
+@pytest.mark.parametrize("rating", ["明顯低於預估租金", "高於預估租金", "明顯高於預估租金"])
+def test_bargain_is_not_claimed_when_the_page_disagrees(rating):
+    report = read(BARGAIN, "這間永春捷運美妝套房交通與生活機能便利，且租金超值。需要留意電費計算方式。", [("租金超值", "租金超值"), ("近捷運", "近永春捷運站")], rating)
+    assert report.summary == "房東表示，這間永春捷運美妝套房交通與生活機能便利。需要留意電費計算方式。"
+    assert "近捷運" in dict(report.positives) and not any("超值" in x for x, _ in report.positives)
+
+
+def test_ad_words_are_told_as_the_landlords_own():
+    report = read(BARGAIN, "套房租金超值，生活機能極佳，需特別留意垃圾費另計。", [("租金超值", "租金超值"), ("房東表示生活機能佳", "週遭生活機能絕佳"), ("可報稅", "有裝潢優質套房")], "接近預估租金")
+    assert report.summary == "房東表示，套房租金超值，生活機能極佳。需特別留意垃圾費另計。"          # 後半句的提醒不是房東說的
+    names = [x for x, _ in report.positives]
+    assert "房東表示租金超值" in names and "房東表示生活機能佳" in names and "可報稅" in names
+
+
+def test_rooftop_is_not_called_cool_in_summer():
+    report = read(ROOF, "雅房近公館站，冬暖夏涼。水費每月 150 元。", [("冬暖夏涼", "冬暖夏涼"), ("近捷運站", "近公館站雅房")])
+    assert "rooftop" in {x.key for x in report.findings} and report.summary == "雅房近公館站。水費每月 150 元。"
+    assert not any("冬暖夏涼" in x for x, _ in report.positives)
+    report = read("近公館站雅房,冬暖夏涼,月租6800元,水費每月150元", "雅房冬暖夏涼。", [("冬暖夏涼", "冬暖夏涼")])          # 沒有矛盾，只標明是誰說的
+    assert report.summary == "房東表示，雅房冬暖夏涼。" and "房東表示冬暖夏涼" in dict(report.positives)
+
+
+@pytest.mark.parametrize("said,left", [
+    ("租金超值，近捷運。", "近捷運。"), ("採光佳、租金超值且近捷運。", "近捷運。"), ("這間租金超值的套房近捷運。", "這間套房近捷運。"), ("套房租金非常划算。", ""), ("租金超值！押金兩個月。", "押金兩個月。"),
+    ("房東表示冬暖夏涼，但頂樓加蓋夏天可能悶熱。", "房東表示冬暖夏涼，但頂樓加蓋夏天可能悶熱。"), ("租金包含水費與網路，五樓。", "租金包含水費與網路，五樓。"), ("提供租金含網路的優惠。", "提供租金含網路的優惠。")])
+def test_removing_ad_words_leaves_readable_sentences(said, left):
+    assert ai.ads(said, {"too_cheap", "rooftop", "no_window"}) == left
+
+
+def test_nothing_left_falls_back_to_the_rules():
+    report = read(BARGAIN, "租金超值！", rating="明顯低於預估租金")
+    assert report.summary == ai.risk.analyze(BARGAIN, "", None, "明顯低於預估租金").summary != ""
+
+
+def test_saved_answers_are_corrected_too():
+    """修正在讀出答案之後才做，以前存的答案也會改，不必重新問 AI。"""
+    said = result(summary="租金超值。近捷運。", positives=[], findings=[], tips=[])
+    ai.analyze(BARGAIN, "", None, "接近預估租金", key="k", call=lambda p, k: (said, "m"))
+    report, _ = ai.analyze(BARGAIN, "", None, "接近預估租金", call=lambda p, k: pytest.fail("不應再次呼叫"))
+    assert report.summary == "房東表示，租金超值。近捷運。"
