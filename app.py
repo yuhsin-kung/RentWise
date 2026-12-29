@@ -270,16 +270,25 @@ def place_label(where):
 GROUPS = {"money": ("可申請租補", "低於預估範圍", "近期降價"), "way": ("近捷運",), "room": ("有電梯", "有陽台", "有洗衣機", "有對外窗"), "life": ("可養寵物", "可開伙"), "state": ("今日新上架", "近三天上架")}
 
 
-def want_group(title, group):
-    """面板裡的一類條件，選了就同步到外面那一排。"""
+def keep_wants():
+    """常用條件寫進網址。不用 bind：它會把畫面上的字寫進去，日期一換，分享出去的連結就失效。"""
+    if chosen := st.session_state["want"]:
+        st.query_params["want"] = list(chosen)
+    else:
+        st.query_params.pop("want", None)
+
+
+def want_group(title, group, name):
+    """面板裡的一類條件，選了就同步到外面那一排。name：條件在畫面上的名稱。"""
     names, key = GROUPS[group], f"want_{group}"
 
     def sync():
         now = [x for x in picked("want") if x not in names] + list(st.session_state[key] or [])
         st.session_state["want"] = [x for x in store.WANTS if x in now]
+        keep_wants()
 
     st.session_state[key] = [x for x in names if x in picked("want")]
-    st.pills(title, names, selection_mode="multi", key=key, on_change=sync)
+    st.pills(title, names, selection_mode="multi", format_func=name, key=key, on_change=sync)
 
 
 def clear_filters():
@@ -288,6 +297,7 @@ def clear_filters():
         st.session_state[key] = ANY
     for key in ("want", "station", "mates", "avoid"):
         st.session_state[key] = []
+    keep_wants()
 
 
 def filters(df, pool):
@@ -319,25 +329,28 @@ def filters(df, pool):
             within = st.selectbox("通勤時間", [ANY, *transit.STEPS], key="within", disabled=to == ANY, **bound)
             st.caption("通勤時間為估算，包含步行、等車與轉乘，部分路段以公車或 YouBike 的平均速度計算。實際時間請以地圖為準。")
     with st.container(key="quick", horizontal=True, vertical_alignment="center"):
-        wants = st.pills("必要條件", list(store.WANTS), selection_mode="multi", key="want", label_visibility="collapsed", **bound)
+        day = store.until(df)
+        name = lambda x: store.called(x, day)
+        st.session_state["want"] = [x for x in store.WANTS if x in picked("want")]          # 每次都放回去，日期換了、按鈕的字變了，選過的才不會不見
+        wants = st.pills("必要條件", list(store.WANTS), selection_mode="multi", format_func=name, key="want", label_visibility="collapsed", on_change=keep_wants)
         extra = [x for k in ("walk", "ping", "floor") for x in picked(k) if x != ANY] + [x for k in ("want", "station", "mates", "avoid") for x in picked(k)]
         # 文字固定，選了幾個用樣式寫：文字一變，Streamlit 會當成新的面板而關掉
         with st.popover("更多條件", key="more_box", on_change="rerun"):
             with st.container(key="sheet"):
-                want_group("租金和補貼", "money")
-                want_group("交通", "way")
+                want_group("租金和補貼", "money", name)
+                want_group("交通", "way", name)
                 left, right = st.columns(2)
                 walk_to = f"步行至{to.removeprefix('捷運')}" if to in transit.places() and to not in transit.SCHOOLS else "步行至捷運站"
                 walk = left.selectbox(walk_to, list(WALKS), key="walk", **bound)
                 stations = right.multiselect("捷運站", sorted(df["walk_station"].dropna().unique()), key="station", placeholder=ANY, **bound)
-                want_group("房屋設備", "room")
+                want_group("房屋設備", "room", name)
                 left, right = st.columns(2)
                 ping = left.selectbox("坪數", list(PINGS), key="ping", **bound)
                 floor = right.selectbox("樓層", [ANY, *store.FLOORS], key="floor", **bound)
-                want_group("生活需求", "life")
+                want_group("生活需求", "life", name)
                 mates = st.pills("目前的室友", roommates.GROUPS, selection_mode="multi", key="mates", **bound)
                 st.caption("室友資訊主要適用於雅房和分租套房。選擇後，會排除未提供室友資料的房源。")
-                want_group("刊登狀態", "state")
+                want_group("刊登狀態", "state", name)
                 avoids = st.pills("排除條件", list(store.AVOIDS), selection_mode="multi", key="avoid", **bound)
             with st.container(key="sheet_end", horizontal=True, vertical_alignment="center"):
                 st.button("清除這些條件", key="more_clear", on_click=clear_filters)
@@ -461,7 +474,7 @@ def search_page(df, bundle, updated):
         st.caption("以下房源的開價低於預估範圍。開價較低，也可能有額外費用或承租限制，建議看房前先確認。")
     here = params()
     then = relax.before(here)
-    if then is not None and (changes := relax.differences(here, then)):
+    if then is not None and (changes := relax.differences(here, then, store.until(everything))):
         st.html(ui.relaxed(changes, ui.link({**then, **{k: v for k, v in here.items() if k in costs.KEYS}})))
     if len(found) < relax.ENOUGH and not where and len(relax.said(here)) > 1:         # 地圖有自己的範圍，那邊拉大範圍就好
         st.html(ui.ask_relax(ui.link(here, id=None, n=None, page="fix"), few=len(found)))

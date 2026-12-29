@@ -7,6 +7,7 @@ import pickle
 import sqlite3
 import time
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -137,6 +138,29 @@ def add_news(df):
     changed = pd.to_datetime(column("price_changed_at"), errors="coerce")
     df["price_drop"] = (column("previous_rent").astype(float) > df["rent"]) & (changed >= today - pd.Timedelta(days=CUT_DAYS))
     df["unconfirmed"] = column("unconfirmed").astype(float).fillna(0) == 1
+
+
+TAIPEI = timezone(timedelta(hours=8))      # 公開網站的主機在國外，時間要固定用台灣的
+
+
+def today():
+    """台灣現在的日期。"""
+    return datetime.now(TAIPEI).date()
+
+
+def until(df):
+    """新上架是算到哪一天的。不能用現在的日期：過了午夜還沒更新，最新的房源仍然是昨天的。"""
+    posted = pd.to_datetime(df.loc[df["new_today"], "posted_at"], errors="coerce").max() if len(df) and "new_today" in df else pd.NaT
+    day = pd.to_datetime(df["last_seen_at"], errors="coerce").max() if pd.isna(posted) and "last_seen_at" in df else posted
+    return None if pd.isna(day) else day.date()
+
+
+def called(want, day):
+    """常用條件在畫面上的名稱。day：資料算到哪一天，不是今天就寫出日期。網址和篩選仍用 WANTS 的名稱，舊連結才不會失效。"""
+    if WANTS.get(want) not in ("new_today", "new_3days") or day is None or day >= today():
+        return want
+    said = lambda x: f"{x.month}/{x.day}"
+    return f"{said(day)} 新上架" if WANTS[want] == "new_today" else f"{said(day - timedelta(days=2))}～{said(day)} 上架"
 
 
 UNCONFIRMED, NEW, LISTED = "待確認", "新上架", "刊登中"

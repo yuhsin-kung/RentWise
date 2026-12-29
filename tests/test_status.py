@@ -1,7 +1,7 @@
 """房源狀態：待確認優先核對、異動歷史、新上架與降價、收藏變動、市場動態。假網站，不連網。"""
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 import pandas as pd
 import pytest
@@ -162,7 +162,57 @@ def test_card_says_when_it_was_last_confirmed(monkeypatch):
 def test_corner_of_the_card_shows_one_thing():
     f = dict(posted_at="2026-12-20", rent=16000, previous_rent=18000)
     assert ui.moves(f | dict(price_drop=True, new_today=True)) == '<time class="cut">近期降 2,000 元</time>'
-    assert "今日新上架" in ui.moves(f | dict(price_drop=False, new_today=True)) and "12/20" in ui.moves(f)
+    assert "12/20" in ui.moves(f)
+
+
+# ---------- 新上架的日期：過了午夜，或資料好幾天沒更新 ----------
+
+@pytest.fixture
+def clock(monkeypatch):
+    """把今天調成指定的日期。"""
+    return lambda text: monkeypatch.setattr(store, "today", lambda: date.fromisoformat(text))
+
+
+@pytest.mark.parametrize("now,corner,today,recent", [
+    ("2026-12-27", '<time class="new">今日新上架</time>', "今日新上架", "近三天上架"),
+    ("2026-12-28", '<time class="new">12/27 新上架</time>', "12/27 新上架", "12/25～12/27 上架"),          # 過了午夜還沒更新
+    ("2026-12-29", "<time>12/27 刊登</time>", "12/27 新上架", "12/25～12/27 上架"),                      # 兩天沒更新
+    ("2027-01-03", "<time>12/27 刊登</time>", "12/27 新上架", "12/25～12/27 上架")])
+def test_new_labels_follow_the_real_date(clock, now, corner, today, recent):
+    clock(now)
+    df = homes()
+    store.add_news(df)
+    assert ui.moves(store.record(df.iloc[0])).replace(" </time>", "</time>").replace("  ", " ") == corner
+    assert store.until(df) == date(2026, 12, 27)
+    assert (store.called("今日新上架", store.until(df)), store.called("近三天上架", store.until(df))) == (today, recent)
+    assert store.called("近期降價", store.until(df)) == "近期降價"
+
+
+def test_the_day_is_right_across_the_year_and_without_new_homes(clock):
+    clock("2027-01-02")
+    assert store.called("近三天上架", date(2027, 1, 1)) == "12/30～1/1 上架"
+    df = homes().iloc[1:5].copy()
+    store.add_news(df)
+    assert not df["new_today"].any() and store.until(df) == date(2026, 12, 27)          # 當天沒有新刊登，就看資料最後更新的日期
+    assert store.until(df.iloc[:0]) is None and store.called("今日新上架", None) == "今日新上架"
+
+
+def test_today_is_taiwan_time(monkeypatch):
+    class Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromisoformat("2026-12-28T16:30:00+00:00").astimezone(tz)          # 台灣已經是 29 日凌晨
+    monkeypatch.setattr(store, "datetime", Fixed)
+    assert store.today() == date(2026, 12, 29)
+
+
+def test_relax_uses_the_same_name(clock):
+    from rentwise import relax
+    clock("2026-12-28")
+    df, params = homes(), {"want": ["今日新上架"]}
+    store.add_news(df)
+    assert "12/27 新上架" in relax.said(params, store.until(df)) and relax.said({"want": ["有電梯"]}, None) == {"電梯": "要有"}
+    assert relax.differences({}, params, store.until(df)) == [("12/27 新上架", "一定要", "不限")]
 
 
 # ---------- 畫面 ----------
@@ -187,6 +237,29 @@ def test_unconfirmed_homes_are_listed_last(site):
 def test_filters(site, want, expected):
     assert set(store.search(store.load(site), wants=[want])["id"]) == expected
     assert f"<b>{len(expected)}</b>" in page(open_app(want=want)) or str(len(expected)) in page(open_app(want=want))
+
+
+@pytest.mark.parametrize("now,names", [("2026-12-27", ["今日新上架", "近三天上架"]), ("2026-12-28", ["12/27 新上架", "12/25～12/27 上架"]), ("2027-01-03", ["12/27 新上架", "12/25～12/27 上架"])])
+def test_every_place_says_the_same_day(site, clock, now, names):
+    clock(now)
+    app = open_app(want="今日新上架")          # 舊連結照樣能用
+    row, panel = app.button_group(key="want"), app.button_group(key="want_state")
+    assert row.value == panel.value == ["今日新上架"] and panel.options == names and set(names) <= set(row.options)
+    html = page(app)
+    assert ("今日新上架" in html) == (now == "2026-12-27")
+    assert app.query_params["want"] in ("今日新上架", ["今日新上架"])          # 網址不寫日期，分享出去隔天也不會失效
+
+
+def test_choice_survives_midnight(site, clock):
+    clock("2026-12-27")
+    app = open_app()
+    app.button_group(key="want_state").set_value(["今日新上架"]).run()
+    assert app.query_params["want"] in ("今日新上架", ["今日新上架"])
+    clock("2026-12-28")
+    app.run()
+    assert not app.exception and app.button_group(key="want").value == app.button_group(key="want_state").value == ["今日新上架"]
+    app.button(key="more_clear").click().run()
+    assert app.button_group(key="want").value == [] and "want" not in app.query_params
 
 
 def test_detail_page_shows_the_history(site):

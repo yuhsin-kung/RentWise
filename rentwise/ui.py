@@ -3,7 +3,7 @@
 import math
 import re
 from base64 import b64encode
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from html import escape
 from urllib.parse import urlencode
 
@@ -16,7 +16,7 @@ CSS_FILE = ROOT / "assets" / "style.css"
 LOGO_FILE = ROOT / "assets" / "logo" / "logo-horizontal.svg"
 ICON_FILE = ROOT / "assets" / "logo" / "favicon-64.png"
 MARK_FILE = ROOT / "assets" / "logo" / "mark.svg"
-TAIPEI = timezone(timedelta(hours=8))      # 公開網站的主機在國外，時間要固定用台灣的
+TAIPEI = store.TAIPEI
 TIME = "%Y/%m/%d %H:%M"
 STALE_HOURS = 24    # 房源多久沒更新就提醒
 SPAN = .45          # 行情尺左右兩端各代表離預估多遠
@@ -570,12 +570,16 @@ def fresh(f, now=None):
 
 
 def moves(f):
-    """卡片右上角：近期降價、今日新上架，都不是就寫刊登日期。放在同一格，卡片才不會變高。"""
+    """卡片右上角：近期降價、新上架，都不是就寫刊登日期。放在同一格，卡片才不會變高。
+
+    今天刊登的寫「今日新上架」，昨天的寫「12/28 新上架」；資料好幾天沒更新，就只寫刊登日期。
+    """
     if f.get("price_drop"):
         return f'<time class="cut">近期降 {number(f["previous_rent"] - f["rent"])} 元</time>'
-    if f.get("new_today"):
-        return '<time class="new">今日新上架</time>'
-    return f"<time>{day(f.get('posted_at'))}刊登</time>" if day(f.get("posted_at")) else ""
+    posted = day(f.get("posted_at"))
+    if f.get("new_today") and posted and (ago := (store.today() - date.fromisoformat(str(f["posted_at"])[:10])).days) < 2:
+        return f'<time class="new">{"今日" if ago < 1 else posted}新上架</time>'
+    return f"<time>{posted}刊登</time>" if posted else ""
 
 
 def beyond_line(f, budget):

@@ -146,8 +146,9 @@ def conditions(df, params, with_words=None):
         add("station", "捷運站", [("、".join(c["stations"]), {}, {"stations": c["stations"]}, 0), ("不限", {"station": None}, {}, 2)])
     if c["floor"]:
         add("floor", "樓層", [(c["floor"], {}, {"floor": c["floor"]}, 0), ("不限", {"floor": None}, {}, 1)])
+    day = store.until(df)
     for x in c["wants"]:
-        add(f"want:{x}", x.removeprefix("有"), [("要有" if x.startswith("有") else "一定要", {}, {"wants": [x]}, 0), ("不限", {"want": [y for y in c["wants"] if y != x]}, {}, 1)])
+        add(f"want:{x}", store.called(x, day).removeprefix("有"), [("要有" if x.startswith("有") else "一定要", {}, {"wants": [x]}, 0), ("不限", {"want": [y for y in c["wants"] if y != x]}, {}, 1)])
     for x in c["avoids"]:
         add(f"avoid:{x}", x, [("不要", {}, {"avoids": [x]}, 0), ("不限", {"avoid": [y for y in c["avoids"] if y != x]}, {}, 1)])
     if c["mates"]:
@@ -375,13 +376,13 @@ def headline(plan, found, marks):
     return "，".join(x for x in (first, then) if x) or f"只放寬 {sum(i > 0 for i in plan.combo)} 項條件"
 
 
-def differences(params, then):
-    """和套用前比，哪些條件不一樣：[(名稱, 原本, 現在)]。"""
-    old, new = said(then), said(params)
+def differences(params, then, day=None):
+    """和套用前比，哪些條件不一樣：[(名稱, 原本, 現在)]。day：房源資料算到哪一天。"""
+    old, new = said(then, day), said(params, day)
     return [(name, a, new.get(name, "不限")) for name, a in old.items() if a != new.get(name, "不限")] + [(name, "不限", b) for name, b in new.items() if name not in old]
 
 
-def said(params):
+def said(params, day=None):
     """目前每個條件的文字，不用查房源。"""
     c, out = read(params), {}
     low, high = c["rent"]
@@ -400,4 +401,4 @@ def said(params):
     for key, name in (("station", "捷運站"), ("mates", "目前的室友")):
         if params.get(key):
             out[name] = "、".join(params[key])
-    return out | {x.removeprefix("有"): "要有" if x.startswith("有") else "一定要" for x in c["wants"]} | {x: "不要" for x in c["avoids"]}
+    return out | {store.called(x, day).removeprefix("有"): "要有" if x.startswith("有") else "一定要" for x in c["wants"]} | {x: "不要" for x in c["avoids"]}
